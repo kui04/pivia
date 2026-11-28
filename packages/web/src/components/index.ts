@@ -1,6 +1,7 @@
 export { AlertDialog, type AlertDialogProps } from "./AlertDialog";
 export { Button, type ButtonProps, type ButtonRadius, type ButtonSize, type ButtonVariant } from "./Button";
 export { Checkbox, type CheckboxProps } from "./Checkbox";
+export { CodeBlock, type CodeBlockProps } from "./CodeBlock";
 export {
     Collapsible,
     CollapsiblePanel,

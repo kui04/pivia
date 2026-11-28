@@ -43,7 +43,7 @@ export default defineConfig({
         },
     },
     worker: {
-        // Shiki splits language grammars into dynamic ES chunks inside highlight.worker.ts.
+        // Shiki splits language grammars into dynamic ES chunks inside CodeBlock/highlight/worker.ts.
         format: "es",
     },
 });
