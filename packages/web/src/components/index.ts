@@ -17,5 +17,8 @@ export { Form, type FormProps } from "./Form";
 export { Icon, type IconProps, type IconSize } from "./Icon";
 export { IconButton, type IconButtonProps, type IconButtonRadius } from "./IconButton";
 export { Input, type InputProps } from "./Input";
+export { LoadingIndicator, type LoadingIndicatorProps } from "./LoadingIndicator";
 export { RadioGroup, RadioGroupItem, type RadioGroupItemProps, type RadioGroupProps } from "./RadioGroup";
+export { ScrollArea, type ScrollAreaProps } from "./ScrollArea";
 export { Select, type SelectOption, type SelectProps } from "./Select";
+export { Tabular, type TabularProps, type TabularTag } from "./Tabular";
