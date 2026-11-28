@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
 import { type ReactElement, useState } from "react";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { Button } from "../Button";
 import { Input } from "../Input";
@@ -75,7 +75,7 @@ export const Messages: Story = {
 
         await expect(await canvas.findByRole("alert")).toHaveTextContent("A project with this name already exists.");
         await expect(input).toHaveAttribute("aria-invalid", "true");
-        await expect(description).not.toBeVisible();
+        await waitFor(() => expect(description).not.toBeVisible());
         if (field !== null) {
             await expect(Math.round(field.getBoundingClientRect().height)).toBe(Math.round(height));
         }
@@ -86,9 +86,9 @@ export const Messages: Story = {
 
         await userEvent.click(canvas.getByRole("button", { name: "Toggle error" }));
 
-        await expect(canvas.queryByRole("alert")).not.toBeInTheDocument();
+        await waitFor(() => expect(canvas.queryByRole("alert")).not.toBeInTheDocument());
         await expect(input).not.toHaveAttribute("aria-invalid", "true");
-        await expect(description).toBeVisible();
+        await waitFor(() => expect(description).toBeVisible());
         if (field !== null) {
             await expect(Math.round(field.getBoundingClientRect().height)).toBe(Math.round(height));
         }
