@@ -28,8 +28,9 @@ export type ScrollAreaProps = {
     /** The scrollable element, for reading, changing or observing the scroll position. */
     viewportRef?: Ref<HTMLDivElement> | undefined;
     /**
-     * Overrides the viewport's tab index. Pass `-1` when a surrounding popup already owns the
-     * keyboard entry point, such as a menu whose arrow keys move the highlight.
+     * Sets the viewport's tab index. Defaults to `-1`, which keeps the container out of the Tab
+     * order. Pass `0` on a page-level scroller whose content has no focusable descendants so
+     * keyboard users can still scroll it.
      */
     viewportTabIndex?: number | undefined;
 };
@@ -49,6 +50,10 @@ export type ScrollAreaProps = {
  *
  * The root has no fixed height. The caller must give it a definite height;
  * otherwise it grows with its content and the viewport never scrolls vertically.
+ *
+ * The viewport is out of the Tab order by default. Pass `viewportTabIndex={0}` on a
+ * page-level scroller whose content has no focusable descendants, so keyboard users can
+ * still reach and scroll it.
  */
 export function ScrollArea({
     children,
@@ -67,13 +72,11 @@ export function ScrollArea({
             <BaseScrollArea.Viewport
                 aria-label={labelledBy === undefined ? label : undefined}
                 aria-labelledby={labelledBy}
+                className={cn(styles.viewport, viewportClassName)}
                 data-slot="scroll-area-viewport"
                 ref={viewportRef}
                 role={landmark ? "region" : "group"}
-                // Keep Base UI's automatic tab index unless the caller overrides it; an explicit
-                // undefined would replace the computed value during prop merging.
-                {...(viewportTabIndex === undefined ? {} : { tabIndex: viewportTabIndex })}
-                className={cn(styles.viewport, viewportClassName)}
+                tabIndex={viewportTabIndex ?? -1}
             >
                 <BaseScrollArea.Content className={contentClassName} data-slot="scroll-area-content">
                     {children}

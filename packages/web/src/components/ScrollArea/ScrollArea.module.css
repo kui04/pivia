@@ -10,18 +10,27 @@
  *   └─ .corner
  *
  *   .viewport[tabindex]        DOM child of .root; top-level so viewportClassName keeps one class
- *   └─ &:focus-visible
+ *   ├─ &[tabindex="-1"]:focus-visible    hidden; the default keeps it out of the Tab order
+ *   └─ &[tabindex="0"]:focus-visible     inset native ring for opted-in page scrollers
  */
 .viewport {
     width: 100%;
     height: 100%;
 
     /*
-     * The viewport is the scrollable element, so the focus ring would sit on its border box. The
-     * negative offset keeps the ring inside when the root clips its corners. The bars still paint
-     * over the ring's right and bottom edges.
+     * The default -1 tab index keeps the container out of the Tab order, so a programmatic focus
+     * must not draw a ring; the container is not a keyboard target.
      */
-    &[tabindex]:focus-visible {
+    &[tabindex="-1"]:focus-visible {
+        outline: none;
+    }
+
+    /*
+     * A page-level scroller opts in to the Tab order for keyboard scrolling. The focus ring sits
+     * on the scrollable border box; the negative offset keeps it inside when the root clips its
+     * corners. The bars still paint over the ring's right and bottom edges.
+     */
+    &[tabindex="0"]:focus-visible {
         outline-offset: calc(-1 * var(--border-width-strong));
     }
 }
