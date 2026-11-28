@@ -10,10 +10,10 @@ describe("ws-guard", () => {
         const send = vi.fn();
         const onClose = vi.fn();
         const socket = {
-            readyState: 1,
             bufferedAmount: 200,
-            send,
             close,
+            readyState: 1,
+            send,
         };
         const sender = createBackpressureSender(socket, { warn }, { maxBufferedBytes: 100, onClose });
         sender.sendRaw("hello");

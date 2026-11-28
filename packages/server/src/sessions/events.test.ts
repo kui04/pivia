@@ -5,23 +5,23 @@ import { describe, expect, it } from "vitest";
 import { toWireSessionEvent } from "./events.ts";
 
 const USAGE = {
-    input: 12,
-    output: 3,
     cacheRead: 0,
     cacheWrite: 0,
+    cost: { cacheRead: 0, cacheWrite: 0, input: 0, output: 0, total: 0 },
+    input: 12,
+    output: 3,
     totalTokens: 15,
-    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
 };
 
 const ASSISTANT_MESSAGE = {
-    role: "assistant",
-    content: [{ type: "text", text: "CUMULATIVE-MESSAGE-MARKER" }],
     api: "fake",
-    provider: "fake",
+    content: [{ text: "CUMULATIVE-MESSAGE-MARKER", type: "text" }],
     model: "fake-model",
-    usage: USAGE,
+    provider: "fake",
+    role: "assistant",
     stopReason: "stop",
     timestamp: 1,
+    usage: USAGE,
 };
 
 function asSessionEvent(value: unknown): AgentSessionEvent {
@@ -30,14 +30,14 @@ function asSessionEvent(value: unknown): AgentSessionEvent {
 
 function textDeltaEvent(): AgentSessionEvent {
     return asSessionEvent({
-        type: "message_update",
-        message: ASSISTANT_MESSAGE,
         assistantMessageEvent: {
-            type: "text_delta",
             contentIndex: 0,
             delta: "Hello",
-            partial: { ...ASSISTANT_MESSAGE, content: [{ type: "text", text: "Hello" }] },
+            partial: { ...ASSISTANT_MESSAGE, content: [{ text: "Hello", type: "text" }] },
+            type: "text_delta",
         },
+        message: ASSISTANT_MESSAGE,
+        type: "message_update",
     });
 }
 
@@ -46,9 +46,9 @@ describe("toWireSessionEvent", () => {
         const wire = toWireSessionEvent(textDeltaEvent());
 
         expect(wire).toEqual({
+            assistantMessageEvent: { contentIndex: 0, delta: "Hello", type: "text_delta" },
             type: "message_update",
             usage: USAGE,
-            assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "Hello" },
         });
         expect("message" in wire).toBe(false);
         const serialized = JSON.stringify(wire);
@@ -59,14 +59,14 @@ describe("toWireSessionEvent", () => {
     it("keeps constant-size usage and all non-partial delta fields", () => {
         const wire = toWireSessionEvent(
             asSessionEvent({
-                type: "message_update",
-                message: ASSISTANT_MESSAGE,
                 assistantMessageEvent: {
-                    type: "text_end",
-                    contentIndex: 0,
                     content: "Hello world",
+                    contentIndex: 0,
                     partial: ASSISTANT_MESSAGE,
+                    type: "text_end",
                 },
+                message: ASSISTANT_MESSAGE,
+                type: "message_update",
             }),
         );
 
@@ -75,22 +75,22 @@ describe("toWireSessionEvent", () => {
         }
         expect(wire.usage).toEqual(USAGE);
         expect(wire.assistantMessageEvent).toEqual({
-            type: "text_end",
-            contentIndex: 0,
             content: "Hello world",
+            contentIndex: 0,
+            type: "text_end",
         });
     });
 
     it("extracts the tool call id and name on toolcall_start", () => {
         const partial = {
             ...ASSISTANT_MESSAGE,
-            content: [{ type: "toolCall", id: "call_123", name: "read", arguments: { path: "README.md" } }],
+            content: [{ arguments: { path: "README.md" }, id: "call_123", name: "read", type: "toolCall" }],
         };
         const wire = toWireSessionEvent(
             asSessionEvent({
-                type: "message_update",
+                assistantMessageEvent: { contentIndex: 0, partial, type: "toolcall_start" },
                 message: { ...partial, content: [...partial.content] },
-                assistantMessageEvent: { type: "toolcall_start", contentIndex: 0, partial },
+                type: "message_update",
             }),
         );
 
@@ -98,10 +98,10 @@ describe("toWireSessionEvent", () => {
             throw new Error("expected a message_update event");
         }
         expect(wire.assistantMessageEvent).toEqual({
-            type: "toolcall_start",
             contentIndex: 0,
             id: "call_123",
             toolName: "read",
+            type: "toolcall_start",
         });
         expect(JSON.stringify(wire)).not.toContain('"partial"');
     });
@@ -113,20 +113,20 @@ describe("toWireSessionEvent", () => {
 
     it("rejects message updates that do not describe an assistant message", () => {
         const event = asSessionEvent({
+            assistantMessageEvent: { contentIndex: 0, delta: "x", partial: {}, type: "text_delta" },
+            message: { content: "hi", role: "user", timestamp: 1 },
             type: "message_update",
-            message: { role: "user", content: "hi", timestamp: 1 },
-            assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "x", partial: {} },
         });
 
         expect(() => toWireSessionEvent(event)).toThrow("not an assistant message");
     });
 
     it("rejects toolcall_start indexes that do not point at a tool call", () => {
-        const partial = { ...ASSISTANT_MESSAGE, content: [{ type: "text", text: "not a tool call" }] };
+        const partial = { ...ASSISTANT_MESSAGE, content: [{ text: "not a tool call", type: "text" }] };
         const event = asSessionEvent({
-            type: "message_update",
+            assistantMessageEvent: { contentIndex: 0, partial, type: "toolcall_start" },
             message: partial,
-            assistantMessageEvent: { type: "toolcall_start", contentIndex: 0, partial },
+            type: "message_update",
         });
 
         expect(() => toWireSessionEvent(event)).toThrow("is not a tool call");

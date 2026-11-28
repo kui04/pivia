@@ -89,8 +89,8 @@ describe("sync clock and cursor semantics", () => {
         expect(evaluateDeltaCursor(current, { epoch: e1, seq: mustSeq<"session">(5) })).toEqual({ kind: "duplicate" });
         expect(evaluateDeltaCursor(current, { epoch: e1, seq: mustSeq<"session">(2) })).toEqual({ kind: "duplicate" });
         expect(evaluateDeltaCursor(current, { epoch: e1, seq: mustSeq<"session">(8) })).toEqual({
-            kind: "gap",
             expectedSeq: 6,
+            kind: "gap",
             receivedSeq: 8,
         });
         expect(evaluateDeltaCursor(current, { epoch: e2, seq: mustSeq<"session">(6) })).toEqual({
@@ -107,152 +107,152 @@ describe("sync clock and cursor semantics", () => {
 
 describe("sync frame and handshake boundary parsers", () => {
     const parseTasksFrame = createSyncFrameParser<"tasks", { readonly count: number }, { readonly op: string }>({
-        parseSnapshot: (raw) =>
-            typeof raw === "object" && raw !== null && "count" in raw && typeof raw.count === "number"
-                ? { count: raw.count }
-                : null,
         parseDelta: (raw) =>
             typeof raw === "object" && raw !== null && "op" in raw && typeof raw.op === "string"
                 ? { op: raw.op }
+                : null,
+        parseSnapshot: (raw) =>
+            typeof raw === "object" && raw !== null && "count" in raw && typeof raw.count === "number"
+                ? { count: raw.count }
                 : null,
     });
 
     it("parses valid sync frames and rejects seq/range integrity violations", () => {
         expect(
             parseTasksFrame({
-                type: "sync:snapshot",
                 cursor: { epoch: "e1", seq: 0 },
                 snapshot: { count: 0 },
+                type: "sync:snapshot",
             }),
         ).toEqual({
-            type: "sync:snapshot",
             cursor: { epoch: "e1", seq: 0 },
             snapshot: { count: 0 },
+            type: "sync:snapshot",
         });
 
         expect(
             parseTasksFrame({
-                type: "sync:replay",
                 cursor: { epoch: "e1", seq: 2 },
-                fromSeq: 2,
                 deltas: [],
+                fromSeq: 2,
+                type: "sync:replay",
             }),
         ).toEqual({
-            type: "sync:replay",
             cursor: { epoch: "e1", seq: 2 },
-            fromSeq: 2,
             deltas: [],
+            fromSeq: 2,
+            type: "sync:replay",
         });
 
         expect(
             parseTasksFrame({
-                type: "sync:replay",
                 cursor: { epoch: "e1", seq: 3 },
-                fromSeq: 1,
                 deltas: [
-                    { seq: 2, payload: { op: "a" } },
-                    { seq: 3, payload: { op: "b" } },
+                    { payload: { op: "a" }, seq: 2 },
+                    { payload: { op: "b" }, seq: 3 },
                 ],
+                fromSeq: 1,
+                type: "sync:replay",
             }),
         ).toEqual({
-            type: "sync:replay",
             cursor: { epoch: "e1", seq: 3 },
-            fromSeq: 1,
             deltas: [
-                { seq: 2, payload: { op: "a" } },
-                { seq: 3, payload: { op: "b" } },
+                { payload: { op: "a" }, seq: 2 },
+                { payload: { op: "b" }, seq: 3 },
             ],
+            fromSeq: 1,
+            type: "sync:replay",
         });
 
         // Empty deltas with fromSeq !== cursor.seq is invalid.
         expect(
             parseTasksFrame({
-                type: "sync:replay",
                 cursor: { epoch: "e1", seq: 3 },
-                fromSeq: 1,
                 deltas: [],
+                fromSeq: 1,
+                type: "sync:replay",
             }),
         ).toBeNull();
 
         // Non-contiguous or out-of-range delta seqs are rejected.
         expect(
             parseTasksFrame({
-                type: "sync:replay",
                 cursor: { epoch: "e1", seq: 3 },
+                deltas: [{ payload: { op: "skip" }, seq: 3 }],
                 fromSeq: 1,
-                deltas: [{ seq: 3, payload: { op: "skip" } }],
+                type: "sync:replay",
             }),
         ).toBeNull();
         expect(
             parseTasksFrame({
-                type: "sync:replay",
                 cursor: { epoch: "e1", seq: 3 },
-                fromSeq: 1,
                 deltas: [
-                    { seq: 2, payload: { op: "a" } },
-                    { seq: 2, payload: { op: "dup" } },
+                    { payload: { op: "a" }, seq: 2 },
+                    { payload: { op: "dup" }, seq: 2 },
                 ],
+                fromSeq: 1,
+                type: "sync:replay",
             }),
         ).toBeNull();
 
         // sync:delta cannot carry seq 0.
         expect(
             parseTasksFrame({
-                type: "sync:delta",
                 cursor: { epoch: "e1", seq: 0 },
                 delta: { op: "a" },
+                type: "sync:delta",
             }),
         ).toBeNull();
         expect(
             parseTasksFrame({
-                type: "sync:delta",
                 cursor: { epoch: "e1", seq: 1 },
                 delta: { op: "a" },
+                type: "sync:delta",
             }),
         ).toEqual({
-            type: "sync:delta",
             cursor: { epoch: "e1", seq: 1 },
             delta: { op: "a" },
+            type: "sync:delta",
         });
 
-        expect(parseTasksFrame({ type: "sync:resync", reason: "buffer_evicted" })).toEqual({
-            type: "sync:resync",
+        expect(parseTasksFrame({ reason: "buffer_evicted", type: "sync:resync" })).toEqual({
             reason: "buffer_evicted",
+            type: "sync:resync",
         });
-        expect(parseTasksFrame({ type: "sync:resync", reason: "unknown_reason" })).toBeNull();
+        expect(parseTasksFrame({ reason: "unknown_reason", type: "sync:resync" })).toBeNull();
     });
 
     it("degrades malformed handshake cursors to undefined while preserving valid hints", () => {
-        expect(parseSyncHandshakeQuery<"tasks">({ epoch: "e1", afterSeq: "5" })).toEqual({
+        expect(parseSyncHandshakeQuery<"tasks">({ afterSeq: "5", epoch: "e1" })).toEqual({
             cursor: { epoch: "e1", seq: 5 },
         });
-        expect(parseSyncHandshakeQuery<"tasks">({ epoch: "e1", afterSeq: "-1" })).toEqual({});
-        expect(parseSyncHandshakeQuery<"tasks">({ epoch: "", afterSeq: "5" })).toEqual({});
+        expect(parseSyncHandshakeQuery<"tasks">({ afterSeq: "-1", epoch: "e1" })).toEqual({});
+        expect(parseSyncHandshakeQuery<"tasks">({ afterSeq: "5", epoch: "" })).toEqual({});
         expect(parseSyncHandshakeQuery<"tasks">(undefined)).toEqual({});
 
         expect(
-            parseSyncHandshakeQuery<"tasks", string>({ epoch: "e1", afterSeq: "nope", tag: "v1" }, (q) =>
+            parseSyncHandshakeQuery<"tasks", string>({ afterSeq: "nope", epoch: "e1", tag: "v1" }, (q) =>
                 typeof q.tag === "string" ? q.tag : undefined,
             ),
         ).toEqual({ hint: "v1" });
     });
 
     it("parses Delivery inline and http envelopes", () => {
-        const parseStr = (raw: unknown): string | null => (typeof raw === "string" ? raw : null);
+        const parseStr = (raw: unknown): null | string => (typeof raw === "string" ? raw : null);
         const parseMeta = (raw: unknown): { readonly count: number } | null =>
             typeof raw === "object" && raw !== null && "count" in raw && typeof raw.count === "number"
                 ? { count: raw.count }
                 : null;
 
-        expect(parseDelivery({ mode: "inline", data: "ok" }, parseStr, parseMeta)).toEqual({
-            mode: "inline",
+        expect(parseDelivery({ data: "ok", mode: "inline" }, parseStr, parseMeta)).toEqual({
             data: "ok",
+            mode: "inline",
         });
-        expect(parseDelivery({ mode: "http", meta: { count: 10 } }, parseStr, parseMeta)).toEqual({
-            mode: "http",
+        expect(parseDelivery({ meta: { count: 10 }, mode: "http" }, parseStr, parseMeta)).toEqual({
             meta: { count: 10 },
+            mode: "http",
         });
-        expect(parseDelivery({ mode: "http", meta: { count: "bad" } }, parseStr, parseMeta)).toBeNull();
+        expect(parseDelivery({ meta: { count: "bad" }, mode: "http" }, parseStr, parseMeta)).toBeNull();
         expect(parseDelivery({ mode: "unknown" }, parseStr, parseMeta)).toBeNull();
     });
 });

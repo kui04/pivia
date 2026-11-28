@@ -12,14 +12,14 @@ export const toastManager = createToastManager();
 
 /** One message to show in the app toast stack. */
 export type AppToast = {
+    /** An action that stays visible until the toast is dismissed. */
+    action?: { label: string; onClick: () => void } | undefined;
+    /** The detail under the title. */
+    description?: string | undefined;
     /** A stable identifier. A later toast with the same id replaces the earlier one. */
     id: string;
     /** The short line the toast announces. */
     title: string;
-    /** The detail under the title. */
-    description?: string | undefined;
-    /** An action that stays visible until the toast is dismissed. */
-    action?: { label: string; onClick: () => void } | undefined;
 };
 
 /** Shows one error in the app toast stack. */
@@ -41,11 +41,6 @@ export function showWarning(toast: AppToast): void {
  */
 function addToast(type: "error" | "warning", toast: AppToast): void {
     toastManager.add({
-        id: toast.id,
-        type,
-        priority: type === "error" ? "high" : "low",
-        title: toast.title,
-        description: toast.description,
         actionProps:
             toast.action === undefined
                 ? undefined
@@ -53,5 +48,10 @@ function addToast(type: "error" | "warning", toast: AppToast): void {
                       children: toast.action.label,
                       onClick: toast.action.onClick,
                   },
+        description: toast.description,
+        id: toast.id,
+        priority: type === "error" ? "high" : "low",
+        title: toast.title,
+        type,
     });
 }

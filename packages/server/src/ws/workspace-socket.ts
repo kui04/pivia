@@ -1,7 +1,9 @@
-import { WS_ENDPOINTS } from "@pivia/protocol";
 import type { FastifyInstance } from "fastify";
 
+import { WS_ENDPOINTS } from "@pivia/protocol";
+
 import type { SessionRegistry } from "../sessions/runtime.ts";
+
 import { createBackpressureSender } from "../sync/index.ts";
 import { createHeartbeat } from "./heartbeat.ts";
 import { DEFAULT_WS_HEARTBEAT_INTERVAL_MS, type WsRouteOptions } from "./options.ts";
@@ -20,11 +22,11 @@ export function registerWorkspaceSocketRoute(
 ): void {
     const heartbeat = createHeartbeat({
         intervalMs: options.heartbeatIntervalMs ?? DEFAULT_WS_HEARTBEAT_INTERVAL_MS,
-        onStale() {
-            app.log.warn("terminating unresponsive workspace websocket");
-        },
         onError(error) {
             app.log.warn({ err: error }, "workspace websocket heartbeat failed");
+        },
+        onStale() {
+            app.log.warn("terminating unresponsive workspace websocket");
         },
     });
 

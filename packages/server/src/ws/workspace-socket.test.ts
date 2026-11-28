@@ -1,14 +1,13 @@
+import {
+    type CreateSessionResponse,
+    parseWorkspaceWsServerMessage,
+    type SessionId,
+    type WorkspaceWsServerMessage,
+} from "@pivia/protocol";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-
-import {
-    parseWorkspaceWsServerMessage,
-    type CreateSessionResponse,
-    type SessionId,
-    type WorkspaceWsServerMessage,
-} from "@pivia/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 
@@ -19,41 +18,12 @@ import { SessionRegistry } from "../sessions/runtime.ts";
 import { createFakeRuntimeHarness, writeSessionFixture } from "../testing/fake-runtime.ts";
 
 interface WorkspaceWsTestClient {
+    close(): Promise<void>;
     readonly messages: WorkspaceWsServerMessage[];
     waitFor<T extends WorkspaceWsServerMessage>(
         predicate: (message: WorkspaceWsServerMessage) => message is T,
         timeoutMs?: number,
     ): Promise<T>;
-    close(): Promise<void>;
-}
-
-function rawDataToString(data: WebSocket.RawData): string {
-    if (typeof data === "string") {
-        return data;
-    }
-    if (Buffer.isBuffer(data)) {
-        return data.toString("utf8");
-    }
-    if (Array.isArray(data)) {
-        return Buffer.concat(data).toString("utf8");
-    }
-    return Buffer.from(data).toString("utf8");
-}
-
-async function waitForWorkspaceMessage<T extends WorkspaceWsServerMessage>(
-    messages: readonly WorkspaceWsServerMessage[],
-    predicate: (message: WorkspaceWsServerMessage) => message is T,
-    timeoutMs = 2000,
-): Promise<T> {
-    const deadline = Date.now() + timeoutMs;
-    while (Date.now() < deadline) {
-        const match = messages.find(predicate);
-        if (match !== undefined) {
-            return match;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 2));
-    }
-    throw new Error(`Timed out waiting for workspace websocket message. Received: ${JSON.stringify(messages)}`);
 }
 
 async function connectWorkspaceWebSocket(url: string, headers: Record<string, string>): Promise<WorkspaceWsTestClient> {
@@ -73,8 +43,6 @@ async function connectWorkspaceWebSocket(url: string, headers: Record<string, st
     socket.on("error", () => {});
 
     return {
-        messages,
-        waitFor: (predicate, timeoutMs = 2000) => waitForWorkspaceMessage(messages, predicate, timeoutMs),
         async close() {
             if (socket.readyState === WebSocket.CLOSED) {
                 return;
@@ -84,33 +52,48 @@ async function connectWorkspaceWebSocket(url: string, headers: Record<string, st
                 socket.close();
             });
         },
+        messages,
+        waitFor: (predicate, timeoutMs = 2000) => waitForWorkspaceMessage(messages, predicate, timeoutMs),
     };
+}
+
+function rawDataToString(data: WebSocket.RawData): string {
+    if (typeof data === "string") {
+        return data;
+    }
+    if (Buffer.isBuffer(data)) {
+        return data.toString("utf8");
+    }
+    if (Array.isArray(data)) {
+        return Buffer.concat(data).toString("utf8");
+    }
+    return Buffer.from(data).toString("utf8");
 }
 
 function upgradeStatus(
     url: URL,
     headers: Record<string, string>,
-): Promise<{ statusCode: number; connection?: string }> {
+): Promise<{ connection?: string; statusCode: number }> {
     return new Promise((resolve, reject) => {
         const request = httpRequest({
-            hostname: url.hostname,
-            port: url.port,
-            path: `${url.pathname}${url.search}`,
-            method: "GET",
             agent: false,
             headers: {
                 connection: "upgrade",
-                upgrade: "websocket",
-                "sec-websocket-version": "13",
                 "sec-websocket-key": Buffer.from("0123456789abcdef").toString("base64"),
+                "sec-websocket-version": "13",
+                upgrade: "websocket",
                 ...headers,
             },
+            hostname: url.hostname,
+            method: "GET",
+            path: `${url.pathname}${url.search}`,
+            port: url.port,
         });
         request.on("response", (response) => {
             const statusCode = response.statusCode ?? 0;
             const connection =
                 typeof response.headers.connection === "string" ? response.headers.connection : undefined;
-            response.once("end", () => resolve(connection === undefined ? { statusCode } : { statusCode, connection }));
+            response.once("end", () => resolve(connection === undefined ? { statusCode } : { connection, statusCode }));
             response.once("error", reject);
             response.resume();
         });
@@ -118,6 +101,22 @@ function upgradeStatus(
         request.on("error", reject);
         request.end();
     });
+}
+
+async function waitForWorkspaceMessage<T extends WorkspaceWsServerMessage>(
+    messages: readonly WorkspaceWsServerMessage[],
+    predicate: (message: WorkspaceWsServerMessage) => message is T,
+    timeoutMs = 2000,
+): Promise<T> {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+        const match = messages.find(predicate);
+        if (match !== undefined) {
+            return match;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 2));
+    }
+    throw new Error(`Timed out waiting for workspace websocket message. Received: ${JSON.stringify(messages)}`);
 }
 
 describe("workspace websocket route", () => {
@@ -132,7 +131,7 @@ describe("workspace websocket route", () => {
         }
         let dir = tempDirs.pop();
         while (dir !== undefined) {
-            rmSync(dir, { recursive: true, force: true });
+            rmSync(dir, { force: true, recursive: true });
             dir = tempDirs.pop();
         }
     });
@@ -149,21 +148,21 @@ describe("workspace websocket route", () => {
         });
 
         const logger = createLogger({ level: "silent" });
-        const catalog = new SessionCatalog({ sessionDir, agentDir: root, cwd: root, env: {}, logger });
+        const catalog = new SessionCatalog({ agentDir: root, cwd: root, env: {}, logger, sessionDir });
         const harness = createFakeRuntimeHarness();
         const registry = new SessionRegistry({
-            catalog,
-            logger,
             agentDir: root,
-            runtimeFactory: harness.factory,
-            idleTimeoutMs: 0,
+            catalog,
             diskSync: { enabled: false },
+            idleTimeoutMs: 0,
+            logger,
+            runtimeFactory: harness.factory,
         });
         const app = buildApp({
-            logger,
             auth: { password: "secret" },
-            sessions: catalog,
+            logger,
             registry,
+            sessions: catalog,
             ...(options.wsHeartbeatIntervalMs === undefined
                 ? {}
                 : { wsHeartbeatIntervalMs: options.wsHeartbeatIntervalMs }),
@@ -173,11 +172,11 @@ describe("workspace websocket route", () => {
         const url = new URL(address);
         return {
             app,
-            catalog,
-            registry,
-            projectDir,
-            wsUrl: `ws://${url.host}/ws/workspace`,
             authHeaders: { authorization: "Bearer secret" },
+            catalog,
+            projectDir,
+            registry,
+            wsUrl: `ws://${url.host}/ws/workspace`,
         };
     }
 
@@ -185,8 +184,8 @@ describe("workspace websocket route", () => {
         const fixture = await startFixture();
 
         expect(await upgradeStatus(new URL(fixture.wsUrl), {})).toEqual({
-            statusCode: 401,
             connection: "close",
+            statusCode: 401,
         });
 
         const client = await connectWorkspaceWebSocket(fixture.wsUrl, fixture.authHeaders);
@@ -205,10 +204,10 @@ describe("workspace websocket route", () => {
         expect(snapshot.cursor.seq).toBe(0);
 
         const createdRes = await fixture.app.inject({
-            method: "POST",
-            url: "/api/sessions",
             headers: fixture.authHeaders,
+            method: "POST",
             payload: { cwd: fixture.projectDir },
+            url: "/api/sessions",
         });
         expect(createdRes.statusCode).toBe(201);
         const createdId: SessionId = createdRes.json<CreateSessionResponse>().session.id;
@@ -235,9 +234,9 @@ describe("workspace websocket route", () => {
         await client.close();
 
         const closeRes = await fixture.app.inject({
+            headers: fixture.authHeaders,
             method: "POST",
             url: `/api/sessions/${createdId}/close`,
-            headers: fixture.authHeaders,
         });
         expect(closeRes.statusCode).toBe(200);
         expect(closeRes.json()).toEqual({ closed: true });
@@ -272,21 +271,21 @@ describe("workspace websocket route", () => {
 
         const originalRegistryList = fixture.registry.list.bind(fixture.registry);
         let postSnapshotAttachment: { detach(): void } | undefined;
-        let capturedId: SessionId | null = null;
+        let capturedId: null | SessionId = null;
         const origAttachCatalog = fixture.registry.attachCatalog.bind(fixture.registry);
         let snapshotIntercepted = false;
         fixture.registry.attachCatalog = (transport, handshake) => {
             return origAttachCatalog(
                 {
+                    close(code, reason) {
+                        transport.close(code, reason);
+                    },
                     sendRaw(raw) {
                         transport.sendRaw(raw);
                         if (!snapshotIntercepted && raw.includes('"type":"sync:snapshot"') && capturedId !== null) {
                             snapshotIntercepted = true;
                             postSnapshotAttachment = fixture.registry.attach(capturedId, { send: () => {} });
                         }
-                    },
-                    close(code, reason) {
-                        transport.close(code, reason);
                     },
                 },
                 handshake,
@@ -298,10 +297,10 @@ describe("workspace websocket route", () => {
         await listStarted.promise;
 
         const createdRes = await fixture.app.inject({
-            method: "POST",
-            url: "/api/sessions",
             headers: fixture.authHeaders,
+            method: "POST",
             payload: { cwd: fixture.projectDir },
+            url: "/api/sessions",
         });
         expect(createdRes.statusCode).toBe(201);
         const createdId: SessionId = createdRes.json<CreateSessionResponse>().session.id;
@@ -421,7 +420,7 @@ describe("workspace websocket route", () => {
                 message.type === "sync:snapshot",
         );
 
-        const silent = new WebSocket(fixture.wsUrl, { headers: fixture.authHeaders, autoPong: false });
+        const silent = new WebSocket(fixture.wsUrl, { autoPong: false, headers: fixture.authHeaders });
         await new Promise<void>((resolve, reject) => {
             silent.once("open", () => resolve());
             silent.once("error", reject);

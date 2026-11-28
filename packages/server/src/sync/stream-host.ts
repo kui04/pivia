@@ -1,10 +1,10 @@
 import {
-    WS_CLOSE_CODE,
     type SequencedDelta,
     type SyncCursor,
     type SyncFrame,
     type SyncHandshake,
     type SyncSeq,
+    WS_CLOSE_CODE,
     type WsCloseCode,
 } from "@pivia/protocol";
 
@@ -34,35 +34,26 @@ export interface SyncStreamHostOptions<D extends string, TSnapshot, TDelta, THin
     readonly getSnapshot: (
         hint: THint | undefined,
     ) => Promise<SyncSnapshotResult<D, TSnapshot>> | SyncSnapshotResult<D, TSnapshot>;
-    readonly maxPendingPerClient?: number | undefined;
     readonly logger?: SyncGuardLogger | undefined;
+    readonly maxPendingPerClient?: number | undefined;
 }
-
-type HandshakingPendingItem<D extends string> = {
-    readonly seq: SyncSeq<D>;
-    readonly raw: string;
-};
-
-type HostClientPhase<D extends string> =
-    | {
-          readonly kind: "handshaking";
-          readonly pending: Array<HandshakingPendingItem<D>>;
-          overflowed: boolean;
-      }
-    | { readonly kind: "live" };
 
 interface AttachedClient<D extends string> {
     phase: HostClientPhase<D>;
 }
 
-function isPromiseLike<T>(value: T | Promise<T>): value is Promise<T> {
-    return (
-        typeof value === "object" &&
-        value !== null &&
-        "then" in value &&
-        typeof (value as { then?: unknown }).then === "function"
-    );
-}
+type HandshakingPendingItem<D extends string> = {
+    readonly raw: string;
+    readonly seq: SyncSeq<D>;
+};
+
+type HostClientPhase<D extends string> =
+    | {
+          readonly kind: "handshaking";
+          overflowed: boolean;
+          readonly pending: Array<HandshakingPendingItem<D>>;
+      }
+    | { readonly kind: "live" };
 
 /**
  * Shared server-side synchronization engine for one domain stream.
@@ -72,11 +63,16 @@ function isPromiseLike<T>(value: T | Promise<T>): value is Promise<T> {
  */
 export class SyncStreamHost<D extends string, TSnapshot, TDelta, THint = undefined, TCloseCode extends number = never> {
     readonly buffer: ReplayRingBuffer<D, TDelta>;
-    private readonly getSnapshot: SyncStreamHostOptions<D, TSnapshot, TDelta, THint>["getSnapshot"];
-    private readonly maxPendingPerClient: number;
-    private readonly logger: SyncGuardLogger | undefined;
+    /** Current number of attached clients (both `handshaking` and `live`). */
+    get subscriberCount(): number {
+        return this.clients.size;
+    }
     private readonly clients = new Map<SyncTransportClient<TCloseCode>, AttachedClient<D>>();
     private disposed = false;
+    private readonly getSnapshot: SyncStreamHostOptions<D, TSnapshot, TDelta, THint>["getSnapshot"];
+    private readonly logger: SyncGuardLogger | undefined;
+
+    private readonly maxPendingPerClient: number;
 
     constructor(options: SyncStreamHostOptions<D, TSnapshot, TDelta, THint>) {
         const maxPending = options.maxPendingPerClient ?? DEFAULT_MAX_HANDSHAKE_PENDING;
@@ -87,48 +83,6 @@ export class SyncStreamHost<D extends string, TSnapshot, TDelta, THint = undefin
         this.getSnapshot = options.getSnapshot;
         this.maxPendingPerClient = maxPending;
         this.logger = options.logger;
-    }
-
-    /** Current number of attached clients (both `handshaking` and `live`). */
-    get subscriberCount(): number {
-        return this.clients.size;
-    }
-
-    /**
-     * Publish one domain delta on the stream's monotonic clock.
-     *
-     * Always records the delta in {@link ReplayRingBuffer} even when `subscriberCount === 0` so
-     * reconnecting clients never observe sequence gaps, while skipping JSON serialization when no
-     * clients are attached.
-     */
-    publish(delta: TDelta, precomputedPayloadBytes?: number): SequencedDelta<D, TDelta> {
-        const sequenced = this.buffer.push(delta, precomputedPayloadBytes);
-        if (this.disposed || this.clients.size === 0) {
-            return sequenced;
-        }
-        const frame: SyncFrame<D, TSnapshot, TDelta> = {
-            type: "sync:delta",
-            cursor: { epoch: this.buffer.epoch, seq: sequenced.seq },
-            delta,
-        };
-        const raw = JSON.stringify(frame);
-
-        for (const [client, state] of [...this.clients.entries()]) {
-            if (state.phase.kind === "handshaking") {
-                if (state.phase.overflowed) {
-                    continue;
-                }
-                if (state.phase.pending.length >= this.maxPendingPerClient) {
-                    state.phase.overflowed = true;
-                    state.phase.pending.length = 0;
-                    continue;
-                }
-                state.phase.pending.push({ seq: sequenced.seq, raw });
-                continue;
-            }
-            client.sendRaw(raw);
-        }
-        return sequenced;
     }
 
     /**
@@ -152,10 +106,10 @@ export class SyncStreamHost<D extends string, TSnapshot, TDelta, THint = undefin
             if (lookup.kind === "replay") {
                 this.clients.set(client, { phase: { kind: "live" } });
                 const replayFrame: SyncFrame<D, TSnapshot, TDelta> = {
-                    type: "sync:replay",
                     cursor: lookup.cursor,
-                    fromSeq: lookup.fromSeq,
                     deltas: lookup.deltas,
+                    fromSeq: lookup.fromSeq,
+                    type: "sync:replay",
                 };
                 client.sendRaw(JSON.stringify(replayFrame));
                 return detach;
@@ -163,7 +117,7 @@ export class SyncStreamHost<D extends string, TSnapshot, TDelta, THint = undefin
         }
 
         const state: AttachedClient<D> = {
-            phase: { kind: "handshaking", pending: [], overflowed: false },
+            phase: { kind: "handshaking", overflowed: false, pending: [] },
         };
         this.clients.set(client, state);
 
@@ -174,8 +128,8 @@ export class SyncStreamHost<D extends string, TSnapshot, TDelta, THint = undefin
             if (state.phase.overflowed) {
                 this.clients.delete(client);
                 const resyncFrame: SyncFrame<D, TSnapshot, TDelta> = {
-                    type: "sync:resync",
                     reason: "buffer_evicted",
+                    type: "sync:resync",
                 };
                 client.sendRaw(JSON.stringify(resyncFrame));
                 client.close(WS_CLOSE_CODE.normal, "Handshake resync required");
@@ -183,9 +137,9 @@ export class SyncStreamHost<D extends string, TSnapshot, TDelta, THint = undefin
             }
 
             const snapshotFrame: SyncFrame<D, TSnapshot, TDelta> = {
-                type: "sync:snapshot",
                 cursor: result.cursor,
                 snapshot: result.snapshot,
+                type: "sync:snapshot",
             };
             client.sendRaw(JSON.stringify(snapshotFrame));
             if (this.clients.get(client) !== state) {
@@ -230,7 +184,7 @@ export class SyncStreamHost<D extends string, TSnapshot, TDelta, THint = undefin
     }
 
     /** Close all attached clients and reject any in-flight handshakes. Idempotent. */
-    dispose(code: WsCloseCode | TCloseCode = WS_CLOSE_CODE.goingAway, reason = "Stream disposed"): void {
+    dispose(code: TCloseCode | WsCloseCode = WS_CLOSE_CODE.goingAway, reason = "Stream disposed"): void {
         if (this.disposed) {
             return;
         }
@@ -241,4 +195,50 @@ export class SyncStreamHost<D extends string, TSnapshot, TDelta, THint = undefin
             client.close(code, reason);
         }
     }
+
+    /**
+     * Publish one domain delta on the stream's monotonic clock.
+     *
+     * Always records the delta in {@link ReplayRingBuffer} even when `subscriberCount === 0` so
+     * reconnecting clients never observe sequence gaps, while skipping JSON serialization when no
+     * clients are attached.
+     */
+    publish(delta: TDelta, precomputedPayloadBytes?: number): SequencedDelta<D, TDelta> {
+        const sequenced = this.buffer.push(delta, precomputedPayloadBytes);
+        if (this.disposed || this.clients.size === 0) {
+            return sequenced;
+        }
+        const frame: SyncFrame<D, TSnapshot, TDelta> = {
+            cursor: { epoch: this.buffer.epoch, seq: sequenced.seq },
+            delta,
+            type: "sync:delta",
+        };
+        const raw = JSON.stringify(frame);
+
+        for (const [client, state] of [...this.clients.entries()]) {
+            if (state.phase.kind === "handshaking") {
+                if (state.phase.overflowed) {
+                    continue;
+                }
+                if (state.phase.pending.length >= this.maxPendingPerClient) {
+                    state.phase.overflowed = true;
+                    state.phase.pending.length = 0;
+                    continue;
+                }
+                state.phase.pending.push({ raw, seq: sequenced.seq });
+                continue;
+            }
+            client.sendRaw(raw);
+        }
+        return sequenced;
+    }
+}
+
+function isPromiseLike<T>(value: Promise<T> | T): value is Promise<T> {
+    return (
+        typeof value === "object" &&
+        value !== null &&
+        "then" in value &&
+        typeof (value as { then?: unknown }).then === "function"
+    );
 }

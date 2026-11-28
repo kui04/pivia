@@ -4,11 +4,11 @@ import type { SessionInfo } from "@earendil-works/pi-coding-agent";
 import { isFiniteNumber, isNonNegativeSafeInteger, isRecord, type PatchOf } from "../shared/primitives.ts";
 import { parseSessionId, type SessionId } from "./ids.ts";
 
-/** Lifecycle state of one session runtime. */
-export type SessionRuntimeState = "starting" | "idle" | "streaming" | "compacting" | "closing";
-
 /** Public model identity sent to clients; never contains credentials. */
-export type SessionModelInfo = Pick<Model<Api>, "provider" | "id" | "name" | "contextWindow" | "reasoning">;
+export type SessionModelInfo = Pick<Model<Api>, "contextWindow" | "id" | "name" | "provider" | "reasoning">;
+
+/** Lifecycle state of one session runtime. */
+export type SessionRuntimeState = "closing" | "compacting" | "idle" | "starting" | "streaming";
 
 /**
  * Summary of one session, merged from disk discovery and any live runtime.
@@ -19,20 +19,20 @@ export type SessionModelInfo = Pick<Model<Api>, "provider" | "id" | "name" | "co
  * been written yet.
  */
 export interface SessionSummary extends Readonly<Pick<SessionInfo, "cwd" | "firstMessage" | "messageCount">> {
-    readonly id: SessionId;
-    /** Latest display name set by the user, or `null` when the session has no name. */
-    readonly name: string | null;
+    /** Number of authenticated WebSocket clients attached to the session runtime. */
+    readonly attachedClients: number;
     readonly createdAtMs: number;
-    readonly modifiedAtMs: number;
     /** True when the session header names a parent session (forked session). */
     readonly hasParent: boolean;
+    readonly id: SessionId;
+    readonly modifiedAtMs: number;
+    /** Latest display name set by the user, or `null` when the session has no name. */
+    readonly name: null | string;
     /**
      * Live runtime state. `"starting"` while extensions bind, `"closing"` while resources are
      * released, and `"idle"` when the server has no open runtime for the session.
      */
     readonly runtimeState: SessionRuntimeState;
-    /** Number of authenticated WebSocket clients attached to the session runtime. */
-    readonly attachedClients: number;
 }
 
 /**
@@ -43,23 +43,19 @@ export interface SessionSummary extends Readonly<Pick<SessionInfo, "cwd" | "firs
  */
 export type SessionSummaryPatch = PatchOf<
     SessionSummary,
-    "name" | "firstMessage" | "messageCount" | "modifiedAtMs" | "runtimeState" | "attachedClients"
+    "attachedClients" | "firstMessage" | "messageCount" | "modifiedAtMs" | "name" | "runtimeState"
 >;
 
 const SESSION_RUNTIME_STATES: Readonly<Record<SessionRuntimeState, true>> = {
-    starting: true,
-    idle: true,
-    streaming: true,
-    compacting: true,
     closing: true,
+    compacting: true,
+    idle: true,
+    starting: true,
+    streaming: true,
 };
 
-function isSessionRuntimeState(value: unknown): value is SessionRuntimeState {
-    return typeof value === "string" && Object.hasOwn(SESSION_RUNTIME_STATES, value);
-}
-
 /** Parse one {@link SessionModelInfo} payload, or return `null` when malformed. */
-export function parseSessionModelInfo(raw: unknown): SessionModelInfo | null {
+export function parseSessionModelInfo(raw: unknown): null | SessionModelInfo {
     if (
         !isRecord(raw) ||
         typeof raw.provider !== "string" ||
@@ -72,16 +68,16 @@ export function parseSessionModelInfo(raw: unknown): SessionModelInfo | null {
         return null;
     }
     return {
-        provider: raw.provider,
+        contextWindow: raw.contextWindow,
         id: raw.id,
         name: raw.name,
-        contextWindow: raw.contextWindow,
+        provider: raw.provider,
         reasoning: raw.reasoning,
     };
 }
 
 /** Parse one {@link SessionSummary} payload, or return `null` when malformed. */
-export function parseSessionSummary(raw: unknown): SessionSummary | null {
+export function parseSessionSummary(raw: unknown): null | SessionSummary {
     if (!isRecord(raw)) {
         return null;
     }
@@ -101,16 +97,16 @@ export function parseSessionSummary(raw: unknown): SessionSummary | null {
         return null;
     }
     return {
-        id,
-        cwd: raw.cwd,
-        name: raw.name,
-        firstMessage: raw.firstMessage,
-        messageCount: raw.messageCount,
-        createdAtMs: raw.createdAtMs,
-        modifiedAtMs: raw.modifiedAtMs,
-        hasParent: raw.hasParent,
-        runtimeState: raw.runtimeState,
         attachedClients: raw.attachedClients,
+        createdAtMs: raw.createdAtMs,
+        cwd: raw.cwd,
+        firstMessage: raw.firstMessage,
+        hasParent: raw.hasParent,
+        id,
+        messageCount: raw.messageCount,
+        modifiedAtMs: raw.modifiedAtMs,
+        name: raw.name,
+        runtimeState: raw.runtimeState,
     };
 }
 
@@ -120,17 +116,17 @@ export function parseSessionSummary(raw: unknown): SessionSummary | null {
  * Only mutable summary fields are accepted; unknown fields are ignored for forward compatibility,
  * and an empty patch with no recognized mutable fields is rejected.
  */
-export function parseSessionSummaryPatch(raw: unknown): SessionSummaryPatch | null {
+export function parseSessionSummaryPatch(raw: unknown): null | SessionSummaryPatch {
     if (!isRecord(raw)) {
         return null;
     }
     const patch: {
-        name?: string | null;
+        attachedClients?: number;
         firstMessage?: string;
         messageCount?: number;
         modifiedAtMs?: number;
+        name?: null | string;
         runtimeState?: SessionRuntimeState;
-        attachedClients?: number;
     } = {};
     let hasField = false;
 
@@ -178,4 +174,8 @@ export function parseSessionSummaryPatch(raw: unknown): SessionSummaryPatch | nu
     }
 
     return hasField ? patch : null;
+}
+
+function isSessionRuntimeState(value: unknown): value is SessionRuntimeState {
+    return typeof value === "string" && Object.hasOwn(SESSION_RUNTIME_STATES, value);
 }

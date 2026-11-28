@@ -3,12 +3,12 @@ import { isRecord } from "../shared/primitives.ts";
 declare const SessionIdBrand: unique symbol;
 
 /** Validated session identifier matching the SDK session manager filename safety rule. */
-export type SessionId = string & { readonly [SessionIdBrand]: "SessionId" };
+export type SessionId = { readonly [SessionIdBrand]: "SessionId" } & string;
 
 declare const EntriesVersionBrand: unique symbol;
 
 /** Composite `${sessionVersion}:${sdkVersion}` transcript version identifier. */
-export type EntriesVersion = string & { readonly [EntriesVersionBrand]: "EntriesVersion" };
+export type EntriesVersion = { readonly [EntriesVersionBrand]: "EntriesVersion" } & string;
 
 /** Path parameters shared by session-scoped HTTP and WebSocket endpoints (`:id`). */
 export interface SessionPathParams {
@@ -20,9 +20,9 @@ export interface SessionPathParams {
  * handshakes. `afterCount` includes the session header (`entries[0]`).
  */
 export interface SessionPrefixAnchor {
-    readonly entriesVersion: EntriesVersion;
     readonly afterCount: number;
     readonly afterEntryId: string;
+    readonly entriesVersion: EntriesVersion;
 }
 
 /**
@@ -34,9 +34,20 @@ const SESSION_ID_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/;
 
 const ENTRIES_VERSION_PATTERN = /^\d+:.+$/;
 
-/** Parse an untrusted value into a {@link SessionId}, or return `null` when invalid. */
-export function parseSessionId(raw: unknown): SessionId | null {
-    return typeof raw === "string" && SESSION_ID_PATTERN.test(raw) ? (raw as SessionId) : null;
+/** Append a {@link SessionPrefixAnchor} onto an existing `URLSearchParams` instance. */
+export function appendSessionPrefixAnchor(anchor: SessionPrefixAnchor, params: URLSearchParams): void {
+    params.set("entriesVersion", anchor.entriesVersion);
+    params.set("afterCount", String(anchor.afterCount));
+    params.set("afterEntryId", anchor.afterEntryId);
+}
+
+/** Encode a {@link SessionPrefixAnchor} into URL query parameters symmetric with {@link parseSessionPrefixAnchor}. */
+export function encodeSessionPrefixAnchorQuery(anchor?: SessionPrefixAnchor): URLSearchParams {
+    const params = new URLSearchParams();
+    if (anchor !== undefined) {
+        appendSessionPrefixAnchor(anchor, params);
+    }
+    return params;
 }
 
 /** Parse an untrusted `${sessionVersion}:${sdkVersion}` string into an {@link EntriesVersion}. */
@@ -44,8 +55,13 @@ export function parseEntriesVersion(raw: unknown): EntriesVersion | null {
     return typeof raw === "string" && ENTRIES_VERSION_PATTERN.test(raw) ? (raw as EntriesVersion) : null;
 }
 
+/** Parse an untrusted value into a {@link SessionId}, or return `null` when invalid. */
+export function parseSessionId(raw: unknown): null | SessionId {
+    return typeof raw === "string" && SESSION_ID_PATTERN.test(raw) ? (raw as SessionId) : null;
+}
+
 /** Parse raw route parameters (`{ id }`) into validated {@link SessionPathParams}, or `null` when invalid. */
-export function parseSessionPathParams(raw: unknown): SessionPathParams | null {
+export function parseSessionPathParams(raw: unknown): null | SessionPathParams {
     if (!isRecord(raw)) {
         return null;
     }
@@ -81,24 +97,8 @@ export function parseSessionPrefixAnchor(query: unknown): SessionPrefixAnchor | 
         return undefined;
     }
     return {
-        entriesVersion,
         afterCount: parsedCount,
         afterEntryId,
+        entriesVersion,
     };
-}
-
-/** Append a {@link SessionPrefixAnchor} onto an existing `URLSearchParams` instance. */
-export function appendSessionPrefixAnchor(anchor: SessionPrefixAnchor, params: URLSearchParams): void {
-    params.set("entriesVersion", anchor.entriesVersion);
-    params.set("afterCount", String(anchor.afterCount));
-    params.set("afterEntryId", anchor.afterEntryId);
-}
-
-/** Encode a {@link SessionPrefixAnchor} into URL query parameters symmetric with {@link parseSessionPrefixAnchor}. */
-export function encodeSessionPrefixAnchorQuery(anchor?: SessionPrefixAnchor): URLSearchParams {
-    const params = new URLSearchParams();
-    if (anchor !== undefined) {
-        appendSessionPrefixAnchor(anchor, params);
-    }
-    return params;
 }

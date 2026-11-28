@@ -25,15 +25,15 @@ describe("SessionUiBridge", () => {
         }
 
         const mismatched: RpcExtensionUIResponse = {
-            type: "extension_ui_response",
             id: request.id,
+            type: "extension_ui_response",
             value: "not-a-confirmation",
         };
         expect(bridge.handleResponse(mismatched)).toEqual({ ok: false, reason: "mismatched" });
         expect(bridge.hasPending()).toBe(true);
         expect(deltas.some((delta) => delta.kind === "ui_resolved")).toBe(false);
 
-        expect(bridge.handleResponse({ type: "extension_ui_response", id: request.id, confirmed: true })).toEqual({
+        expect(bridge.handleResponse({ confirmed: true, id: request.id, type: "extension_ui_response" })).toEqual({
             ok: true,
         });
         await expect(confirmed).resolves.toBe(true);
@@ -42,7 +42,7 @@ describe("SessionUiBridge", () => {
 
     it("ignores unknown response ids", () => {
         const { bridge } = createBridge();
-        expect(bridge.handleResponse({ type: "extension_ui_response", id: "unknown", cancelled: true })).toEqual({
+        expect(bridge.handleResponse({ cancelled: true, id: "unknown", type: "extension_ui_response" })).toEqual({
             ok: false,
             reason: "unknown",
         });
@@ -63,7 +63,7 @@ describe("SessionUiBridge", () => {
         await expect(confirmed).resolves.toBe(false);
         expect(bridge.hasPending()).toBe(false);
         expect(deltas).toHaveLength(deltaCount);
-        expect(bridge.handleResponse({ type: "extension_ui_response", id: "unknown", cancelled: true })).toEqual({
+        expect(bridge.handleResponse({ cancelled: true, id: "unknown", type: "extension_ui_response" })).toEqual({
             ok: false,
             reason: "unknown",
         });
@@ -98,11 +98,11 @@ describe("SessionUiBridge", () => {
 
         expect(bridge.uiState()).toEqual({
             statuses: [{ key: "git", text: "main" }],
+            title: "Release checklist",
             widgets: [
                 { key: "plan", lines: ["step one"], placement: "belowEditor" },
                 { key: "todo", lines: ["a", "b"], placement: "aboveEditor" },
             ],
-            title: "Release checklist",
         });
     });
 

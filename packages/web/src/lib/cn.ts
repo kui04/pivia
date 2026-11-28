@@ -1,4 +1,4 @@
-type ClassValue = string | false | null | undefined;
+type ClassValue = false | null | string | undefined;
 
 /**
  * Joins class names and drops the empty entries. The project has no Tailwind, so

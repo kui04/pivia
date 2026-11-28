@@ -12,9 +12,9 @@ describe("system codecs", () => {
     it("parses health and auth HTTP responses and rejects malformed payloads", () => {
         expect(parseHealthResponse({ status: "ok", version: "0.1.0" })).toEqual({ status: "ok", version: "0.1.0" });
         expect(parseHealthResponse({ status: "down", version: "0.1.0" })).toBeNull();
-        expect(parseAuthStatusResponse({ authRequired: true, authenticated: false })).toEqual({
-            authRequired: true,
+        expect(parseAuthStatusResponse({ authenticated: false, authRequired: true })).toEqual({
             authenticated: false,
+            authRequired: true,
         });
         expect(parseAuthLoginResponse({ authenticated: true })).toEqual({ authenticated: true });
         expect(parseAuthLoginResponse({ authenticated: false })).toBeNull();
@@ -24,28 +24,28 @@ describe("system codecs", () => {
     it("parses directory list responses and rejects malformed payloads", () => {
         expect(
             parseDirectoryListResponse({
-                path: "/home/u",
-                parent: "/home",
                 directories: ["repo", "docs"],
+                parent: "/home",
+                path: "/home/u",
                 truncated: false,
             }),
         ).toEqual({
-            path: "/home/u",
-            parent: "/home",
             directories: ["repo", "docs"],
+            parent: "/home",
+            path: "/home/u",
             truncated: false,
         });
-        expect(parseDirectoryListResponse({ path: "/", parent: null, directories: [], truncated: false })).toEqual({
-            path: "/",
-            parent: null,
+        expect(parseDirectoryListResponse({ directories: [], parent: null, path: "/", truncated: false })).toEqual({
             directories: [],
+            parent: null,
+            path: "/",
             truncated: false,
         });
-        expect(parseDirectoryListResponse({ path: "", parent: null, directories: [], truncated: false })).toBeNull();
-        expect(parseDirectoryListResponse({ path: "/", parent: 123, directories: [], truncated: false })).toBeNull();
+        expect(parseDirectoryListResponse({ directories: [], parent: null, path: "", truncated: false })).toBeNull();
+        expect(parseDirectoryListResponse({ directories: [], parent: 123, path: "/", truncated: false })).toBeNull();
         expect(
-            parseDirectoryListResponse({ path: "/", parent: null, directories: [123], truncated: false }),
+            parseDirectoryListResponse({ directories: [123], parent: null, path: "/", truncated: false }),
         ).toBeNull();
-        expect(parseDirectoryListResponse({ path: "/", parent: null, directories: [] })).toBeNull();
+        expect(parseDirectoryListResponse({ directories: [], parent: null, path: "/" })).toBeNull();
     });
 });

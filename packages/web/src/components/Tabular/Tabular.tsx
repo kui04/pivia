@@ -4,14 +4,14 @@ import { cn } from "@/lib";
 
 import styles from "./Tabular.module.css";
 
-/** Element tag supported by {@link Tabular}. */
-export type TabularTag = "span" | "time" | "data";
-
 /** Props of {@link Tabular}. */
 export type TabularProps =
-    | ({ as?: "span" | undefined } & ComponentPropsWithoutRef<"span">)
+    | ({ as: "data" } & ComponentPropsWithoutRef<"data">)
     | ({ as: "time" } & ComponentPropsWithoutRef<"time">)
-    | ({ as: "data" } & ComponentPropsWithoutRef<"data">);
+    | ({ as?: "span" | undefined } & ComponentPropsWithoutRef<"span">);
+
+/** Element tag supported by {@link Tabular}. */
+export type TabularTag = "data" | "span" | "time";
 
 /**
  * Renders numbers, live timers, counts, and timestamps with fixed-width tabular figures
@@ -19,15 +19,15 @@ export type TabularProps =
  */
 export function Tabular(props: TabularProps): ReactElement {
     switch (props.as) {
-        case "time": {
-            const { as: tag, className, ...rest } = props;
-            void tag;
-            return <time {...rest} className={cn(styles.root, className)} />;
-        }
         case "data": {
             const { as: tag, className, ...rest } = props;
             void tag;
             return <data {...rest} className={cn(styles.root, className)} />;
+        }
+        case "time": {
+            const { as: tag, className, ...rest } = props;
+            void tag;
+            return <time {...rest} className={cn(styles.root, className)} />;
         }
         default: {
             const { as: tag, className, ...rest } = props;

@@ -1,7 +1,6 @@
-import { fileURLToPath, URL } from "node:url";
-
 import { storybookTest } from "@storybook/addon-vitest/vitest-plugin";
 import { playwright } from "@vitest/browser-playwright";
+import { fileURLToPath, URL } from "node:url";
 import { defineConfig, mergeConfig } from "vitest/config";
 
 import viteConfig from "./vite.config.ts";
@@ -59,9 +58,9 @@ export default mergeConfig(
                 {
                     extends: true,
                     test: {
-                        name: "unit",
-                        include: ["src/**/*.test.ts"],
                         environment: "node",
+                        include: ["src/**/*.test.ts"],
+                        name: "unit",
                     },
                 },
                 {
@@ -72,13 +71,13 @@ export default mergeConfig(
                         }),
                     ],
                     test: {
-                        name: "storybook",
                         browser: {
                             enabled: true,
                             headless: true,
-                            provider: playwright(),
                             instances: [{ browser: "chromium" }],
+                            provider: playwright(),
                         },
+                        name: "storybook",
                     },
                 },
             ],

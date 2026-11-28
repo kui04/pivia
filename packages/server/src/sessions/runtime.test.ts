@@ -1,7 +1,3 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-
 import type { AgentSessionEvent, RpcExtensionUIResponse, SessionManager } from "@earendil-works/pi-coding-agent";
 
 import {
@@ -16,20 +12,12 @@ import {
     type SyncSeq,
     type WorkspaceWsServerMessage,
 } from "@pivia/protocol";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createLogger } from "../logger.ts";
-import { createPiRuntimeFactory } from "./pi-runtime.ts";
-import {
-    type ActiveSessionHandle,
-    SessionRegistry,
-    SessionRegistryError,
-    type SessionAttachOptions,
-    type SessionAttachment,
-    type SessionClient,
-    type SessionRegistryLogger,
-} from "./runtime.ts";
-import { SessionCatalog } from "./catalog.ts";
 import {
     createFakeRuntimeHarness,
     createRecordingLogger,
@@ -38,6 +26,17 @@ import {
     type FakeSession,
     writeSessionFixture,
 } from "../testing/fake-runtime.ts";
+import { SessionCatalog } from "./catalog.ts";
+import { createPiRuntimeFactory } from "./pi-runtime.ts";
+import {
+    type ActiveSessionHandle,
+    type SessionAttachment,
+    type SessionAttachOptions,
+    type SessionClient,
+    SessionRegistry,
+    SessionRegistryError,
+    type SessionRegistryLogger,
+} from "./runtime.ts";
 
 const tempDirs: string[] = [];
 const registries: SessionRegistry[] = [];
@@ -50,36 +49,79 @@ afterEach(async () => {
     }
     let dir = tempDirs.pop();
     while (dir !== undefined) {
-        rmSync(dir, { recursive: true, force: true });
+        rmSync(dir, { force: true, recursive: true });
         dir = tempDirs.pop();
     }
 });
 
 interface Collector {
     readonly client: SessionClient;
-    readonly messages: SessionWsServerMessage[];
     readonly closes: Array<{ readonly code: number; readonly reason: string }>;
+    readonly messages: SessionWsServerMessage[];
 }
 
 interface Fixture {
-    readonly root: string;
     readonly agentDir: string;
-    readonly projectDir: string;
-    readonly sessionDir: string;
     readonly catalog: SessionCatalog;
-    readonly registry: SessionRegistry;
     readonly harness: FakeRuntimeHarness;
+    readonly projectDir: string;
+    readonly registry: SessionRegistry;
+    readonly root: string;
+    readonly sessionDir: string;
 }
 
 interface FixtureOptions {
-    readonly idleTimeoutMs?: number;
-    readonly shutdownUiTimeoutMs?: number;
-    readonly pendingUiTimeoutMs?: number | null;
     readonly delayMs?: number;
+    readonly idleTimeoutMs?: number;
     readonly logger?: SessionRegistryLogger;
+    readonly maxSessionFileBytes?: number | undefined;
     readonly nowMs?: (() => number) | undefined;
     readonly onCreate?: ((session: FakeSession) => void) | undefined;
-    readonly maxSessionFileBytes?: number | undefined;
+    readonly pendingUiTimeoutMs?: null | number;
+    readonly shutdownUiTimeoutMs?: number;
+}
+
+function attach(
+    registry: SessionRegistry,
+    sessionId: SessionId,
+    options?: SessionAttachOptions,
+): { attachment: SessionAttachment; collector: Collector } {
+    const collector = createCollector();
+    const attachment = registry.attach(sessionId, collector.client, options);
+    return { attachment, collector };
+}
+
+function attachCatalogCollector(registry: SessionRegistry) {
+    const frames: WorkspaceWsServerMessage[] = [];
+    const snapshotReady = Promise.withResolvers<void>();
+    const detach = registry.attachCatalog({
+        close() {},
+        sendRaw(raw) {
+            const frame = JSON.parse(raw) as WorkspaceWsServerMessage;
+            frames.push(frame);
+            if (frame.type === "sync:snapshot") {
+                snapshotReady.resolve();
+            }
+        },
+    });
+    return { detach, frames, ready: snapshotReady.promise };
+}
+
+function createCollector(): Collector {
+    const messages: SessionWsServerMessage[] = [];
+    const closes: Array<{ readonly code: number; readonly reason: string }> = [];
+    return {
+        client: {
+            close(code, reason) {
+                closes.push({ code, reason });
+            },
+            send(message) {
+                messages.push(message);
+            },
+        },
+        closes,
+        messages,
+    };
 }
 
 function createFixture(options: FixtureOptions = {}): Fixture {
@@ -93,55 +135,79 @@ function createFixture(options: FixtureOptions = {}): Fixture {
     mkdirSync(sessionDir, { recursive: true });
     const logger = createLogger({ level: "silent" });
     const catalog = new SessionCatalog({
-        sessionDir,
         agentDir,
         cwd: root,
         env: {},
         logger,
         maxSessionFileBytes: options.maxSessionFileBytes,
+        sessionDir,
     });
     const harness = createFakeRuntimeHarness({ delayMs: options.delayMs, onCreate: options.onCreate });
     const registry = new SessionRegistry({
-        catalog,
-        logger: options.logger ?? logger,
         agentDir,
-        runtimeFactory: harness.factory,
-        idleTimeoutMs: options.idleTimeoutMs ?? 0,
-        shutdownUiTimeoutMs: options.shutdownUiTimeoutMs,
-        pendingUiTimeoutMs: options.pendingUiTimeoutMs,
-        nowMs: options.nowMs,
+        catalog,
         diskSync: { enabled: false },
+        idleTimeoutMs: options.idleTimeoutMs ?? 0,
+        logger: options.logger ?? logger,
+        nowMs: options.nowMs,
+        pendingUiTimeoutMs: options.pendingUiTimeoutMs,
+        runtimeFactory: harness.factory,
+        shutdownUiTimeoutMs: options.shutdownUiTimeoutMs,
     });
     registries.push(registry);
-    return { root, agentDir, projectDir, sessionDir, catalog, registry, harness };
+    return { agentDir, catalog, harness, projectDir, registry, root, sessionDir };
 }
 
-function createCollector(): Collector {
-    const messages: SessionWsServerMessage[] = [];
-    const closes: Array<{ readonly code: number; readonly reason: string }> = [];
-    return {
-        messages,
-        closes,
-        client: {
-            send(message) {
-                messages.push(message);
-            },
-            close(code, reason) {
-                closes.push({ code, reason });
-            },
-        },
-    };
-}
-
-async function waitUntil(predicate: () => boolean, timeoutMs = 2000): Promise<void> {
-    const deadline = Date.now() + timeoutMs;
-    while (Date.now() < deadline) {
-        if (predicate()) {
-            return;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 2));
+function fakeSession(fixture: Fixture, handle: ActiveSessionHandle): FakeSession {
+    const runtime = fixture.harness.find(handle.sessionId);
+    if (runtime === undefined) {
+        throw new Error(`expected a fake runtime for ${handle.sessionId}`);
     }
-    throw new Error("Timed out waiting for condition");
+    return runtime.session;
+}
+
+function findSessionFiles(dir: string): string[] {
+    const results: string[] = [];
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = join(dir, entry.name);
+        if (entry.isDirectory()) {
+            results.push(...findSessionFiles(path));
+        } else if (entry.name.endsWith(".jsonl")) {
+            results.push(path);
+        }
+    }
+    return results;
+}
+
+function responseFor(
+    messages: readonly SessionWsServerMessage[],
+    id: string,
+): Promise<Extract<SessionRpcServerMessage, { type: "rpc:response" }>> {
+    return waitForMessage(
+        messages,
+        (message): message is Extract<SessionRpcServerMessage, { type: "rpc:response" }> => {
+            return message.type === "rpc:response" && message.id === id;
+        },
+    );
+}
+
+function sendCommand(attachment: SessionAttachment, command: SessionRpcCommand): Promise<void> {
+    return attachment.handleMessage({ command, type: "rpc:command" });
+}
+
+function sendUiResponse(attachment: SessionAttachment, response: RpcExtensionUIResponse): Promise<void> {
+    return attachment.handleMessage({
+        response,
+        type: "rpc:ui_response",
+    });
+}
+
+function sessionSeq(raw: number): SyncSeq<"session"> {
+    const parsed = parseSyncSeq<"session">(raw);
+    if (parsed === null) {
+        throw new Error(`Invalid session seq: ${raw}`);
+    }
+    return parsed;
 }
 
 function sid(raw: string): SessionId {
@@ -150,6 +216,34 @@ function sid(raw: string): SessionId {
         throw new Error(`Invalid test session id: ${raw}`);
     }
     return parsed;
+}
+
+async function successResponseFor(
+    messages: readonly SessionWsServerMessage[],
+    id: string,
+): Promise<Extract<SessionRpcServerMessage, { success: true; type: "rpc:response" }>> {
+    const response = await responseFor(messages, id);
+    expect(response.success).toBe(true);
+    if (!response.success) {
+        throw new Error(`Expected successful response for ${id}, got: ${response.error}`);
+    }
+    return response;
+}
+
+async function waitForMessage<T extends SessionWsServerMessage>(
+    messages: readonly SessionWsServerMessage[],
+    predicate: (message: SessionWsServerMessage) => message is T,
+    timeoutMs = 2000,
+): Promise<T> {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+        const match = messages.find(predicate);
+        if (match !== undefined) {
+            return match;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 2));
+    }
+    throw new Error(`Timed out waiting for message. Received: ${JSON.stringify(messages)}`);
 }
 
 async function waitForRuntimeState(
@@ -169,110 +263,15 @@ async function waitForRuntimeState(
     throw new Error(`Timed out waiting for runtime state ${expected}`);
 }
 
-async function waitForMessage<T extends SessionWsServerMessage>(
-    messages: readonly SessionWsServerMessage[],
-    predicate: (message: SessionWsServerMessage) => message is T,
-    timeoutMs = 2000,
-): Promise<T> {
+async function waitUntil(predicate: () => boolean, timeoutMs = 2000): Promise<void> {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
-        const match = messages.find(predicate);
-        if (match !== undefined) {
-            return match;
+        if (predicate()) {
+            return;
         }
         await new Promise((resolve) => setTimeout(resolve, 2));
     }
-    throw new Error(`Timed out waiting for message. Received: ${JSON.stringify(messages)}`);
-}
-
-function responseFor(
-    messages: readonly SessionWsServerMessage[],
-    id: string,
-): Promise<Extract<SessionRpcServerMessage, { type: "rpc:response" }>> {
-    return waitForMessage(
-        messages,
-        (message): message is Extract<SessionRpcServerMessage, { type: "rpc:response" }> => {
-            return message.type === "rpc:response" && message.id === id;
-        },
-    );
-}
-
-async function successResponseFor(
-    messages: readonly SessionWsServerMessage[],
-    id: string,
-): Promise<Extract<SessionRpcServerMessage, { type: "rpc:response"; success: true }>> {
-    const response = await responseFor(messages, id);
-    expect(response.success).toBe(true);
-    if (!response.success) {
-        throw new Error(`Expected successful response for ${id}, got: ${response.error}`);
-    }
-    return response;
-}
-
-function sendCommand(attachment: SessionAttachment, command: SessionRpcCommand): Promise<void> {
-    return attachment.handleMessage({ type: "rpc:command", command });
-}
-
-function sendUiResponse(attachment: SessionAttachment, response: RpcExtensionUIResponse): Promise<void> {
-    return attachment.handleMessage({
-        type: "rpc:ui_response",
-        response,
-    });
-}
-
-function sessionSeq(raw: number): SyncSeq<"session"> {
-    const parsed = parseSyncSeq<"session">(raw);
-    if (parsed === null) {
-        throw new Error(`Invalid session seq: ${raw}`);
-    }
-    return parsed;
-}
-
-function attachCatalogCollector(registry: SessionRegistry) {
-    const frames: WorkspaceWsServerMessage[] = [];
-    const snapshotReady = Promise.withResolvers<void>();
-    const detach = registry.attachCatalog({
-        sendRaw(raw) {
-            const frame = JSON.parse(raw) as WorkspaceWsServerMessage;
-            frames.push(frame);
-            if (frame.type === "sync:snapshot") {
-                snapshotReady.resolve();
-            }
-        },
-        close() {},
-    });
-    return { frames, ready: snapshotReady.promise, detach };
-}
-
-function findSessionFiles(dir: string): string[] {
-    const results: string[] = [];
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-        const path = join(dir, entry.name);
-        if (entry.isDirectory()) {
-            results.push(...findSessionFiles(path));
-        } else if (entry.name.endsWith(".jsonl")) {
-            results.push(path);
-        }
-    }
-    return results;
-}
-
-function attach(
-    registry: SessionRegistry,
-    sessionId: SessionId,
-    options?: SessionAttachOptions,
-): { collector: Collector; attachment: SessionAttachment } {
-    const collector = createCollector();
-    const attachment = registry.attach(sessionId, collector.client, options);
-    return { collector, attachment };
-}
-
-function fakeSession(fixture: Fixture, handle: ActiveSessionHandle): FakeSession {
-    const runtime = fixture.harness.find(handle.sessionId);
-    if (runtime === undefined) {
-        throw new Error(`expected a fake runtime for ${handle.sessionId}`);
-    }
-    return runtime.session;
+    throw new Error("Timed out waiting for condition");
 }
 
 describe("SessionRegistry", () => {
@@ -297,8 +296,8 @@ describe("SessionRegistry", () => {
         const fixture = createFixture();
 
         await expect(fixture.registry.open(sid("session-missing"))).rejects.toMatchObject({
-            name: "SessionRegistryError",
             code: "not_found",
+            name: "SessionRegistryError",
         });
         expect(fixture.harness.runtimes).toHaveLength(0);
     });
@@ -337,7 +336,7 @@ describe("SessionRegistry", () => {
         }
         expect(request.method).toBe("select");
 
-        await sendUiResponse(attachment, { type: "extension_ui_response", id: request.id, value: "safe" });
+        await sendUiResponse(attachment, { id: request.id, type: "extension_ui_response", value: "safe" });
         if (startupDialog === undefined) {
             throw new Error("expected the startup dialog");
         }
@@ -390,7 +389,7 @@ describe("SessionRegistry", () => {
         const fixture = createFixture();
         const handle = await fixture.registry.createSession(fixture.projectDir);
         await waitForRuntimeState(fixture.registry, handle.sessionId, "idle");
-        const { collector, attachment } = attach(fixture.registry, handle.sessionId);
+        const { attachment, collector } = attach(fixture.registry, handle.sessionId);
         const runtime = fixture.harness.find(handle.sessionId);
         if (runtime === undefined) {
             throw new Error("expected the fake runtime");
@@ -418,18 +417,18 @@ describe("SessionRegistry", () => {
         expect((await fixture.registry.getById(handle.sessionId))?.session.runtimeState).toBe("closing");
         expect(() => fixture.registry.attach(handle.sessionId, createCollector().client)).toThrow(SessionRegistryError);
 
-        await sendCommand(attachment, { type: "get_state", id: "closing-state" });
+        await sendCommand(attachment, { id: "closing-state", type: "get_state" });
         const closingResponse = await waitForMessage(
             collector.messages,
             (message): message is Extract<SessionWsServerMessage, { type: "rpc:response" }> =>
                 message.type === "rpc:response" && message.id === "closing-state",
         );
-        expect(closingResponse).toMatchObject({ success: false, error: "Session is closing." });
+        expect(closingResponse).toMatchObject({ error: "Session is closing.", success: false });
 
         await sendUiResponse(attachment, {
-            type: "extension_ui_response",
-            id: request.delta.request.id,
             confirmed: true,
+            id: request.delta.request.id,
+            type: "extension_ui_response",
         });
         if (shutdownDialog === undefined) {
             throw new Error("expected the shutdown dialog");
@@ -507,7 +506,7 @@ describe("SessionRegistry", () => {
         const fixture = createFixture({ shutdownUiTimeoutMs: 5_000 });
         const handle = await fixture.registry.createSession(fixture.projectDir);
         await waitForRuntimeState(fixture.registry, handle.sessionId, "idle");
-        const { collector, attachment } = attach(fixture.registry, handle.sessionId);
+        const { attachment, collector } = attach(fixture.registry, handle.sessionId);
         const runtime = fixture.harness.find(handle.sessionId);
         if (runtime === undefined) {
             throw new Error("expected the fake runtime");
@@ -565,7 +564,7 @@ describe("SessionRegistry", () => {
         const fixture = createFixture({ idleTimeoutMs: 30, pendingUiTimeoutMs: null });
         const handle = await fixture.registry.createSession(fixture.projectDir);
         await waitForRuntimeState(fixture.registry, handle.sessionId, "idle");
-        const { collector, attachment } = attach(fixture.registry, handle.sessionId);
+        const { attachment, collector } = attach(fixture.registry, handle.sessionId);
         const bindings = fakeSession(fixture, handle).bindings;
         if (bindings === undefined) {
             throw new Error("expected extension bindings");
@@ -593,8 +592,8 @@ describe("SessionRegistry", () => {
         }
         expect(snapshot.snapshot.pendingUiRequests.map((pending) => pending.id)).toContain(request.delta.request.id);
         await sendUiResponse(late.attachment, {
-            type: "extension_ui_response",
             id: request.delta.request.id,
+            type: "extension_ui_response",
             value: "yes",
         });
         await expect(dialog).resolves.toBe("yes");
@@ -606,7 +605,7 @@ describe("SessionRegistry", () => {
         const fixture = createFixture({ idleTimeoutMs: 20, pendingUiTimeoutMs: 40 });
         const handle = await fixture.registry.createSession(fixture.projectDir);
         await waitForRuntimeState(fixture.registry, handle.sessionId, "idle");
-        const { collector, attachment } = attach(fixture.registry, handle.sessionId);
+        const { attachment, collector } = attach(fixture.registry, handle.sessionId);
         const bindings = fakeSession(fixture, handle).bindings;
         if (bindings === undefined) {
             throw new Error("expected extension bindings");
@@ -629,7 +628,7 @@ describe("SessionRegistry", () => {
         const fixture = createFixture({ idleTimeoutMs: 1_000, pendingUiTimeoutMs: 40 });
         const handle = await fixture.registry.createSession(fixture.projectDir);
         await waitForRuntimeState(fixture.registry, handle.sessionId, "idle");
-        const { collector, attachment } = attach(fixture.registry, handle.sessionId);
+        const { attachment, collector } = attach(fixture.registry, handle.sessionId);
         const session = fakeSession(fixture, handle);
         session.setState({ isStreaming: true });
         const bindings = session.bindings;
@@ -653,7 +652,6 @@ describe("SessionRegistry", () => {
     it("cancels a startup dialog but keeps the client for session_shutdown", async () => {
         let startupDialog: Promise<string | undefined> | undefined;
         const fixture = createFixture({
-            shutdownUiTimeoutMs: 1_000,
             onCreate: (session) => {
                 session.bindExtensionsHandler = async (bindings) => {
                     session.bindings = bindings;
@@ -661,11 +659,12 @@ describe("SessionRegistry", () => {
                     await startupDialog;
                 };
             },
+            shutdownUiTimeoutMs: 1_000,
         });
 
         const handle = await fixture.registry.createSession(fixture.projectDir);
         await waitUntil(() => startupDialog !== undefined);
-        const { collector, attachment } = attach(fixture.registry, handle.sessionId);
+        const { attachment, collector } = attach(fixture.registry, handle.sessionId);
         const snapshot = collector.messages[0];
         if (snapshot?.type !== "sync:snapshot") {
             throw new Error("expected a snapshot");
@@ -711,9 +710,9 @@ describe("SessionRegistry", () => {
             throw new Error("expected ui_request");
         }
         await sendUiResponse(attachment, {
-            type: "extension_ui_response",
-            id: shutdownRequest.delta.request.id,
             confirmed: true,
+            id: shutdownRequest.delta.request.id,
+            type: "extension_ui_response",
         });
         if (shutdownDialog === undefined) {
             throw new Error("expected the shutdown dialog");
@@ -763,9 +762,9 @@ describe("SessionRegistry", () => {
         writeFileSync(filePath, "file", "utf8");
 
         const cases = [
-            { cwd: missing, code: "directory_not_found" },
-            { cwd: filePath, code: "invalid_request" },
-            { cwd: "relative/project", code: "invalid_request" },
+            { code: "directory_not_found", cwd: missing },
+            { code: "invalid_request", cwd: filePath },
+            { code: "invalid_request", cwd: "relative/project" },
         ] as const;
         for (const testCase of cases) {
             await expect(fixture.registry.createSession(testCase.cwd)).rejects.toMatchObject({
@@ -793,25 +792,25 @@ describe("SessionRegistry", () => {
         const list = await fixture.registry.list();
         const summary = list.sessions.find((session) => session.id === handle.sessionId);
         expect(summary).toMatchObject({
-            id: handle.sessionId,
-            cwd: realProjectDir,
-            name: null,
-            firstMessage: "(no messages)",
-            messageCount: 2,
-            runtimeState: "streaming",
             attachedClients: 1,
+            cwd: realProjectDir,
+            firstMessage: "(no messages)",
+            id: handle.sessionId,
+            messageCount: 2,
+            name: null,
+            runtimeState: "streaming",
         });
         expect(list.sessions[0]?.id).toBe(handle.sessionId);
 
         const detail = await fixture.registry.getById(handle.sessionId);
-        expect(detail?.session).toMatchObject({ id: handle.sessionId, attachedClients: 1 });
-        expect(detail?.entries[0]).toMatchObject({ type: "session", id: handle.sessionId, cwd: realProjectDir });
+        expect(detail?.session).toMatchObject({ attachedClients: 1, id: handle.sessionId });
+        expect(detail?.entries[0]).toMatchObject({ cwd: realProjectDir, id: handle.sessionId, type: "session" });
 
         attachment.detach();
         expect(collector.messages[0]).toMatchObject({
-            type: "sync:snapshot",
             cursor: { seq: 0 },
             snapshot: { state: { sessionId: handle.sessionId } },
+            type: "sync:snapshot",
         });
     });
 
@@ -855,7 +854,7 @@ describe("SessionRegistry", () => {
     it("acknowledges prompt preflight immediately and reports preflight rejection as failure", async () => {
         const fixture = createFixture();
         const handle = await fixture.registry.createSession(fixture.projectDir);
-        const { collector, attachment } = attach(fixture.registry, handle.sessionId);
+        const { attachment, collector } = attach(fixture.registry, handle.sessionId);
         const session = fakeSession(fixture, handle);
 
         let release: (() => void) | undefined;
@@ -867,13 +866,13 @@ describe("SessionRegistry", () => {
             await gate;
         };
 
-        await sendCommand(attachment, { type: "prompt", id: "prompt-1", message: "hello" });
+        await sendCommand(attachment, { id: "prompt-1", message: "hello", type: "prompt" });
         const accepted = await responseFor(collector.messages, "prompt-1");
         expect(accepted).toMatchObject({
-            type: "rpc:response",
             command: "prompt",
-            success: true,
             data: { disposition: "started" },
+            success: true,
+            type: "rpc:response",
         });
         expect(session.promptCalls).toHaveLength(1);
 
@@ -882,13 +881,13 @@ describe("SessionRegistry", () => {
         expect(collector.messages.filter((message) => message.type === "rpc:response")).toHaveLength(1);
 
         session.promptHandler = () => Promise.reject(new Error("Session is already streaming."));
-        await sendCommand(attachment, { type: "prompt", id: "prompt-2", message: "again" });
+        await sendCommand(attachment, { id: "prompt-2", message: "again", type: "prompt" });
         const rejected = await responseFor(collector.messages, "prompt-2");
         expect(rejected).toMatchObject({
-            type: "rpc:response",
             command: "prompt",
-            success: false,
             error: "Session is already streaming.",
+            success: false,
+            type: "rpc:response",
         });
     });
 
@@ -896,7 +895,7 @@ describe("SessionRegistry", () => {
         const recording = createRecordingLogger();
         const fixture = createFixture({ logger: recording.logger });
         const handle = await fixture.registry.createSession(fixture.projectDir);
-        const { collector, attachment } = attach(fixture.registry, handle.sessionId);
+        const { attachment, collector } = attach(fixture.registry, handle.sessionId);
         const session = fakeSession(fixture, handle);
 
         session.promptHandler = (_text, options) => {
@@ -904,9 +903,9 @@ describe("SessionRegistry", () => {
             return Promise.reject(new Error("provider failed"));
         };
 
-        await sendCommand(attachment, { type: "prompt", id: "prompt-late", message: "hello" });
+        await sendCommand(attachment, { id: "prompt-late", message: "hello", type: "prompt" });
         const accepted = await responseFor(collector.messages, "prompt-late");
-        expect(accepted).toMatchObject({ success: true, data: { disposition: "queued" } });
+        expect(accepted).toMatchObject({ data: { disposition: "queued" }, success: true });
 
         await waitUntil(() =>
             recording.warnings.some((warning) => warning.message === "prompt failed after it was accepted"),
@@ -920,53 +919,53 @@ describe("SessionRegistry", () => {
         const fixture = createFixture();
         const handle = await fixture.registry.createSession(fixture.projectDir);
         const session = fakeSession(fixture, handle);
-        const { collector, attachment } = attach(fixture.registry, handle.sessionId);
+        const { attachment, collector } = attach(fixture.registry, handle.sessionId);
         session.setState({
-            steeringMessages: ["steer-a"],
             followUpMessages: ["follow-b"],
             messageCount: 4,
+            steeringMessages: ["steer-a"],
         });
 
-        await sendCommand(attachment, { type: "get_state", id: "state" });
+        await sendCommand(attachment, { id: "state", type: "get_state" });
         expect((await successResponseFor(collector.messages, "state")).data).toMatchObject({
-            sessionId: handle.sessionId,
-            name: null,
-            thinkingLevel: "medium",
-            isStreaming: false,
-            steeringMessages: ["steer-a"],
             followUpMessages: ["follow-b"],
+            isStreaming: false,
             messageCount: 4,
+            name: null,
+            sessionId: handle.sessionId,
+            steeringMessages: ["steer-a"],
+            thinkingLevel: "medium",
         });
 
-        await sendCommand(attachment, { type: "set_session_name", id: "name", name: "  Named Session  " });
+        await sendCommand(attachment, { id: "name", name: "  Named Session  ", type: "set_session_name" });
         expect((await responseFor(collector.messages, "name")).success).toBe(true);
         expect(session.getName()).toBe("Named Session");
 
-        await sendCommand(attachment, { type: "set_session_name", id: "empty-name", name: "   " });
+        await sendCommand(attachment, { id: "empty-name", name: "   ", type: "set_session_name" });
         expect(await responseFor(collector.messages, "empty-name")).toMatchObject({
-            success: false,
             error: "Session name cannot be empty.",
+            success: false,
         });
 
         session.setModelHandler = (provider, modelId) => {
             session.setState({
-                contextUsage: { tokens: 10_000, contextWindow: 200_000, percent: 5 },
+                contextUsage: { contextWindow: 200_000, percent: 5, tokens: 10_000 },
                 routedModel: null,
             });
             return {
-                provider,
+                contextWindow: 200_000,
                 id: modelId,
                 name: `${provider}/${modelId}`,
-                contextWindow: 200_000,
+                provider,
                 reasoning: true,
             };
         };
-        await sendCommand(attachment, { type: "set_model", id: "model", provider: "fake", modelId: "model-2" });
+        await sendCommand(attachment, { id: "model", modelId: "model-2", provider: "fake", type: "set_model" });
         expect((await successResponseFor(collector.messages, "model")).data).toEqual({
-            provider: "fake",
+            contextWindow: 200_000,
             id: "model-2",
             name: "fake/model-2",
-            contextWindow: 200_000,
+            provider: "fake",
             reasoning: true,
         });
         expect(
@@ -979,40 +978,40 @@ describe("SessionRegistry", () => {
             ),
         ).toBe(true);
 
-        await sendCommand(attachment, { type: "get_available_models", id: "models" });
+        await sendCommand(attachment, { id: "models", type: "get_available_models" });
         expect((await successResponseFor(collector.messages, "models")).data).toEqual({
             models: [
-                { provider: "fake", id: "model-2", name: "fake/model-2", contextWindow: 200_000, reasoning: true },
+                { contextWindow: 200_000, id: "model-2", name: "fake/model-2", provider: "fake", reasoning: true },
             ],
         });
 
-        await sendCommand(attachment, { type: "set_thinking_level", id: "thinking", level: "high" });
+        await sendCommand(attachment, { id: "thinking", level: "high", type: "set_thinking_level" });
         expect((await successResponseFor(collector.messages, "thinking")).data).toEqual({ level: "high" });
 
-        await sendCommand(attachment, { type: "get_available_thinking_levels", id: "levels" });
+        await sendCommand(attachment, { id: "levels", type: "get_available_thinking_levels" });
         expect((await successResponseFor(collector.messages, "levels")).data).toEqual({
             levels: ["off", "minimal", "low", "medium", "high"],
         });
 
-        await sendCommand(attachment, { type: "steer", id: "steer", message: "steer text" });
+        await sendCommand(attachment, { id: "steer", message: "steer text", type: "steer" });
         expect((await successResponseFor(collector.messages, "steer")).data).toEqual({ disposition: "queued" });
-        expect(session.steerCalls).toEqual([{ text: "steer text", images: undefined }]);
+        expect(session.steerCalls).toEqual([{ images: undefined, text: "steer text" }]);
 
-        await sendCommand(attachment, { type: "follow_up", id: "follow", message: "follow text" });
+        await sendCommand(attachment, { id: "follow", message: "follow text", type: "follow_up" });
         expect((await successResponseFor(collector.messages, "follow")).data).toEqual({ disposition: "handled" });
-        expect(session.followUpCalls).toEqual([{ text: "follow text", images: undefined }]);
+        expect(session.followUpCalls).toEqual([{ images: undefined, text: "follow text" }]);
 
-        await sendCommand(attachment, { type: "abort", id: "abort" });
+        await sendCommand(attachment, { id: "abort", type: "abort" });
         expect((await responseFor(collector.messages, "abort")).success).toBe(true);
         expect(session.abortCalls).toBe(1);
 
-        await sendCommand(attachment, { type: "clear_queue", id: "clear" });
+        await sendCommand(attachment, { id: "clear", type: "clear_queue" });
         expect((await successResponseFor(collector.messages, "clear")).data).toEqual({
-            steering: ["steer-a"],
             followUp: ["follow-b"],
+            steering: ["steer-a"],
         });
 
-        await sendCommand(attachment, { type: "compact", id: "compact", customInstructions: "summarize" });
+        await sendCommand(attachment, { customInstructions: "summarize", id: "compact", type: "compact" });
         expect((await successResponseFor(collector.messages, "compact")).data).toMatchObject({
             summary: "fake compaction",
         });
@@ -1022,11 +1021,11 @@ describe("SessionRegistry", () => {
     it("broadcasts converted session events with monotonic sequence numbers", async () => {
         const fixture = createFixture();
         const handle = await fixture.registry.createSession(fixture.projectDir);
-        const { collector, attachment } = attach(fixture.registry, handle.sessionId);
+        const { attachment, collector } = attach(fixture.registry, handle.sessionId);
         const session = fakeSession(fixture, handle);
 
         session.emit(createTextDeltaEvent("Hel", "Hel"));
-        session.emit({ type: "agent_settled", aborted: false });
+        session.emit({ aborted: false, type: "agent_settled" });
 
         const event = await waitForMessage(
             collector.messages,
@@ -1062,7 +1061,7 @@ describe("SessionRegistry", () => {
             throw new Error("expected extension bindings");
         }
 
-        bindings.onError({ extensionPath: "/ext/demo.ts", event: "tool_call", error: "boom" });
+        bindings.onError({ error: "boom", event: "tool_call", extensionPath: "/ext/demo.ts" });
 
         const broadcast = await waitForMessage(
             collector.messages,
@@ -1070,10 +1069,10 @@ describe("SessionRegistry", () => {
                 message.type === "sync:delta" && message.delta.kind === "extension_error",
         );
         expect(broadcast.delta).toMatchObject({
-            kind: "extension_error",
-            extensionPath: "/ext/demo.ts",
-            event: "tool_call",
             error: "boom",
+            event: "tool_call",
+            extensionPath: "/ext/demo.ts",
+            kind: "extension_error",
         });
         expect(recording.warnings.some((warning) => warning.message === "extension handler failed")).toBe(true);
         expect(fixture.registry.activeSessionCount).toBe(1);
@@ -1112,9 +1111,9 @@ describe("SessionRegistry", () => {
         );
 
         await sendUiResponse(first.attachment, {
-            type: "extension_ui_response",
-            id: confirmId,
             confirmed: true,
+            id: confirmId,
+            type: "extension_ui_response",
         });
         await expect(confirmed).resolves.toBe(true);
         await waitForMessage(
@@ -1144,8 +1143,8 @@ describe("SessionRegistry", () => {
             throw new Error("expected ui_request");
         }
         await sendUiResponse(second.attachment, {
-            type: "extension_ui_response",
             id: selectRequest.delta.request.id,
+            type: "extension_ui_response",
             value: "Allow",
         });
         await expect(selected).resolves.toBe("Allow");
@@ -1162,9 +1161,9 @@ describe("SessionRegistry", () => {
             throw new Error("expected ui_request");
         }
         await sendUiResponse(first.attachment, {
-            type: "extension_ui_response",
-            id: inputRequest.delta.request.id,
             cancelled: true,
+            id: inputRequest.delta.request.id,
+            type: "extension_ui_response",
         });
         await expect(input).resolves.toBeUndefined();
 
@@ -1180,8 +1179,8 @@ describe("SessionRegistry", () => {
             throw new Error("expected ui_request");
         }
         await sendUiResponse(first.attachment, {
-            type: "extension_ui_response",
             id: editorRequest.delta.request.id,
+            type: "extension_ui_response",
             value: "edited",
         });
         await expect(edited).resolves.toBe("edited");
@@ -1248,8 +1247,8 @@ describe("SessionRegistry", () => {
         );
         expect(cached.snapshot.uiState).toEqual({
             statuses: [{ key: "build", text: "running" }],
-            widgets: [{ key: "widget", lines: ["line one", "line two"], placement: "belowEditor" }],
             title: "pivia",
+            widgets: [{ key: "widget", lines: ["line one", "line two"], placement: "belowEditor" }],
         });
 
         // A reload rebinds the extension set, so clients receive removals and the next snapshot is empty.
@@ -1257,9 +1256,10 @@ describe("SessionRegistry", () => {
         const uiRequests = collector.messages.filter(
             (
                 message,
-            ): message is Extract<SessionWsServerMessage, { type: "sync:delta" }> & {
+            ): message is {
                 readonly delta: Extract<SessionDelta, { kind: "ui_request" }>;
-            } => message.type === "sync:delta" && message.delta.kind === "ui_request",
+            } & Extract<SessionWsServerMessage, { type: "sync:delta" }> =>
+                message.type === "sync:delta" && message.delta.kind === "ui_request",
         );
         expect(uiRequests.slice(5).map((message) => message.delta.request.method)).toEqual([
             "setStatus",
@@ -1344,8 +1344,8 @@ describe("SessionRegistry", () => {
 
         const { collector } = attach(fixture.registry, sid("session-beta"));
         expect(collector.messages[0]).toMatchObject({
-            type: "sync:snapshot",
             snapshot: { state: { sessionId: "session-beta" } },
+            type: "sync:snapshot",
         });
     });
 
@@ -1379,11 +1379,6 @@ describe("SessionRegistry", () => {
             agentDir,
             logger,
             resourceLoaderOptions: {
-                noExtensions: true,
-                noSkills: true,
-                noPromptTemplates: true,
-                noThemes: true,
-                noContextFiles: true,
                 extensionFactories: [
                     (pi) => {
                         pi.on("session_shutdown", () => {
@@ -1391,15 +1386,20 @@ describe("SessionRegistry", () => {
                         });
                     },
                 ],
+                noContextFiles: true,
+                noExtensions: true,
+                noPromptTemplates: true,
+                noSkills: true,
+                noThemes: true,
             },
         });
         let captured: SessionManager | undefined;
         const registry = new SessionRegistry({
-            catalog,
-            logger,
             agentDir,
-            idleTimeoutMs: 10_000,
+            catalog,
             diskSync: { enabled: false },
+            idleTimeoutMs: 10_000,
+            logger,
             runtimeFactory: async (input) => {
                 captured = input.sessionManager;
                 return baseFactory(input);
@@ -1409,24 +1409,24 @@ describe("SessionRegistry", () => {
 
         const handle: ActiveSessionHandle = await registry.createSession(projectDir);
         const realProjectDir = realpathSync(projectDir);
-        const { collector, attachment } = attach(registry, handle.sessionId);
+        const { attachment, collector } = attach(registry, handle.sessionId);
 
-        await sendCommand(attachment, { type: "set_session_name", id: "name", name: "Integration Session" });
+        await sendCommand(attachment, { id: "name", name: "Integration Session", type: "set_session_name" });
         expect(await responseFor(collector.messages, "name")).toMatchObject({ success: true });
 
-        await sendCommand(attachment, { type: "get_state", id: "state" });
+        await sendCommand(attachment, { id: "state", type: "get_state" });
         expect((await successResponseFor(collector.messages, "state")).data).toMatchObject({
-            sessionId: handle.sessionId,
             cwd: realProjectDir,
-            name: "Integration Session",
-            isStreaming: false,
             isCompacting: false,
+            isStreaming: false,
+            name: "Integration Session",
+            sessionId: handle.sessionId,
         });
 
         if (captured === undefined) {
             throw new Error("expected the session manager captured by the runtime factory");
         }
-        captured.appendMessage({ role: "user", content: "integration seed", timestamp: Date.now() });
+        captured.appendMessage({ content: "integration seed", role: "user", timestamp: Date.now() });
 
         await registry.disposeAll();
         expect(registry.activeSessionCount).toBe(0);
@@ -1441,7 +1441,7 @@ describe("SessionRegistry", () => {
             .split("\n")
             .map((line) => JSON.parse(line) as Record<string, unknown>);
 
-        expect(entries[0]).toMatchObject({ type: "session", id: handle.sessionId, cwd: realProjectDir });
+        expect(entries[0]).toMatchObject({ cwd: realProjectDir, id: handle.sessionId, type: "session" });
         expect(entries.some((entry) => entry.type === "session_info" && entry.name === "Integration Session")).toBe(
             true,
         );
@@ -1495,7 +1495,7 @@ describe("SessionRegistry", () => {
         await Promise.resolve();
         const tier1 = attach(fixture.registry, handle.sessionId, {
             cursor: { epoch: runtimeId, seq: sessionSeq(0) },
-            hint: { entriesVersion, afterCount: 3, afterEntryId: e2 },
+            hint: { afterCount: 3, afterEntryId: e2, entriesVersion },
         });
         const replayMsg = tier1.collector.messages[0];
         expect(replayMsg?.type).toBe("sync:replay");
@@ -1514,14 +1514,14 @@ describe("SessionRegistry", () => {
 
         // Tier 2 when epoch mismatches but prefixAnchor matches returns incremental inline snapshot.
         const tier2 = attach(fixture.registry, handle.sessionId, {
-            hint: { entriesVersion, afterCount: 3, afterEntryId: e2 },
+            hint: { afterCount: 3, afterEntryId: e2, entriesVersion },
         });
         const patchSnap = tier2.collector.messages[0];
         expect(patchSnap?.type).toBe("sync:snapshot");
         if (patchSnap?.type === "sync:snapshot" && patchSnap.snapshot.entries.mode === "inline") {
             expect(patchSnap.snapshot.baseEntryCount).toBe(3);
             expect(patchSnap.snapshot.entries.data).toHaveLength(1);
-            expect(patchSnap.snapshot.liveMessage?.content[0]).toEqual({ type: "text", text: "Hi" });
+            expect(patchSnap.snapshot.liveMessage?.content[0]).toEqual({ text: "Hi", type: "text" });
         }
 
         // Oversized (> 512 KB) payload offloads to mode: "http" in live entries_appended, Tier 1 replay, and Tier 2/3 snapshots.
@@ -1535,9 +1535,9 @@ describe("SessionRegistry", () => {
                 message.delta.entries.mode === "http",
         );
         expect(hugeBroadcast.delta).toMatchObject({
-            kind: "entries_appended",
             baseEntryCount: 4,
-            entries: { mode: "http", meta: { entryCount: 5 } },
+            entries: { meta: { entryCount: 5 }, mode: "http" },
+            kind: "entries_appended",
         });
 
         // Tier 1 replay retains compact { mode: "http" } descriptor in causal order.
@@ -1558,23 +1558,23 @@ describe("SessionRegistry", () => {
         }
 
         const tier2Offload = attach(fixture.registry, handle.sessionId, {
-            hint: { entriesVersion, afterCount: 4, afterEntryId: e3 },
+            hint: { afterCount: 4, afterEntryId: e3, entriesVersion },
         });
         expect(tier2Offload.collector.messages[0]).toMatchObject({
-            type: "sync:snapshot",
             snapshot: {
                 baseEntryCount: 4,
-                entries: { mode: "http", meta: { entryCount: 5 } },
+                entries: { meta: { entryCount: 5 }, mode: "http" },
             },
+            type: "sync:snapshot",
         });
 
         const tier3Offload = attach(fixture.registry, handle.sessionId);
         expect(tier3Offload.collector.messages[0]).toMatchObject({
-            type: "sync:snapshot",
             snapshot: {
                 baseEntryCount: 0,
-                entries: { mode: "http", meta: { entryCount: 5 } },
+                entries: { meta: { entryCount: 5 }, mode: "http" },
             },
+            type: "sync:snapshot",
         });
 
         first.attachment.detach();
@@ -1612,8 +1612,8 @@ describe("SessionRegistry", () => {
             const session = fakeSession(fixture, handle);
 
             expect(events().at(-1)?.delta).toMatchObject({
+                item: { attachedClients: 0, id: handle.sessionId, runtimeState: "starting" },
                 op: "upsert",
-                item: { id: handle.sessionId, runtimeState: "starting", attachedClients: 0 },
             });
             expect(secondary.frames).toHaveLength(primary.frames.length);
 
@@ -1629,23 +1629,23 @@ describe("SessionRegistry", () => {
 
             const { attachment } = attach(fixture.registry, handle.sessionId);
             expect(events().at(-1)?.delta).toMatchObject({
-                op: "patch",
                 id: handle.sessionId,
+                op: "patch",
                 patch: { attachedClients: 1 },
             });
 
-            await sendCommand(attachment, { type: "set_session_name", id: "rename-1", name: "Live Rename" });
+            await sendCommand(attachment, { id: "rename-1", name: "Live Rename", type: "set_session_name" });
             expect(events().at(-1)?.delta).toMatchObject({
-                op: "patch",
                 id: handle.sessionId,
+                op: "patch",
                 patch: { name: "Live Rename" },
             });
 
             session.setState({ isStreaming: true });
             session.emit({ type: "agent_start" });
             expect(events().at(-1)?.delta).toMatchObject({
-                op: "patch",
                 id: handle.sessionId,
+                op: "patch",
                 patch: { runtimeState: "streaming" },
             });
 
@@ -1655,17 +1655,17 @@ describe("SessionRegistry", () => {
             expect(events()).toHaveLength(countBeforeDeltas);
 
             session.setState({ isStreaming: false });
-            session.emit({ type: "agent_settled", aborted: false });
+            session.emit({ aborted: false, type: "agent_settled" });
             expect(events().at(-1)?.delta).toMatchObject({
-                op: "patch",
                 id: handle.sessionId,
+                op: "patch",
                 patch: { runtimeState: "idle" },
             });
 
             attachment.detach();
             expect(events().at(-1)?.delta).toMatchObject({
-                op: "patch",
                 id: handle.sessionId,
+                op: "patch",
                 patch: { attachedClients: 0 },
             });
 
@@ -1674,13 +1674,13 @@ describe("SessionRegistry", () => {
                 true,
             );
             expect(events().at(-2)?.delta).toMatchObject({
-                op: "patch",
                 id: handle.sessionId,
+                op: "patch",
                 patch: { runtimeState: "closing" },
             });
             expect(events().at(-1)?.delta).toMatchObject({
-                op: "remove",
                 id: handle.sessionId,
+                op: "remove",
             });
 
             // Detaching stops further notifications, and persisted disk sessions fall back to idle on close.
@@ -1709,9 +1709,9 @@ describe("SessionRegistry", () => {
             ).toBe(true);
             expect(secondary.frames.length).toBeLessThan(countBeforePersisted + 2);
             expect(events().at(-1)?.delta).toMatchObject({
-                op: "patch",
                 id: persistedId,
-                patch: { runtimeState: "idle", attachedClients: 0 },
+                op: "patch",
+                patch: { attachedClients: 0, runtimeState: "idle" },
             });
 
             // All catalog events share one epoch and strictly increasing seq matching list().
@@ -1750,8 +1750,8 @@ describe("SessionRegistry", () => {
 
         session.appendUserMessage(longMessage);
         session.emit({
+            message: { content: longMessage, role: "user", timestamp: Date.now() },
             type: "message_end",
-            message: { role: "user", content: longMessage, timestamp: Date.now() },
         });
 
         const deltas = catalog.frames.filter(
@@ -1760,24 +1760,24 @@ describe("SessionRegistry", () => {
         expect(handle.summarize().firstMessage).toBe(longMessage);
         expect(deltas).toHaveLength(1);
         expect(deltas[0]?.delta).toMatchObject({
-            op: "patch",
             id: handle.sessionId,
+            op: "patch",
             patch: { firstMessage: longMessage },
         });
 
         session.setState({ isStreaming: true });
         session.emit({ type: "agent_start" });
         session.emit({
-            type: "message_end",
             message: {
+                content: [{ text: "Done", type: "text" }],
                 role: "assistant",
-                content: [{ type: "text", text: "Done" }],
                 timestamp: Date.now(),
             } as never,
+            type: "message_end",
         });
         session.setState({ isStreaming: false });
-        session.emit({ type: "agent_end", messages: [], willRetry: false });
-        session.emit({ type: "agent_settled", aborted: false });
+        session.emit({ messages: [], type: "agent_end", willRetry: false });
+        session.emit({ aborted: false, type: "agent_settled" });
 
         const laterPatches = catalog.frames
             .filter(
@@ -1805,8 +1805,8 @@ describe("SessionRegistry", () => {
         const { attachment } = attach(fixture.registry, handle.sessionId);
         session.appendUserMessage("Cached prompt");
         session.emit({
+            message: { content: "Cached prompt", role: "user", timestamp: Date.now() },
             type: "message_end",
-            message: { role: "user", content: "Cached prompt", timestamp: Date.now() },
         });
 
         const originalGetEntries = session.getEntries.bind(session);
@@ -1849,8 +1849,8 @@ describe("SessionRegistry", () => {
         fixture.catalog.resolveById = () => Promise.reject(new Error("disk read error"));
         await fixture.registry.closeSession(handle.sessionId);
         expect(catalog.frames.at(-1)).toMatchObject({
+            delta: { id: handle.sessionId, op: "remove" },
             type: "sync:delta",
-            delta: { op: "remove", id: handle.sessionId },
         });
         catalog.detach();
     });
@@ -1918,9 +1918,9 @@ describe("SessionRegistry", () => {
         session.reload = () => {
             session.reloadCalls += 1;
             session.setState({
-                steeringMode: "all",
-                followUpMode: "all",
                 autoCompactionEnabled: false,
+                followUpMode: "all",
+                steeringMode: "all",
             });
             return Promise.resolve();
         };
@@ -1939,16 +1939,16 @@ describe("SessionRegistry", () => {
         await session.bindings?.commandContextActions.reload();
         expect(c1.messages.slice(1)).toEqual([
             {
-                type: "sync:delta",
                 cursor: { epoch: snap.cursor.epoch, seq: s1 },
                 delta: {
                     kind: "state_patched",
                     patch: {
-                        steeringMode: "all",
-                        followUpMode: "all",
                         autoCompactionEnabled: false,
+                        followUpMode: "all",
+                        steeringMode: "all",
                     },
                 },
+                type: "sync:delta",
             },
         ]);
 
@@ -1957,22 +1957,22 @@ describe("SessionRegistry", () => {
         const attach2 = fixture.registry.attach(handle.sessionId, c2.client, { cursor: snap.cursor });
         expect(c2.messages).toEqual([
             {
-                type: "sync:replay",
                 cursor: { epoch: snap.cursor.epoch, seq: s1 },
-                fromSeq: snap.cursor.seq,
                 deltas: [
                     {
-                        seq: s1,
                         payload: {
                             kind: "state_patched",
                             patch: {
-                                steeringMode: "all",
-                                followUpMode: "all",
                                 autoCompactionEnabled: false,
+                                followUpMode: "all",
+                                steeringMode: "all",
                             },
                         },
+                        seq: s1,
                     },
                 ],
+                fromSeq: snap.cursor.seq,
+                type: "sync:replay",
             },
         ]);
 
@@ -1997,7 +1997,7 @@ describe("SessionRegistry", () => {
     it("coalesces consecutive assistant text deltas inside streamCoalesceMs and flushes before settled boundaries", async () => {
         const fixture = createFixture();
         const handle = await fixture.registry.createSession(fixture.projectDir);
-        const { collector, attachment } = attach(fixture.registry, handle.sessionId);
+        const { attachment, collector } = attach(fixture.registry, handle.sessionId);
         const session = fakeSession(fixture, handle);
 
         session.emit(createTextDeltaEvent("Hel", "Hel"));
@@ -2007,7 +2007,7 @@ describe("SessionRegistry", () => {
         // Buffered until either the 16ms coalesce timer or a non-delta boundary fires.
         expect(collector.messages.filter((m) => m.type === "sync:delta")).toHaveLength(0);
 
-        session.emit({ type: "agent_settled", aborted: false });
+        session.emit({ aborted: false, type: "agent_settled" });
 
         const coalesced = await waitForMessage(
             collector.messages,
@@ -2019,9 +2019,9 @@ describe("SessionRegistry", () => {
         }
         expect(coalesced.cursor.seq).toBe(1);
         expect(coalesced.delta.event.assistantMessageEvent).toEqual({
-            type: "text_delta",
             contentIndex: 0,
             delta: "Hello world",
+            type: "text_delta",
         });
 
         const settled = await waitForMessage(
@@ -2038,7 +2038,7 @@ describe("SessionRegistry", () => {
     it("flushes coalesced deltas automatically when the timer expires and on delta type switches", async () => {
         const fixture = createFixture();
         const handle = await fixture.registry.createSession(fixture.projectDir);
-        const { collector, attachment } = attach(fixture.registry, handle.sessionId);
+        const { attachment, collector } = attach(fixture.registry, handle.sessionId);
         const session = fakeSession(fixture, handle);
 
         const thinkingEvent = (delta: string, accumulated: string): AgentSessionEvent => {
@@ -2048,12 +2048,12 @@ describe("SessionRegistry", () => {
             }
             const message = {
                 ...base.message,
-                content: [{ type: "thinking" as const, thinking: accumulated }],
+                content: [{ thinking: accumulated, type: "thinking" as const }],
             };
             return {
-                type: "message_update",
+                assistantMessageEvent: { contentIndex: 0, delta, partial: message, type: "thinking_delta" },
                 message,
-                assistantMessageEvent: { type: "thinking_delta", contentIndex: 0, delta, partial: message },
+                type: "message_update",
             };
         };
 
@@ -2082,14 +2082,14 @@ describe("SessionRegistry", () => {
         }
 
         expect(thinkingMsg.delta.event.assistantMessageEvent).toEqual({
-            type: "thinking_delta",
             contentIndex: 0,
             delta: "Step 1 Step 2",
+            type: "thinking_delta",
         });
         expect(textMsg.delta.event.assistantMessageEvent).toEqual({
-            type: "text_delta",
             contentIndex: 0,
             delta: "Done!",
+            type: "text_delta",
         });
         attachment.detach();
     });

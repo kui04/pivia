@@ -6,26 +6,6 @@ type MessageUpdateEvent = Extract<AgentSessionEvent, { type: "message_update" }>
 /** Wire shape of a `message_update` event derived directly from the SDK `JsonAgentSessionEvent`. */
 type WireMessageUpdateEvent = Extract<JsonAgentSessionEvent, { type: "message_update" }>;
 
-function toWireAssistantMessageEvent(
-    event: MessageUpdateEvent["assistantMessageEvent"],
-): WireMessageUpdateEvent["assistantMessageEvent"] {
-    if (event.type === "toolcall_start") {
-        const toolCall = event.partial.content[event.contentIndex];
-        if (toolCall?.type !== "toolCall") {
-            throw new Error(`toolcall_start content at index ${event.contentIndex} is not a tool call`);
-        }
-        const { partial: _partial, ...deltaEvent } = event;
-        void _partial;
-        return { ...deltaEvent, id: toolCall.id, toolName: toolCall.name };
-    }
-    if (!("partial" in event)) {
-        return event;
-    }
-    const { partial: _partial, ...deltaEvent } = event;
-    void _partial;
-    return deltaEvent;
-}
-
 /**
  * Convert one SDK session event to its wire shape.
  *
@@ -48,8 +28,28 @@ export function toWireSessionEvent(event: AgentSessionEvent): JsonAgentSessionEv
         throw new Error("message_update message is not an assistant message");
     }
     return {
+        assistantMessageEvent: toWireAssistantMessageEvent(event.assistantMessageEvent),
         type: "message_update",
         usage: event.message.usage,
-        assistantMessageEvent: toWireAssistantMessageEvent(event.assistantMessageEvent),
     };
+}
+
+function toWireAssistantMessageEvent(
+    event: MessageUpdateEvent["assistantMessageEvent"],
+): WireMessageUpdateEvent["assistantMessageEvent"] {
+    if (event.type === "toolcall_start") {
+        const toolCall = event.partial.content[event.contentIndex];
+        if (toolCall?.type !== "toolCall") {
+            throw new Error(`toolcall_start content at index ${event.contentIndex} is not a tool call`);
+        }
+        const { partial: _partial, ...deltaEvent } = event;
+        void _partial;
+        return { ...deltaEvent, id: toolCall.id, toolName: toolCall.name };
+    }
+    if (!("partial" in event)) {
+        return event;
+    }
+    const { partial: _partial, ...deltaEvent } = event;
+    void _partial;
+    return deltaEvent;
 }

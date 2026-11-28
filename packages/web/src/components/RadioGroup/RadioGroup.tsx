@@ -1,43 +1,43 @@
 import { Radio as BaseRadio } from "@base-ui/react/radio";
 import { RadioGroup as BaseRadioGroup } from "@base-ui/react/radio-group";
-import { useId, type ReactElement, type ReactNode } from "react";
+import { type ReactElement, type ReactNode, useId } from "react";
 
 import { cn } from "@/lib";
 
 import styles from "./RadioGroup.module.css";
 
-/** Props of the radio group root. Wrap it in `Fieldset` for a visible legend. */
-export interface RadioGroupProps {
-    /** One or more {@link RadioGroupItem} children. */
-    readonly children: ReactNode;
-    /** Controlled value of the selected item; `null` selects nothing. */
-    readonly value?: string | null | undefined;
-    /** Initial value when uncontrolled. */
-    readonly defaultValue?: string | null | undefined;
-    /** Runs with the next selected value. */
-    readonly onValueChange?: ((value: string) => void) | undefined;
-    /** Prevents interaction with every item. */
-    readonly disabled?: boolean | undefined;
-    /** Requires a selection before the surrounding form submits. */
-    readonly required?: boolean | undefined;
-    /** Hidden input name used by a surrounding form. */
-    readonly name?: string | undefined;
-    /** Accessible name when the group is used without `Fieldset`. */
-    readonly ariaLabel?: string | undefined;
-    /** Styles the group element. */
-    readonly className?: string | undefined;
-}
-
 /** Props of one radio item. */
 export interface RadioGroupItemProps {
-    /** Value reported when this item is selected. */
-    readonly value: string;
     /** Visible label; clicking it selects the item. */
     readonly children: ReactNode;
-    /** Prevents selecting this item. */
-    readonly disabled?: boolean | undefined;
     /** Styles the item row. */
     readonly className?: string | undefined;
+    /** Prevents selecting this item. */
+    readonly disabled?: boolean | undefined;
+    /** Value reported when this item is selected. */
+    readonly value: string;
+}
+
+/** Props of the radio group root. Wrap it in `Fieldset` for a visible legend. */
+export interface RadioGroupProps {
+    /** Accessible name when the group is used without `Fieldset`. */
+    readonly ariaLabel?: string | undefined;
+    /** One or more {@link RadioGroupItem} children. */
+    readonly children: ReactNode;
+    /** Styles the group element. */
+    readonly className?: string | undefined;
+    /** Initial value when uncontrolled. */
+    readonly defaultValue?: null | string | undefined;
+    /** Prevents interaction with every item. */
+    readonly disabled?: boolean | undefined;
+    /** Hidden input name used by a surrounding form. */
+    readonly name?: string | undefined;
+    /** Runs with the next selected value. */
+    readonly onValueChange?: ((value: string) => void) | undefined;
+    /** Requires a selection before the surrounding form submits. */
+    readonly required?: boolean | undefined;
+    /** Controlled value of the selected item; `null` selects nothing. */
+    readonly value?: null | string | undefined;
 }
 
 /**
@@ -49,35 +49,35 @@ export interface RadioGroupItemProps {
  * including `null` for "nothing selected".
  */
 export function RadioGroup({
-    children,
-    value,
-    defaultValue,
-    onValueChange,
-    disabled,
-    required,
-    name,
     ariaLabel,
+    children,
     className,
+    defaultValue,
+    disabled,
+    name,
+    onValueChange,
+    required,
+    value,
 }: RadioGroupProps): ReactElement {
     return (
-        <BaseRadioGroup<string | null>
-            value={value}
+        <BaseRadioGroup<null | string>
+            aria-label={ariaLabel}
+            className={cn(styles.group, className)}
+            data-slot="radio-group"
             defaultValue={defaultValue}
+            disabled={disabled}
+            name={name}
             onValueChange={
                 onValueChange === undefined
                     ? undefined
-                    : (next: string | null) => {
+                    : (next: null | string) => {
                           if (next !== null) {
                               onValueChange(next);
                           }
                       }
             }
-            disabled={disabled}
             required={required}
-            name={name}
-            aria-label={ariaLabel}
-            data-slot="radio-group"
-            className={cn(styles.group, className)}
+            value={value}
         >
             {children}
         </BaseRadioGroup>
@@ -91,15 +91,15 @@ export function RadioGroup({
  * the visible radio element. The label id is wired through `aria-labelledby` because a custom
  * `role="radio"` span takes no name from the wrapping label alone.
  */
-export function RadioGroupItem({ value, children, disabled, className }: RadioGroupItemProps): ReactElement {
+export function RadioGroupItem({ children, className, disabled, value }: RadioGroupItemProps): ReactElement {
     const labelId = useId();
 
     return (
-        <label data-slot="radio-group-item" className={cn(styles.item, className)}>
-            <BaseRadio.Root value={value} disabled={disabled} aria-labelledby={labelId} className={styles.control}>
+        <label className={cn(styles.item, className)} data-slot="radio-group-item">
+            <BaseRadio.Root aria-labelledby={labelId} className={styles.control} disabled={disabled} value={value}>
                 <BaseRadio.Indicator className={styles.indicator} />
             </BaseRadio.Root>
-            <span id={labelId} className={styles.label}>
+            <span className={styles.label} id={labelId}>
                 {children}
             </span>
         </label>

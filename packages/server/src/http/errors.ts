@@ -14,6 +14,17 @@ export function sendApiError(
     return reply.code(statusCode).send(payload);
 }
 
+/** Translate a registry failure into the standard API error envelope. */
+export function sendRegistryError(reply: FastifyReply, error: SessionRegistryError): FastifyReply {
+    if (error.code === "not_found") {
+        return sendApiError(reply, 404, "not_found", error.message);
+    }
+    if (error.code === "directory_not_found") {
+        return sendApiError(reply, 400, "directory_not_found", error.message);
+    }
+    return sendApiError(reply, 400, "invalid_request", error.message);
+}
+
 /**
  * Answer a rejected WebSocket upgrade before the handshake completes.
  *
@@ -28,15 +39,4 @@ export function sendWsUpgradeError(
 ): FastifyReply {
     reply.header("Connection", "close");
     return sendApiError(reply, statusCode, error, message);
-}
-
-/** Translate a registry failure into the standard API error envelope. */
-export function sendRegistryError(reply: FastifyReply, error: SessionRegistryError): FastifyReply {
-    if (error.code === "not_found") {
-        return sendApiError(reply, 404, "not_found", error.message);
-    }
-    if (error.code === "directory_not_found") {
-        return sendApiError(reply, 400, "directory_not_found", error.message);
-    }
-    return sendApiError(reply, 400, "invalid_request", error.message);
 }

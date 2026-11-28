@@ -8,9 +8,8 @@ import "@/styles/global.css";
 import "@/styles/fonts/google-sans.css";
 import "@/styles/fonts/newsreader.css";
 import "@/styles/fonts/jetbrains-mono.css";
-
-import { ToastProvider } from "@components/Toast";
 import { toastManager } from "@/lib/toast";
+import { ToastProvider } from "@components/Toast";
 
 import { router } from "./router";
 
@@ -21,7 +20,7 @@ if (container === null) {
 
 createRoot(container).render(
     <StrictMode>
-        <ToastProvider toastManager={toastManager} position="top-center">
+        <ToastProvider position="top-center" toastManager={toastManager}>
             <RouterProvider router={router} />
         </ToastProvider>
     </StrictMode>,

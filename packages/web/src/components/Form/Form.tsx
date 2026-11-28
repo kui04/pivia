@@ -1,14 +1,15 @@
-import { Form as BaseForm } from "@base-ui/react/form";
 import type { ComponentProps } from "react";
+
+import { Form as BaseForm } from "@base-ui/react/form";
 
 import { cn } from "@/lib";
 
 import styles from "./Form.module.css";
 
-export type FormProps = Omit<ComponentProps<typeof BaseForm>, "className"> & {
+export type FormProps = {
     /** Styles the form element. */
     className?: string | undefined;
-};
+} & Omit<ComponentProps<typeof BaseForm>, "className">;
 
 /**
  * A form built on Base UI Form. Base UI validates the registered Fields on
@@ -17,5 +18,5 @@ export type FormProps = Omit<ComponentProps<typeof BaseForm>, "className"> & {
  * the submitted values. The wrapper only supplies the vertical layout.
  */
 export function Form({ className, ...props }: FormProps) {
-    return <BaseForm {...props} data-slot="form" className={cn(styles.form, className)} />;
+    return <BaseForm {...props} className={cn(styles.form, className)} data-slot="form" />;
 }

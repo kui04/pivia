@@ -1,27 +1,26 @@
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
-
 import {
+    type CatalogDelta,
     parseSessionId,
     SESSION_CLOSE_CODE,
-    WS_CLOSE_CODE,
-    type CatalogDelta,
     type SessionId,
     type SessionSummary,
     type SessionWsServerMessage,
     type WorkspaceWsServerMessage,
+    WS_CLOSE_CODE,
 } from "@pivia/protocol";
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type {
-    AwaitWriteFinishOptions,
-    WatchBackend,
-    WatchBackendEventName,
-    WatchBackendFactory,
-    WatchBackendOptions,
+import {
+    type AwaitWriteFinishOptions,
+    createChokidarWatchBackend,
+    type WatchBackend,
+    type WatchBackendEventName,
+    type WatchBackendFactory,
+    type WatchBackendOptions,
 } from "../fs/watcher.ts";
-import { createChokidarWatchBackend } from "../fs/watcher.ts";
 import { createLogger } from "../logger.ts";
 import {
     createFakeRuntimeHarness,
@@ -29,7 +28,7 @@ import {
     type FakeSession,
     writeSessionFixture,
 } from "../testing/fake-runtime.ts";
-import { defaultProjectSessionDir, type CatalogDiskEntry, type DiskFileStamp, SessionCatalog } from "./catalog.ts";
+import { type CatalogDiskEntry, defaultProjectSessionDir, type DiskFileStamp, SessionCatalog } from "./catalog.ts";
 import {
     detectActiveDiskChange,
     diffCatalogSnapshots,
@@ -55,77 +54,62 @@ afterEach(async () => {
         vi.useRealTimers();
         let dir = tempDirs.pop();
         while (dir !== undefined) {
-            rmSync(dir, { recursive: true, force: true });
+            rmSync(dir, { force: true, recursive: true });
             dir = tempDirs.pop();
         }
     }
 });
 
-function createTempDir(prefix: string): string {
-    const dir = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
-    tempDirs.push(dir);
-    return dir;
-}
-
-function sid(raw: string): SessionId {
-    const parsed = parseSessionId(raw);
-    if (parsed === null) {
-        throw new Error(`Invalid test session id: ${raw}`);
-    }
-    return parsed;
-}
-
-function makeSummary(rawId: string, overrides: Partial<SessionSummary> = {}): SessionSummary {
-    return {
-        id: sid(rawId),
-        cwd: "/tmp/project",
-        name: null,
-        firstMessage: "Hello",
-        messageCount: 1,
-        createdAtMs: 1_000,
-        modifiedAtMs: 2_000,
-        hasParent: false,
-        runtimeState: "idle",
-        attachedClients: 0,
-        ...overrides,
-    };
-}
-
-function makeDiskEntry(
-    rawId: string,
-    options: {
-        readonly realPath?: string;
-        readonly mtimeMs?: number;
-        readonly ctimeMs?: number;
-        readonly sizeBytes?: number;
-        readonly ino?: number;
-        readonly summary?: Partial<SessionSummary>;
-    } = {},
-): CatalogDiskEntry {
-    const mtimeMs = options.mtimeMs ?? 5_000;
-    return {
-        summary: makeSummary(rawId, options.summary),
-        realPath: options.realPath ?? `/tmp/sessions/${rawId}.jsonl`,
-        stamp: {
-            mtimeMs,
-            ctimeMs: options.ctimeMs ?? mtimeMs,
-            sizeBytes: options.sizeBytes ?? 256,
-            ino: options.ino ?? 1,
-        },
-    };
-}
-
 interface FakeWatchHandle {
+    closed: boolean;
     readonly options: WatchBackendOptions;
     readonly watchedPaths: Set<string>;
-    closed: boolean;
 }
 
 interface FakeWatchHarness {
+    activeCount(): number;
     readonly factory: WatchBackendFactory;
     readonly handles: FakeWatchHandle[];
-    activeCount(): number;
-    trigger(dirPath: string, event: WatchBackendEventName, filename: string | null): void;
+    trigger(dirPath: string, event: WatchBackendEventName, filename: null | string): void;
+}
+
+interface RegistryFixture {
+    readonly agentDir: string;
+    readonly catalog: SessionCatalog;
+    readonly fakeWatch: FakeWatchHarness;
+    readonly harness: FakeRuntimeHarness;
+    readonly projectDir: string;
+    readonly registry: SessionRegistry;
+    readonly root: string;
+    readonly sessionDir: string;
+}
+
+interface SessionClientCollector {
+    readonly client: SessionClient;
+    readonly closes: Array<{ readonly code: number; readonly reason: string }>;
+    readonly messages: SessionWsServerMessage[];
+}
+
+function attachCatalogCollector(registry: SessionRegistry) {
+    const frames: WorkspaceWsServerMessage[] = [];
+    const snapshotReady = Promise.withResolvers<void>();
+    const detach = registry.attachCatalog({
+        close() {},
+        sendRaw(raw) {
+            const frame = JSON.parse(raw) as WorkspaceWsServerMessage;
+            frames.push(frame);
+            if (frame.type === "sync:snapshot") {
+                snapshotReady.resolve();
+            }
+        },
+    });
+    return { detach, frames, ready: snapshotReady.promise };
+}
+
+function bumpFileMtime(filePath: string, offsetMs = 5_000): void {
+    const stats = statSync(filePath);
+    const nextDate = new Date(stats.mtimeMs + offsetMs);
+    utimesSync(filePath, nextDate, nextDate);
 }
 
 function createFakeWatchHarness(): FakeWatchHarness {
@@ -134,9 +118,9 @@ function createFakeWatchHarness(): FakeWatchHarness {
     const factory: WatchBackendFactory = (options) => {
         const watchedPaths = new Set<string>();
         const entry: FakeWatchHandle = {
+            closed: false,
             options,
             watchedPaths,
-            closed: false,
         };
         handles.push(entry);
         const backend: WatchBackend = {
@@ -145,26 +129,26 @@ function createFakeWatchHarness(): FakeWatchHarness {
                     watchedPaths.add(p);
                 }
             },
-            unwatch(paths) {
-                for (const p of paths) {
-                    watchedPaths.delete(p);
-                }
-            },
             close() {
                 entry.closed = true;
                 watchedPaths.clear();
                 return Promise.resolve();
+            },
+            unwatch(paths) {
+                for (const p of paths) {
+                    watchedPaths.delete(p);
+                }
             },
         };
         return backend;
     };
 
     return {
-        factory,
-        handles,
         activeCount() {
             return handles.reduce((sum, handle) => sum + (handle.closed ? 0 : handle.watchedPaths.size), 0);
         },
+        factory,
+        handles,
         trigger(dirPath, event, filename) {
             const target = realpathSync(dirPath);
             const eventPath = filename === null ? target : join(target, filename);
@@ -183,126 +167,15 @@ function createFakeWatchHarness(): FakeWatchHarness {
     };
 }
 
-interface SessionClientCollector {
-    readonly client: SessionClient;
-    readonly messages: SessionWsServerMessage[];
-    readonly closes: Array<{ readonly code: number; readonly reason: string }>;
-}
-
-function createSessionClientCollector(): SessionClientCollector {
-    const messages: SessionWsServerMessage[] = [];
-    const closes: Array<{ readonly code: number; readonly reason: string }> = [];
-    return {
-        messages,
-        closes,
-        client: {
-            send(message) {
-                messages.push(message);
-            },
-            close(code, reason) {
-                closes.push({ code, reason });
-            },
-        },
-    };
-}
-
-function attachCatalogCollector(registry: SessionRegistry) {
-    const frames: WorkspaceWsServerMessage[] = [];
-    const snapshotReady = Promise.withResolvers<void>();
-    const detach = registry.attachCatalog({
-        sendRaw(raw) {
-            const frame = JSON.parse(raw) as WorkspaceWsServerMessage;
-            frames.push(frame);
-            if (frame.type === "sync:snapshot") {
-                snapshotReady.resolve();
-            }
-        },
-        close() {},
-    });
-    return { frames, ready: snapshotReady.promise, detach };
-}
-
-async function waitUntil(predicate: () => boolean, timeoutMs = 2_000): Promise<void> {
-    const deadline = Date.now() + timeoutMs;
-    while (Date.now() < deadline) {
-        if (predicate()) {
-            return;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 5));
-    }
-    throw new Error("Timed out waiting for condition");
-}
-
-async function waitForRuntimeState(
-    registry: SessionRegistry,
-    sessionId: SessionId,
-    expected: string,
-    timeoutMs = 2_000,
-): Promise<void> {
-    const deadline = Date.now() + timeoutMs;
-    while (Date.now() < deadline) {
-        const detail = await registry.getById(sessionId);
-        if (detail?.session.runtimeState === expected) {
-            return;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 5));
-    }
-    throw new Error(`Timed out waiting for runtime state ${expected}`);
-}
-
-async function waitForCatalogDelta(
-    frames: readonly WorkspaceWsServerMessage[],
-    predicate: (delta: CatalogDelta) => boolean,
-    timeoutMs = 2_000,
-): Promise<CatalogDelta> {
-    const deadline = Date.now() + timeoutMs;
-    while (Date.now() < deadline) {
-        for (const frame of frames) {
-            if (frame.type === "sync:delta" && predicate(frame.delta)) {
-                return frame.delta;
-            }
-        }
-        await new Promise((resolve) => setTimeout(resolve, 5));
-    }
-    throw new Error(`Timed out waiting for catalog delta. Received: ${JSON.stringify(frames)}`);
-}
-
-async function waitForSessionMessage<T extends SessionWsServerMessage>(
-    messages: readonly SessionWsServerMessage[],
-    predicate: (message: SessionWsServerMessage) => message is T,
-    timeoutMs = 2_000,
-): Promise<T> {
-    const deadline = Date.now() + timeoutMs;
-    while (Date.now() < deadline) {
-        const match = messages.find(predicate);
-        if (match !== undefined) {
-            return match;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 5));
-    }
-    throw new Error(`Timed out waiting for session message. Received: ${JSON.stringify(messages)}`);
-}
-
-interface RegistryFixture {
-    readonly root: string;
-    readonly agentDir: string;
-    readonly projectDir: string;
-    readonly sessionDir: string;
-    readonly catalog: SessionCatalog;
-    readonly registry: SessionRegistry;
-    readonly harness: FakeRuntimeHarness;
-    readonly fakeWatch: FakeWatchHarness;
-}
-
 function createRegistryFixture(
     options: {
+        readonly awaitWriteFinish?: AwaitWriteFinishOptions | boolean;
         readonly customLayout?: boolean;
-        readonly useRealWatcher?: boolean;
-        readonly usePolling?: boolean;
-        readonly awaitWriteFinish?: boolean | AwaitWriteFinishOptions;
         readonly debounceMs?: number;
-        readonly pollIntervalMs?: number;
         readonly onRealBackendReady?: () => void;
+        readonly pollIntervalMs?: number;
+        readonly usePolling?: boolean;
+        readonly useRealWatcher?: boolean;
     } = {},
 ): RegistryFixture {
     const root = createTempDir("pivia-disk-sync-");
@@ -323,7 +196,7 @@ function createRegistryFixture(
     });
     const harness = createFakeRuntimeHarness();
     const fakeWatch = createFakeWatchHarness();
-    const backendFactory: WatchBackendFactory | undefined =
+    const backendFactory: undefined | WatchBackendFactory =
         options.useRealWatcher === true
             ? options.onRealBackendReady === undefined
                 ? undefined
@@ -337,31 +210,54 @@ function createRegistryFixture(
                       })
             : fakeWatch.factory;
     const registry = new SessionRegistry({
-        catalog,
-        logger,
         agentDir,
-        runtimeFactory: harness.factory,
-        idleTimeoutMs: 0,
+        catalog,
         diskSync: {
-            enabled: true,
             debounceMs: options.debounceMs ?? 10,
+            enabled: true,
             pollIntervalMs: options.pollIntervalMs ?? 0,
             ...(options.usePolling === undefined ? {} : { usePolling: options.usePolling }),
             ...(options.awaitWriteFinish === undefined ? {} : { awaitWriteFinish: options.awaitWriteFinish }),
             ...(backendFactory === undefined ? {} : { backendFactory }),
         },
+        idleTimeoutMs: 0,
+        logger,
+        runtimeFactory: harness.factory,
     });
     registries.push(registry);
     return {
-        root,
         agentDir,
-        projectDir,
-        sessionDir,
         catalog,
-        registry,
-        harness,
         fakeWatch,
+        harness,
+        projectDir,
+        registry,
+        root,
+        sessionDir,
     };
+}
+
+function createSessionClientCollector(): SessionClientCollector {
+    const messages: SessionWsServerMessage[] = [];
+    const closes: Array<{ readonly code: number; readonly reason: string }> = [];
+    return {
+        client: {
+            close(code, reason) {
+                closes.push({ code, reason });
+            },
+            send(message) {
+                messages.push(message);
+            },
+        },
+        closes,
+        messages,
+    };
+}
+
+function createTempDir(prefix: string): string {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
+    tempDirs.push(dir);
+    return dir;
 }
 
 function fakeSession(fixture: RegistryFixture, sessionId: SessionId): FakeSession {
@@ -372,36 +268,139 @@ function fakeSession(fixture: RegistryFixture, sessionId: SessionId): FakeSessio
     return runtime.session;
 }
 
-function bumpFileMtime(filePath: string, offsetMs = 5_000): void {
-    const stats = statSync(filePath);
-    const nextDate = new Date(stats.mtimeMs + offsetMs);
-    utimesSync(filePath, nextDate, nextDate);
+function makeDiskEntry(
+    rawId: string,
+    options: {
+        readonly ctimeMs?: number;
+        readonly ino?: number;
+        readonly mtimeMs?: number;
+        readonly realPath?: string;
+        readonly sizeBytes?: number;
+        readonly summary?: Partial<SessionSummary>;
+    } = {},
+): CatalogDiskEntry {
+    const mtimeMs = options.mtimeMs ?? 5_000;
+    return {
+        realPath: options.realPath ?? `/tmp/sessions/${rawId}.jsonl`,
+        stamp: {
+            ctimeMs: options.ctimeMs ?? mtimeMs,
+            ino: options.ino ?? 1,
+            mtimeMs,
+            sizeBytes: options.sizeBytes ?? 256,
+        },
+        summary: makeSummary(rawId, options.summary),
+    };
+}
+
+function makeSummary(rawId: string, overrides: Partial<SessionSummary> = {}): SessionSummary {
+    return {
+        attachedClients: 0,
+        createdAtMs: 1_000,
+        cwd: "/tmp/project",
+        firstMessage: "Hello",
+        hasParent: false,
+        id: sid(rawId),
+        messageCount: 1,
+        modifiedAtMs: 2_000,
+        name: null,
+        runtimeState: "idle",
+        ...overrides,
+    };
+}
+
+function sid(raw: string): SessionId {
+    const parsed = parseSessionId(raw);
+    if (parsed === null) {
+        throw new Error(`Invalid test session id: ${raw}`);
+    }
+    return parsed;
+}
+
+async function waitForCatalogDelta(
+    frames: readonly WorkspaceWsServerMessage[],
+    predicate: (delta: CatalogDelta) => boolean,
+    timeoutMs = 2_000,
+): Promise<CatalogDelta> {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+        for (const frame of frames) {
+            if (frame.type === "sync:delta" && predicate(frame.delta)) {
+                return frame.delta;
+            }
+        }
+        await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    throw new Error(`Timed out waiting for catalog delta. Received: ${JSON.stringify(frames)}`);
+}
+
+async function waitForRuntimeState(
+    registry: SessionRegistry,
+    sessionId: SessionId,
+    expected: string,
+    timeoutMs = 2_000,
+): Promise<void> {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+        const detail = await registry.getById(sessionId);
+        if (detail?.session.runtimeState === expected) {
+            return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    throw new Error(`Timed out waiting for runtime state ${expected}`);
+}
+
+async function waitForSessionMessage<T extends SessionWsServerMessage>(
+    messages: readonly SessionWsServerMessage[],
+    predicate: (message: SessionWsServerMessage) => message is T,
+    timeoutMs = 2_000,
+): Promise<T> {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+        const match = messages.find(predicate);
+        if (match !== undefined) {
+            return match;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    throw new Error(`Timed out waiting for session message. Received: ${JSON.stringify(messages)}`);
+}
+
+async function waitUntil(predicate: () => boolean, timeoutMs = 2_000): Promise<void> {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+        if (predicate()) {
+            return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    throw new Error("Timed out waiting for condition");
 }
 
 describe("disk-sync pure helpers", () => {
     describe("stampsEqual", () => {
         it("returns true when mtimeMs, ctimeMs, sizeBytes, and ino match", () => {
             const left: DiskFileStamp = {
-                mtimeMs: 1_700_000_000_123,
                 ctimeMs: 1_700_000_000_123,
-                sizeBytes: 1024,
                 ino: 42,
+                mtimeMs: 1_700_000_000_123,
+                sizeBytes: 1024,
             };
             const right: DiskFileStamp = {
-                mtimeMs: 1_700_000_000_123,
                 ctimeMs: 1_700_000_000_123,
-                sizeBytes: 1024,
                 ino: 42,
+                mtimeMs: 1_700_000_000_123,
+                sizeBytes: 1024,
             };
             expect(stampsEqual(left, right)).toBe(true);
         });
 
         it("returns false when mtimeMs, ctimeMs, sizeBytes, or ino differs", () => {
             const base: DiskFileStamp = {
-                mtimeMs: 1_700_000_000_123,
                 ctimeMs: 1_700_000_000_123,
-                sizeBytes: 1024,
                 ino: 42,
+                mtimeMs: 1_700_000_000_123,
+                sizeBytes: 1024,
             };
             expect(stampsEqual(base, { ...base, mtimeMs: 1_700_000_000_124 })).toBe(false);
             expect(stampsEqual(base, { ...base, ctimeMs: 1_700_000_000_124 })).toBe(false);
@@ -419,8 +418,8 @@ describe("disk-sync pure helpers", () => {
 
         it("returns unchanged for unflushed sessions without a disk file and modified if one appears", () => {
             const tracked: TrackedDiskFile = {
-                kind: "unflushed",
                 expectedPath: "/tmp/sessions/s-unflushed.jsonl",
+                kind: "unflushed",
             };
             expect(detectActiveDiskChange(tracked, undefined)).toEqual({ kind: "unchanged" });
 
@@ -428,8 +427,8 @@ describe("disk-sync pure helpers", () => {
                 realPath: "/tmp/sessions/external-s-unflushed.jsonl",
             });
             expect(detectActiveDiskChange(tracked, diskEntry)).toEqual({
-                kind: "modified",
                 diskEntry,
+                kind: "modified",
             });
         });
 
@@ -437,58 +436,58 @@ describe("disk-sync pure helpers", () => {
             const tracked: TrackedDiskFile = {
                 kind: "persisted",
                 realPath: "/tmp/sessions/s-persisted.jsonl",
-                stamp: { mtimeMs: 5_000, ctimeMs: 5_000, sizeBytes: 256, ino: 1 },
+                stamp: { ctimeMs: 5_000, ino: 1, mtimeMs: 5_000, sizeBytes: 256 },
             };
 
             const identical = makeDiskEntry("s-persisted", {
-                realPath: "/tmp/sessions/s-persisted.jsonl",
-                mtimeMs: 5_000,
                 ctimeMs: 5_000,
-                sizeBytes: 256,
                 ino: 1,
+                mtimeMs: 5_000,
+                realPath: "/tmp/sessions/s-persisted.jsonl",
+                sizeBytes: 256,
             });
             expect(detectActiveDiskChange(tracked, identical)).toEqual({ kind: "unchanged" });
 
             const changedMtime = makeDiskEntry("s-persisted", {
-                realPath: "/tmp/sessions/s-persisted.jsonl",
                 mtimeMs: 5_500,
+                realPath: "/tmp/sessions/s-persisted.jsonl",
                 sizeBytes: 256,
             });
             expect(detectActiveDiskChange(tracked, changedMtime)).toEqual({
-                kind: "modified",
                 diskEntry: changedMtime,
+                kind: "modified",
             });
 
             const changedInode = makeDiskEntry("s-persisted", {
-                realPath: "/tmp/sessions/s-persisted.jsonl",
-                mtimeMs: 5_000,
                 ctimeMs: 5_000,
-                sizeBytes: 256,
                 ino: 99,
+                mtimeMs: 5_000,
+                realPath: "/tmp/sessions/s-persisted.jsonl",
+                sizeBytes: 256,
             });
             expect(detectActiveDiskChange(tracked, changedInode)).toEqual({
-                kind: "modified",
                 diskEntry: changedInode,
+                kind: "modified",
             });
 
             const changedSize = makeDiskEntry("s-persisted", {
-                realPath: "/tmp/sessions/s-persisted.jsonl",
                 mtimeMs: 5_000,
+                realPath: "/tmp/sessions/s-persisted.jsonl",
                 sizeBytes: 512,
             });
             expect(detectActiveDiskChange(tracked, changedSize)).toEqual({
-                kind: "modified",
                 diskEntry: changedSize,
+                kind: "modified",
             });
 
             const changedPath = makeDiskEntry("s-persisted", {
-                realPath: "/tmp/sessions/s-persisted-relocated.jsonl",
                 mtimeMs: 5_000,
+                realPath: "/tmp/sessions/s-persisted-relocated.jsonl",
                 sizeBytes: 256,
             });
             expect(detectActiveDiskChange(tracked, changedPath)).toEqual({
-                kind: "modified",
                 diskEntry: changedPath,
+                kind: "modified",
             });
 
             expect(detectActiveDiskChange(tracked, undefined)).toEqual({ kind: "deleted" });
@@ -504,31 +503,31 @@ describe("disk-sync pure helpers", () => {
         it("returns a minimal patch containing only changed mutable fields", () => {
             const previous = makeSummary("s-patch");
             const next = makeSummary("s-patch", {
-                name: "Renamed",
+                attachedClients: 2,
                 firstMessage: "Updated first message",
                 messageCount: 3,
                 modifiedAtMs: 9_000,
+                name: "Renamed",
                 runtimeState: "streaming",
-                attachedClients: 2,
             });
 
             expect(diffSessionSummaryForCatalog(previous, next)).toEqual({
-                op: "patch",
                 id: previous.id,
+                op: "patch",
                 patch: {
-                    name: "Renamed",
+                    attachedClients: 2,
                     firstMessage: "Updated first message",
                     messageCount: 3,
                     modifiedAtMs: 9_000,
+                    name: "Renamed",
                     runtimeState: "streaming",
-                    attachedClients: 2,
                 },
             });
 
             const onlyCount = makeSummary("s-patch", { messageCount: 4 });
             expect(diffSessionSummaryForCatalog(previous, onlyCount)).toEqual({
-                op: "patch",
                 id: previous.id,
+                op: "patch",
                 patch: { messageCount: 4 },
             });
         });
@@ -538,20 +537,20 @@ describe("disk-sync pure helpers", () => {
 
             const changedCwd = makeSummary("s-immutable", { cwd: "/tmp/other-project" });
             expect(diffSessionSummaryForCatalog(base, changedCwd)).toEqual({
-                op: "upsert",
                 item: changedCwd,
+                op: "upsert",
             });
 
             const changedCreated = makeSummary("s-immutable", { createdAtMs: 1_500 });
             expect(diffSessionSummaryForCatalog(base, changedCreated)).toEqual({
-                op: "upsert",
                 item: changedCreated,
+                op: "upsert",
             });
 
             const changedParent = makeSummary("s-immutable", { hasParent: true, name: "Forked" });
             expect(diffSessionSummaryForCatalog(base, changedParent)).toEqual({
-                op: "upsert",
                 item: changedParent,
+                op: "upsert",
             });
         });
     });
@@ -567,28 +566,28 @@ describe("disk-sync pure helpers", () => {
             const sAdded = makeSummary("s-added");
 
             const previous = new Map<SessionId, SessionSummary>([
-                [sUnchanged.id, sUnchanged],
                 [sPatchedPrev.id, sPatchedPrev],
-                [sReplacedPrev.id, sReplacedPrev],
                 [sRemoved.id, sRemoved],
+                [sReplacedPrev.id, sReplacedPrev],
+                [sUnchanged.id, sUnchanged],
             ]);
             const next = new Map<SessionId, SessionSummary>([
-                [sUnchanged.id, { ...sUnchanged }],
+                [sAdded.id, sAdded],
                 [sPatchedNext.id, sPatchedNext],
                 [sReplacedNext.id, sReplacedNext],
-                [sAdded.id, sAdded],
+                [sUnchanged.id, { ...sUnchanged }],
             ]);
 
             const deltas = diffCatalogSnapshots(previous, next);
             expect(deltas).toHaveLength(4);
-            expect(deltas).toContainEqual({ op: "upsert", item: sAdded });
+            expect(deltas).toContainEqual({ item: sAdded, op: "upsert" });
             expect(deltas).toContainEqual({
-                op: "patch",
                 id: sPatchedNext.id,
+                op: "patch",
                 patch: { messageCount: 2, modifiedAtMs: 4_000 },
             });
-            expect(deltas).toContainEqual({ op: "upsert", item: sReplacedNext });
-            expect(deltas).toContainEqual({ op: "remove", id: sRemoved.id });
+            expect(deltas).toContainEqual({ item: sReplacedNext, op: "upsert" });
+            expect(deltas).toContainEqual({ id: sRemoved.id, op: "remove" });
         });
 
         it("suppresses remove deltas when suppressRemovals is true", () => {
@@ -610,12 +609,12 @@ describe("disk-sync pure helpers", () => {
                 summary: { modifiedAtMs: 1_000 },
             });
             const diskBackedByActive = makeDiskEntry("s-shared", {
-                summary: { modifiedAtMs: 2_000, runtimeState: "idle", attachedClients: 0 },
+                summary: { attachedClients: 0, modifiedAtMs: 2_000, runtimeState: "idle" },
             });
             const activeOverride = makeSummary("s-shared", {
+                attachedClients: 1,
                 modifiedAtMs: 5_000,
                 runtimeState: "streaming",
-                attachedClients: 1,
             });
             const activeUnflushed = makeSummary("s-unflushed", {
                 modifiedAtMs: 3_500,
@@ -643,12 +642,12 @@ describe("SessionCatalog.scan and SessionCatalog.resolveWatchTargets", () => {
         const expectedRealPath = realpathSync(filePath);
 
         const catalog = new SessionCatalog({
-            sessionDir,
             agentDir: join(root, "agent"),
             cwd: root,
             env: {},
             logger: createLogger({ level: "silent" }),
             nowMs: () => 42_000,
+            sessionDir,
         });
 
         const scanned = await catalog.scan();
@@ -661,16 +660,16 @@ describe("SessionCatalog.scan and SessionCatalog.resolveWatchTargets", () => {
         expect(scanned.entries[0]).toMatchObject({
             realPath: expectedRealPath,
             stamp: {
-                mtimeMs: expectedStats.mtimeMs,
                 ctimeMs: expectedStats.ctimeMs,
-                sizeBytes: expectedStats.size,
                 ino: expectedStats.ino,
+                mtimeMs: expectedStats.mtimeMs,
+                sizeBytes: expectedStats.size,
             },
             summary: {
-                id: sid("session-flat"),
-                name: "Flat Session",
                 firstMessage: "Hello flat",
+                id: sid("session-flat"),
                 messageCount: 1,
+                name: "Flat Session",
             },
         });
 
@@ -760,13 +759,13 @@ describe("SessionRegistry disk synchronization", () => {
             (delta) => delta.op === "upsert" && delta.item.id === sessionId,
         );
         expect(upsertDelta).toMatchObject({
-            op: "upsert",
             item: {
-                id: sessionId,
-                name: "Initial Name",
                 firstMessage: "Created externally",
+                id: sessionId,
                 messageCount: 1,
+                name: "Initial Name",
             },
+            op: "upsert",
         });
 
         // Keep the header timestamp unchanged so immutable `createdAtMs` stays constant and the
@@ -787,11 +786,11 @@ describe("SessionRegistry disk synchronization", () => {
             (delta) => delta.op === "patch" && delta.id === sessionId && delta.patch.name === "Updated Name",
         );
         expect(patchDelta).toMatchObject({
-            op: "patch",
             id: sessionId,
+            op: "patch",
             patch: {
-                name: "Updated Name",
                 messageCount: 2,
+                name: "Updated Name",
             },
         });
 
@@ -802,7 +801,7 @@ describe("SessionRegistry disk synchronization", () => {
             catalog.frames,
             (delta) => delta.op === "remove" && delta.id === sessionId,
         );
-        expect(removeDelta).toEqual({ op: "remove", id: sessionId });
+        expect(removeDelta).toEqual({ id: sessionId, op: "remove" });
         await expect(fixture.catalog.resolveById(sessionId)).resolves.toEqual({ kind: "missing" });
 
         catalog.detach();
@@ -811,12 +810,12 @@ describe("SessionRegistry disk synchronization", () => {
     it("watches real filesystem writes with chokidar and publishes upsert to catalog subscribers", async () => {
         const backendReady = Promise.withResolvers<void>();
         const fixture = createRegistryFixture({
-            useRealWatcher: true,
             debounceMs: 20,
-            pollIntervalMs: 0,
             onRealBackendReady: () => {
                 backendReady.resolve();
             },
+            pollIntervalMs: 0,
+            useRealWatcher: true,
         });
         const catalog = attachCatalogCollector(fixture.registry);
         await catalog.ready;
@@ -836,12 +835,12 @@ describe("SessionRegistry disk synchronization", () => {
             3_000,
         );
         expect(delta).toMatchObject({
-            op: "upsert",
             item: {
+                firstMessage: "Watched from real fs.watch",
                 id: sessionId,
                 name: "Real Watch",
-                firstMessage: "Watched from real fs.watch",
             },
+            op: "upsert",
         });
 
         catalog.detach();
@@ -865,12 +864,12 @@ describe("SessionRegistry disk synchronization", () => {
 
         writeSessionFixture(filePath, sessionId, {
             cwd: fixture.projectDir,
-            timestamp: "2026-04-01T00:10:00.000Z",
             messages: [
                 { role: "user", text: "Before edit" },
                 { role: "assistant", text: "Added externally" },
             ],
             name: "After",
+            timestamp: "2026-04-01T00:10:00.000Z",
         });
         bumpFileMtime(filePath);
 
@@ -882,8 +881,8 @@ describe("SessionRegistry disk synchronization", () => {
         const detail = await fixture.registry.getById(sessionId);
         expect(detail?.session).toMatchObject({
             id: sessionId,
-            name: "After",
             messageCount: 2,
+            name: "After",
         });
         expect(detail?.entries).toHaveLength(4);
 
@@ -910,11 +909,11 @@ describe("SessionRegistry disk synchronization", () => {
 
         writeSessionFixture(filePath, sessionId, {
             cwd: fixture.projectDir,
-            timestamp: "2026-04-01T00:15:00.000Z",
             messages: [
                 { role: "user", text: "Original" },
                 { role: "assistant", text: "External update" },
             ],
+            timestamp: "2026-04-01T00:15:00.000Z",
         });
         bumpFileMtime(filePath);
 
@@ -971,7 +970,7 @@ describe("SessionRegistry disk synchronization", () => {
             catalog.frames,
             (delta) => delta.op === "remove" && delta.id === sessionId,
         );
-        expect(removeDelta).toEqual({ op: "remove", id: sessionId });
+        expect(removeDelta).toEqual({ id: sessionId, op: "remove" });
         catalog.detach();
     });
 
@@ -996,11 +995,11 @@ describe("SessionRegistry disk synchronization", () => {
 
         writeSessionFixture(filePath, sessionId, {
             cwd: fixture.projectDir,
-            timestamp: "2026-04-01T00:20:00.000Z",
             messages: [
                 { role: "user", text: "Initial" },
                 { role: "assistant", text: "External change during stream" },
             ],
+            timestamp: "2026-04-01T00:20:00.000Z",
         });
         bumpFileMtime(filePath);
         await fixture.registry.reconcileDisk();
@@ -1010,8 +1009,8 @@ describe("SessionRegistry disk synchronization", () => {
         expect(fixture.registry.activeSessionCount).toBe(1);
 
         session.setState({ isStreaming: false });
-        session.emit({ type: "agent_end", messages: [], willRetry: false });
-        session.emit({ type: "agent_settled", aborted: false });
+        session.emit({ messages: [], type: "agent_end", willRetry: false });
+        session.emit({ aborted: false, type: "agent_settled" });
 
         await waitUntil(
             () =>
@@ -1040,15 +1039,15 @@ describe("SessionRegistry disk synchronization", () => {
         fixture.registry.attach(sessionId, collector.client);
 
         session.setState({ isCompacting: true });
-        session.emit({ type: "compaction_start", reason: "manual" });
+        session.emit({ reason: "manual", type: "compaction_start" });
 
         writeSessionFixture(filePath, sessionId, {
             cwd: fixture.projectDir,
-            timestamp: "2026-04-01T00:25:00.000Z",
             messages: [
                 { role: "user", text: "Initial" },
                 { role: "assistant", text: "External change during compaction" },
             ],
+            timestamp: "2026-04-01T00:25:00.000Z",
         });
         bumpFileMtime(filePath);
         await fixture.registry.reconcileDisk();
@@ -1059,10 +1058,10 @@ describe("SessionRegistry disk synchronization", () => {
 
         session.setState({ isCompacting: false });
         session.emit({
-            type: "compaction_end",
+            aborted: false,
             reason: "manual",
             result: undefined,
-            aborted: false,
+            type: "compaction_end",
             willRetry: false,
         });
 
@@ -1108,11 +1107,11 @@ describe("SessionRegistry disk synchronization", () => {
 
         writeSessionFixture(filePath, sessionId, {
             cwd: fixture.projectDir,
-            timestamp: "2026-04-01T00:30:00.000Z",
             messages: [
                 { role: "user", text: "Initial" },
                 { role: "assistant", text: "External change during dialog" },
             ],
+            timestamp: "2026-04-01T00:30:00.000Z",
         });
         bumpFileMtime(filePath);
         await fixture.registry.reconcileDisk();
@@ -1122,12 +1121,12 @@ describe("SessionRegistry disk synchronization", () => {
         expect(fixture.registry.activeSessionCount).toBe(1);
 
         await attachment.handleMessage({
-            type: "rpc:ui_response",
             response: {
-                type: "extension_ui_response",
-                id: uiRequest.delta.request.id,
                 confirmed: true,
+                id: uiRequest.delta.request.id,
+                type: "extension_ui_response",
             },
+            type: "rpc:ui_response",
         });
         await expect(confirmed).resolves.toBe(true);
 
@@ -1208,6 +1207,7 @@ describe("SessionRegistry disk synchronization", () => {
         const catalogReady = Promise.withResolvers<void>();
 
         const detach = fixture.registry.attachCatalog({
+            close() {},
             sendRaw(raw) {
                 const frame = JSON.parse(raw) as WorkspaceWsServerMessage;
                 frames.push(frame);
@@ -1215,7 +1215,6 @@ describe("SessionRegistry disk synchronization", () => {
                     catalogReady.resolve();
                 }
             },
-            close() {},
         });
         await catalogReady.promise;
         await fixture.registry.reconcileDisk();
@@ -1282,11 +1281,11 @@ describe("SessionRegistry disk synchronization", () => {
         writeFileSync(activePath, "", "utf8");
         const realScan = fixture.catalog.scan.bind(fixture.catalog);
         const scanSpy = vi.spyOn(fixture.catalog, "scan").mockResolvedValueOnce({
-            root: (await realScan()).root,
             entries: [],
-            watchDirs: [realpathSync(fixture.sessionDir)],
             incomplete: true,
+            root: (await realScan()).root,
             updatedAtMs: Date.now(),
+            watchDirs: [realpathSync(fixture.sessionDir)],
         });
 
         const frameCountBeforeIncomplete = catalogCollector.frames.length;
@@ -1318,11 +1317,11 @@ describe("SessionRegistry disk synchronization", () => {
         const root = createTempDir("pivia-catalog-incomplete-");
         const missingDir = join(root, "missing-sessions");
         const catalog = new SessionCatalog({
-            sessionDir: missingDir,
             agentDir: join(root, "agent"),
             cwd: root,
             env: {},
             logger: createLogger({ level: "silent" }),
+            sessionDir: missingDir,
         });
 
         const missingScan = await catalog.scan();
@@ -1335,11 +1334,11 @@ describe("SessionRegistry disk synchronization", () => {
             chmodSync(lockedDir, 0o000);
             try {
                 const lockedCatalog = new SessionCatalog({
-                    sessionDir: lockedDir,
                     agentDir: join(root, "agent"),
                     cwd: root,
                     env: {},
                     logger: createLogger({ level: "silent" }),
+                    sessionDir: lockedDir,
                 });
                 const lockedScan = await lockedCatalog.scan();
                 expect(lockedScan.incomplete).toBe(true);
@@ -1367,27 +1366,27 @@ describe("SessionRegistry disk synchronization", () => {
         const harness = createFakeRuntimeHarness();
 
         const registry = new SessionRegistry({
-            catalog,
-            logger: createLogger({ level: "silent" }),
             agentDir,
-            runtimeFactory: harness.factory,
-            idleTimeoutMs: 0,
+            catalog,
             diskSync: {
-                enabled: true,
+                awaitWriteFinish: { pollIntervalMs: 30, stabilityThresholdMs: 120 },
+                backendFactory: fakeWatch.factory,
                 debounceMs: 10,
+                enabled: true,
                 pollIntervalMs: 0,
                 usePolling: true,
-                awaitWriteFinish: { stabilityThresholdMs: 120, pollIntervalMs: 30 },
-                backendFactory: fakeWatch.factory,
             },
+            idleTimeoutMs: 0,
+            logger: createLogger({ level: "silent" }),
+            runtimeFactory: harness.factory,
         });
         registries.push(registry);
 
         await waitUntil(() => scanSpy.mock.calls.length >= 1);
         expect(resolveSpy).toHaveBeenCalledTimes(1);
         expect(fakeWatch.handles[0]?.options).toMatchObject({
+            awaitWriteFinish: { pollIntervalMs: 30, stabilityThresholdMs: 120 },
             usePolling: true,
-            awaitWriteFinish: { stabilityThresholdMs: 120, pollIntervalMs: 30 },
         });
 
         // Creating a new project directory updates watched paths during reconcile without calling resolveWatchTargets again.
@@ -1411,11 +1410,11 @@ describe("SessionRegistry disk synchronization", () => {
         });
         const defaultScanSpy = vi.spyOn(defaultCatalog, "scan");
         const defaultRegistry = new SessionRegistry({
-            catalog: defaultCatalog,
-            logger: createLogger({ level: "silent" }),
             agentDir,
-            runtimeFactory: harness.factory,
+            catalog: defaultCatalog,
             idleTimeoutMs: 0,
+            logger: createLogger({ level: "silent" }),
+            runtimeFactory: harness.factory,
         });
         registries.push(defaultRegistry);
         await waitUntil(() => defaultScanSpy.mock.calls.length >= 1);

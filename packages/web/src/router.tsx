@@ -10,7 +10,7 @@ import { PlaceholderPage } from "@/pages/PlaceholderPage";
  */
 export const router = createBrowserRouter([
     {
-        path: "/",
         Component: PlaceholderPage,
+        path: "/",
     },
 ]);

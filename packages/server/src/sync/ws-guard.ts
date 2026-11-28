@@ -11,12 +11,30 @@ export const MAX_WS_INLINE_ENTRY_COUNT = 1000;
 
 const WS_READY_STATE_OPEN = 1;
 
+/** Options for {@link createBackpressureSender}. */
+export interface BackpressureSenderOptions {
+    /** Optional log context fields included in slow-consumer and send-failure warnings. */
+    readonly logContext?: Record<string, unknown> | undefined;
+    /** Backlog byte limit before closing the socket as a slow consumer. Defaults to 4 MiB. */
+    readonly maxBufferedBytes?: number | undefined;
+    /** Optional hook invoked immediately when the sender initiates a close. */
+    readonly onClose?: (() => void) | undefined;
+}
+
 /** Minimal WebSocket surface required by {@link createBackpressureSender}. */
 export interface BackpressureSocket {
-    readonly readyState: number;
     readonly bufferedAmount: number;
-    send(data: string): void;
     close(code?: number, reason?: string): void;
+    readonly readyState: number;
+    send(data: string): void;
+}
+
+/** Parameters evaluated by {@link shouldOffloadPayload}. */
+export interface OffloadCheckInput {
+    readonly itemCount?: number | undefined;
+    readonly maxBytes?: number | undefined;
+    readonly maxItemCount?: number | undefined;
+    readonly serializedBytes?: number | undefined;
 }
 
 /** Structured logger subset accepted by sync transport guards. */
@@ -26,18 +44,8 @@ export interface SyncGuardLogger {
 
 /** Pre-serialized transport adapter passed into `SyncStreamHost.attach`. */
 export interface SyncTransportClient<TCloseCode extends number = never> {
+    close(code: TCloseCode | WsCloseCode, reason: string): void;
     sendRaw(raw: string): void;
-    close(code: WsCloseCode | TCloseCode, reason: string): void;
-}
-
-/** Options for {@link createBackpressureSender}. */
-export interface BackpressureSenderOptions {
-    /** Backlog byte limit before closing the socket as a slow consumer. Defaults to 4 MiB. */
-    readonly maxBufferedBytes?: number | undefined;
-    /** Optional log context fields included in slow-consumer and send-failure warnings. */
-    readonly logContext?: Record<string, unknown> | undefined;
-    /** Optional hook invoked immediately when the sender initiates a close. */
-    readonly onClose?: (() => void) | undefined;
 }
 
 /**
@@ -68,6 +76,7 @@ export function createBackpressureSender(
     };
 
     return {
+        close,
         sendRaw(raw: string): void {
             if (closed || socket.readyState !== WS_READY_STATE_OPEN) {
                 return;
@@ -86,16 +95,7 @@ export function createBackpressureSender(
                 logger.warn({ ...logContext, err: error }, "failed to send websocket message");
             }
         },
-        close,
     };
-}
-
-/** Parameters evaluated by {@link shouldOffloadPayload}. */
-export interface OffloadCheckInput {
-    readonly itemCount?: number | undefined;
-    readonly maxItemCount?: number | undefined;
-    readonly serializedBytes?: number | undefined;
-    readonly maxBytes?: number | undefined;
 }
 
 /** Return true when a payload exceeds either the inline item count or UTF-8 byte budget. */

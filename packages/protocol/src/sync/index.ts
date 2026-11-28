@@ -1,5 +1,6 @@
 export {
     canApplySyncSnapshot,
+    type DeltaCursorDecision,
     evaluateDeltaCursor,
     initialSyncSeq,
     nextSyncSeq,
@@ -7,7 +8,6 @@ export {
     parseSyncEpoch,
     parseSyncSeq,
     parseSyncSeqString,
-    type DeltaCursorDecision,
     type SyncCursor,
     type SyncEpoch,
     type SyncSeq,
@@ -15,12 +15,13 @@ export {
 export {
     createSyncFrameParser,
     encodeSyncHandshakeQuery,
+    type JsonDecoder,
     parseDelivery,
     parseSyncCursor,
     parseSyncHandshakeQuery,
-    type JsonDecoder,
     type SyncFrameParserOptions,
 } from "./codec.ts";
+
 export type {
     CollectionDelta,
     Delivery,

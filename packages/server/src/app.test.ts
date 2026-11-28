@@ -1,5 +1,4 @@
 import { PassThrough } from "node:stream";
-
 import { afterEach, describe, expect, it } from "vitest";
 
 import { buildApp } from "./app.ts";
@@ -17,9 +16,9 @@ describe("buildApp", () => {
 
     it("serves health status and version without auth", async () => {
         const app = buildApp({
-            version: "1.2.3",
-            logger: createLogger({ level: "silent" }),
             auth: { password: "secret" },
+            logger: createLogger({ level: "silent" }),
+            version: "1.2.3",
         });
         apps.push(app);
 
@@ -37,8 +36,8 @@ describe("buildApp", () => {
 
     it("protects private api and ws routes until authenticated with cookie or bearer", async () => {
         const app = buildApp({
-            logger: createLogger({ level: "silent" }),
             auth: { password: "my-password", sessionTtlMs: 120_000 },
+            logger: createLogger({ level: "silent" }),
         });
         app.get("/api/protected", () => ({ secret: 42 }));
         app.get("/ws/sessions", () => ({ ok: true }));
@@ -46,7 +45,7 @@ describe("buildApp", () => {
 
         const initialStatus = await app.inject({ method: "GET", url: "/api/auth/status" });
         expect(initialStatus.statusCode).toBe(200);
-        expect(initialStatus.json()).toEqual({ authRequired: true, authenticated: false });
+        expect(initialStatus.json()).toEqual({ authenticated: false, authRequired: true });
 
         const unauthProtected = await app.inject({ method: "GET", url: "/api/protected" });
         expect(unauthProtected.statusCode).toBe(401);
@@ -61,16 +60,16 @@ describe("buildApp", () => {
 
         const badLogin = await app.inject({
             method: "POST",
-            url: "/api/auth",
             payload: { password: "wrong" },
+            url: "/api/auth",
         });
         expect(badLogin.statusCode).toBe(401);
         expect(badLogin.json()).toEqual({ error: "invalid_credentials", message: "Invalid password." });
 
         const login = await app.inject({
             method: "POST",
-            url: "/api/auth",
             payload: { password: "my-password" },
+            url: "/api/auth",
         });
         expect(login.statusCode).toBe(200);
         expect(login.json()).toEqual({ authenticated: true });
@@ -83,38 +82,38 @@ describe("buildApp", () => {
         const cookiePair = setCookie.split(";")[0] ?? "";
 
         const authedStatus = await app.inject({
+            headers: { cookie: cookiePair },
             method: "GET",
             url: "/api/auth/status",
-            headers: { cookie: cookiePair },
         });
-        expect(authedStatus.json()).toEqual({ authRequired: true, authenticated: true });
+        expect(authedStatus.json()).toEqual({ authenticated: true, authRequired: true });
 
         const okProtected = await app.inject({
+            headers: { cookie: cookiePair },
             method: "GET",
             url: "/api/protected",
-            headers: { cookie: cookiePair },
         });
         expect(okProtected.statusCode).toBe(200);
         expect(okProtected.json()).toEqual({ secret: 42 });
 
         const okWs = await app.inject({
+            headers: { cookie: cookiePair },
             method: "GET",
             url: "/ws/sessions",
-            headers: { cookie: cookiePair },
         });
         expect(okWs.statusCode).toBe(200);
 
         const bearerOk = await app.inject({
+            headers: { authorization: "Bearer my-password" },
             method: "GET",
             url: "/api/protected",
-            headers: { authorization: "Bearer my-password" },
         });
         expect(bearerOk.statusCode).toBe(200);
 
         const logout = await app.inject({
+            headers: { cookie: cookiePair },
             method: "POST",
             url: "/api/auth/logout",
-            headers: { cookie: cookiePair },
         });
         expect(logout.statusCode).toBe(200);
         expect(logout.json()).toEqual({ authenticated: false });
@@ -124,17 +123,17 @@ describe("buildApp", () => {
         expect(clearedCookie).toContain("Expires=Thu, 01 Jan 1970");
 
         const afterLogout = await app.inject({
+            headers: { cookie: cookiePair },
             method: "GET",
             url: "/api/protected",
-            headers: { cookie: cookiePair },
         });
         expect(afterLogout.statusCode).toBe(401);
     });
 
     it("returns standardized ApiErrorResponse for 404 and malformed or unknown-field payloads", async () => {
         const app = buildApp({
-            logger: createLogger({ level: "silent" }),
             auth: { password: "secret" },
+            logger: createLogger({ level: "silent" }),
         });
         apps.push(app);
 
@@ -143,26 +142,26 @@ describe("buildApp", () => {
         expect(notFoundPage.json()).toEqual({ error: "not_found", message: "Not found." });
 
         const authedNotFoundApi = await app.inject({
+            headers: { authorization: "Bearer secret" },
             method: "GET",
             url: "/api/nonexistent-endpoint",
-            headers: { authorization: "Bearer secret" },
         });
         expect(authedNotFoundApi.statusCode).toBe(404);
         expect(authedNotFoundApi.json()).toEqual({ error: "not_found", message: "Not found." });
 
         const malformedJson = await app.inject({
-            method: "POST",
-            url: "/api/auth",
             headers: { "content-type": "application/json" },
+            method: "POST",
             payload: "{bad json",
+            url: "/api/auth",
         });
         expect(malformedJson.statusCode).toBe(400);
         expect(malformedJson.json()).toEqual({ error: "invalid_request", message: "Invalid request." });
 
         const missingPassword = await app.inject({
             method: "POST",
-            url: "/api/auth",
             payload: {},
+            url: "/api/auth",
         });
         expect(missingPassword.statusCode).toBe(400);
         expect(missingPassword.json()).toMatchObject({ error: "invalid_request" });
@@ -170,8 +169,8 @@ describe("buildApp", () => {
 
         const extraField = await app.inject({
             method: "POST",
+            payload: { extra: true, password: "secret" },
             url: "/api/auth",
-            payload: { password: "secret", extra: true },
         });
         expect(extraField.statusCode).toBe(400);
         expect(extraField.json()).toMatchObject({ error: "invalid_request" });
@@ -185,34 +184,34 @@ describe("buildApp", () => {
         });
 
         const app = buildApp({
-            logger: createLogger({ level: "warn", destination: logStream }),
-            auth: { password: "secret", maxFailures: 2, rateWindowMs: 60_000 },
+            auth: { maxFailures: 2, password: "secret", rateWindowMs: 60_000 },
+            logger: createLogger({ destination: logStream, level: "warn" }),
         });
         app.get("/api/protected", () => ({ ok: true }));
         apps.push(app);
 
         // Two failed attempts for proxied client A (198.51.100.1) exhaust its quota.
         await app.inject({
-            method: "POST",
-            url: "/api/auth",
-            remoteAddress: "127.0.0.1",
             headers: { "x-forwarded-for": "198.51.100.1" },
+            method: "POST",
             payload: { password: "bad" },
+            remoteAddress: "127.0.0.1",
+            url: "/api/auth",
         });
         await app.inject({
+            headers: { authorization: "Bearer bad", "x-forwarded-for": "198.51.100.1" },
             method: "GET",
-            url: "/api/protected",
             remoteAddress: "127.0.0.1",
-            headers: { "x-forwarded-for": "198.51.100.1", authorization: "Bearer bad" },
+            url: "/api/protected",
         });
 
         // Client A is blocked on /api/auth, /api/protected, and /api/auth/status.
         const blockedLogin = await app.inject({
-            method: "POST",
-            url: "/api/auth",
-            remoteAddress: "127.0.0.1",
             headers: { "x-forwarded-for": "198.51.100.1" },
+            method: "POST",
             payload: { password: "secret" },
+            remoteAddress: "127.0.0.1",
+            url: "/api/auth",
         });
         expect(blockedLogin.statusCode).toBe(429);
         const retryAfter = Number(blockedLogin.headers["retry-after"]);
@@ -221,45 +220,45 @@ describe("buildApp", () => {
         expect(retryAfter).toBeLessThanOrEqual(60);
 
         const blockedStatus = await app.inject({
+            headers: { authorization: "Bearer bad", "x-forwarded-for": "198.51.100.1" },
             method: "GET",
-            url: "/api/auth/status",
             remoteAddress: "127.0.0.1",
-            headers: { "x-forwarded-for": "198.51.100.1", authorization: "Bearer bad" },
+            url: "/api/auth/status",
         });
         expect(blockedStatus.statusCode).toBe(429);
         expect(blockedStatus.headers["retry-after"]).toBeDefined();
 
         // Client B behind the same loopback proxy is unaffected.
         const clientBLogin = await app.inject({
-            method: "POST",
-            url: "/api/auth",
-            remoteAddress: "127.0.0.1",
             headers: { "x-forwarded-for": "198.51.100.2" },
+            method: "POST",
             payload: { password: "secret" },
+            remoteAddress: "127.0.0.1",
+            url: "/api/auth",
         });
         expect(clientBLogin.statusCode).toBe(200);
 
         // Non-loopback peers cannot rotate X-Forwarded-For to bypass rate limiting.
         await app.inject({
-            method: "POST",
-            url: "/api/auth",
-            remoteAddress: "203.0.113.10",
             headers: { "x-forwarded-for": "198.51.100.50" },
+            method: "POST",
             payload: { password: "bad" },
+            remoteAddress: "203.0.113.10",
+            url: "/api/auth",
         });
         await app.inject({
-            method: "POST",
-            url: "/api/auth",
-            remoteAddress: "203.0.113.10",
             headers: { "x-forwarded-for": "198.51.100.51" },
+            method: "POST",
             payload: { password: "bad" },
+            remoteAddress: "203.0.113.10",
+            url: "/api/auth",
         });
         const blockedExternal = await app.inject({
-            method: "POST",
-            url: "/api/auth",
-            remoteAddress: "203.0.113.10",
             headers: { "x-forwarded-for": "198.51.100.52" },
+            method: "POST",
             payload: { password: "secret" },
+            remoteAddress: "203.0.113.10",
+            url: "/api/auth",
         });
         expect(blockedExternal.statusCode).toBe(429);
 
@@ -272,27 +271,27 @@ describe("buildApp", () => {
 
     it("marks session cookie Secure only when proxied over HTTPS from loopback", async () => {
         const app = buildApp({
-            logger: createLogger({ level: "silent" }),
             auth: { password: "secret" },
+            logger: createLogger({ level: "silent" }),
         });
         apps.push(app);
 
         const loopbackHttps = await app.inject({
-            method: "POST",
-            url: "/api/auth",
-            remoteAddress: "127.0.0.1",
             headers: { "x-forwarded-proto": "https" },
+            method: "POST",
             payload: { password: "secret" },
+            remoteAddress: "127.0.0.1",
+            url: "/api/auth",
         });
         expect(loopbackHttps.statusCode).toBe(200);
         expect(String(loopbackHttps.headers["set-cookie"])).toContain("Secure");
 
         const externalSpoof = await app.inject({
-            method: "POST",
-            url: "/api/auth",
-            remoteAddress: "203.0.113.10",
             headers: { "x-forwarded-proto": "https" },
+            method: "POST",
             payload: { password: "secret" },
+            remoteAddress: "203.0.113.10",
+            url: "/api/auth",
         });
         expect(externalSpoof.statusCode).toBe(200);
         expect(String(externalSpoof.headers["set-cookie"])).not.toContain("Secure");
@@ -300,19 +299,19 @@ describe("buildApp", () => {
 
     it("allows requests when authentication is explicitly disabled", async () => {
         const app = buildApp({
-            logger: createLogger({ level: "silent" }),
             auth: { disabled: true },
+            logger: createLogger({ level: "silent" }),
         });
         app.get("/api/protected", () => ({ open: true }));
         apps.push(app);
 
         const status = await app.inject({ method: "GET", url: "/api/auth/status" });
-        expect(status.json()).toEqual({ authRequired: false, authenticated: true });
+        expect(status.json()).toEqual({ authenticated: true, authRequired: false });
 
         const login = await app.inject({
             method: "POST",
-            url: "/api/auth",
             payload: { password: "ignored" },
+            url: "/api/auth",
         });
         expect(login.statusCode).toBe(200);
         expect(login.json()).toEqual({ authenticated: true });

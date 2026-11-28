@@ -1,6 +1,6 @@
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-
 import type { FastifyReply, FastifyRequest } from "fastify";
+
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
 export const SESSION_COOKIE_NAME = "pivia_session";
 
@@ -13,137 +13,80 @@ const MAX_FAILURE_BUCKETS = 1024;
 
 declare const AuthTokenBrand: unique symbol;
 
-/** Branded opaque session token issued by {@link AuthService}. */
-export type AuthToken = string & { readonly [AuthTokenBrand]: "AuthToken" };
-
-function parseAuthToken(raw: string | undefined): AuthToken | null {
-    return typeof raw === "string" && raw.length > 0 ? (raw as AuthToken) : null;
-}
+/** Options for constructing {@link AuthService}: either a plaintext password or explicit opt-out. */
+export type AuthServiceOptions = (
+    | {
+          /** Disable authentication (must only be used when caller explicitly opts out). */
+          readonly disabled: true;
+          readonly password?: never;
+      }
+    | {
+          readonly disabled?: false | undefined;
+          /** Plaintext password/token; hashed in memory before storage. */
+          readonly password: string;
+      }
+) &
+    AuthServiceTimingOptions;
 
 /** Shared timing and rate-limit configuration for {@link AuthService}. */
 export interface AuthServiceTimingOptions {
-    /** Session cookie lifetime in milliseconds (at least 1000); defaults to 7 days. */
-    readonly sessionTtlMs?: number | undefined;
     /** Maximum failed attempts per client key inside `rateWindowMs` (integer >= 1). */
     readonly maxFailures?: number | undefined;
-    /** Failure rate-limit window in milliseconds (> 0). */
-    readonly rateWindowMs?: number | undefined;
     /** Clock override for deterministic testing. */
     readonly nowMs?: (() => number) | undefined;
+    /** Failure rate-limit window in milliseconds (> 0). */
+    readonly rateWindowMs?: number | undefined;
+    /** Session cookie lifetime in milliseconds (at least 1000); defaults to 7 days. */
+    readonly sessionTtlMs?: number | undefined;
 }
 
-/** Options for constructing {@link AuthService}: either a plaintext password or explicit opt-out. */
-export type AuthServiceOptions = AuthServiceTimingOptions &
-    (
-        | {
-              /** Plaintext password/token; hashed in memory before storage. */
-              readonly password: string;
-              readonly disabled?: false | undefined;
-          }
-        | {
-              /** Disable authentication (must only be used when caller explicitly opts out). */
-              readonly disabled: true;
-              readonly password?: never;
-          }
-    );
+/** Branded opaque session token issued by {@link AuthService}. */
+export type AuthToken = { readonly [AuthTokenBrand]: "AuthToken" } & string;
 
 /** Result of a credential check against {@link AuthService}. */
 export type LoginAttemptResult =
-    | { readonly ok: true; readonly token: AuthToken }
     | { readonly ok: false; readonly reason: "invalid_credentials" }
-    | { readonly ok: false; readonly reason: "rate_limited"; readonly retryAfterSeconds: number };
+    | { readonly ok: false; readonly reason: "rate_limited"; readonly retryAfterSeconds: number }
+    | { readonly ok: true; readonly token: AuthToken };
 
 /** Result of checking an incoming request's session cookie or Bearer header. */
 export type RequestAuthResult =
-    | { readonly authenticated: true }
-    | { readonly authenticated: false; readonly reason: "unauthenticated" | "invalid_bearer" }
+    | { readonly authenticated: false; readonly reason: "invalid_bearer" | "unauthenticated" }
     | {
           readonly authenticated: false;
           readonly reason: "rate_limited";
           readonly retryAfterSeconds: number;
-      };
+      }
+    | { readonly authenticated: true };
 
 type AttemptReservation = { readonly limited: false } | { readonly limited: true; readonly retryAfterSeconds: number };
-
-type RateLimitedVerifyResult =
-    | { readonly valid: true }
-    | { readonly valid: false; readonly reason: "invalid_credentials" }
-    | { readonly valid: false; readonly reason: "rate_limited"; readonly retryAfterSeconds: number };
-
-function sha256(value: string): Buffer {
-    return createHash("sha256").update(value, "utf8").digest();
-}
-
-/**
- * Generate a high-entropy URL-safe startup password/token.
- */
-export function generateStartupSecret(): string {
-    return randomBytes(24).toString("base64url");
-}
-
-/**
- * Returns true when `host` resolves to a bindable loopback address (`localhost`, `::1`, or `127.x.y.z`).
- * Bracketed IPv6 literals such as `"[::1]"` are rejected because `net.Server.listen` fails with `ENOTFOUND`.
- */
-export function isLoopbackHost(host: string): boolean {
-    const normalized = host.trim().toLowerCase();
-    if (normalized === "localhost" || normalized === "::1") {
-        return true;
-    }
-    if (!normalized.startsWith("127.")) {
-        return false;
-    }
-    const octets = normalized.split(".");
-    if (octets.length !== 4) {
-        return false;
-    }
-    return octets.every((part) => {
-        if (!/^\d+$/.test(part)) {
-            return false;
-        }
-        const value = Number(part);
-        return value >= 0 && value <= 255;
-    });
-}
-
-function buildSecretDigest(options: AuthServiceOptions): Buffer | null {
-    if (options.disabled) {
-        // Untyped callers can still pass both; `password?: never` only stops typed callers.
-        if (Object.hasOwn(options, "password")) {
-            throw new Error("Cannot combine disabled authentication with a password.");
-        }
-        return null;
-    }
-    if (options.password.length === 0) {
-        throw new Error("Password must not be empty.");
-    }
-    return sha256(options.password);
-}
-
-function verifySecretDigest(digest: Buffer, candidate: string): boolean {
-    if (candidate.length === 0) {
-        return false;
-    }
-    // Compare fixed-length SHA-256 digests so variable-length passwords never fail timingSafeEqual.
-    return timingSafeEqual(sha256(candidate), digest);
-}
 
 interface FailureBucket {
     count: number;
     windowStartMs: number;
 }
 
+type RateLimitedVerifyResult =
+    | { readonly reason: "invalid_credentials"; readonly valid: false }
+    | { readonly reason: "rate_limited"; readonly retryAfterSeconds: number; readonly valid: false }
+    | { readonly valid: true };
+
 /**
  * Manages password verification, per-client failure rate limiting, and opaque session cookies.
  */
 export class AuthService {
+    /** True when requests must present a valid session cookie or Bearer credential. */
+    get authRequired(): boolean {
+        return this.secretDigest !== null;
+    }
+    private readonly failures = new Map<string, FailureBucket>();
+    private readonly maxFailures: number;
+    private readonly nowMs: () => number;
+    private readonly rateWindowMs: number;
     private readonly secretDigest: Buffer | null;
     private readonly sessionTtlMs: number;
-    private readonly maxFailures: number;
-    private readonly rateWindowMs: number;
-    private readonly nowMs: () => number;
+
     private readonly tokens = new Map<AuthToken, number>();
-    private readonly failures = new Map<string, FailureBucket>();
 
     constructor(options: AuthServiceOptions) {
         this.secretDigest = buildSecretDigest(options);
@@ -169,9 +112,124 @@ export class AuthService {
         this.nowMs = options.nowMs ?? (() => Date.now());
     }
 
-    /** True when requests must present a valid session cookie or Bearer credential. */
-    get authRequired(): boolean {
-        return this.secretDigest !== null;
+    /** Verify an incoming HTTP request via session cookie or `Authorization: Bearer` header. */
+    authenticateRequest(request: FastifyRequest, clientKey: string): RequestAuthResult {
+        if (this.secretDigest === null) {
+            return { authenticated: true };
+        }
+
+        const cookieToken = request.cookies[SESSION_COOKIE_NAME];
+        if (this.isSessionValid(cookieToken)) {
+            return { authenticated: true };
+        }
+
+        const authHeader = request.headers.authorization;
+        if (typeof authHeader === "string") {
+            const match = /^Bearer\s+(.+)$/i.exec(authHeader);
+            if (match?.[1] !== undefined) {
+                const check = this.verifyWithRateLimit(this.secretDigest, match[1], clientKey);
+                if (check.valid) {
+                    return { authenticated: true };
+                }
+                if (check.reason === "rate_limited") {
+                    return {
+                        authenticated: false,
+                        reason: "rate_limited",
+                        retryAfterSeconds: check.retryAfterSeconds,
+                    };
+                }
+                return {
+                    authenticated: false,
+                    reason: "invalid_bearer",
+                };
+            }
+        }
+
+        return { authenticated: false, reason: "unauthenticated" };
+    }
+
+    /** Clear the session cookie on `reply`. */
+    clearSessionCookie(reply: FastifyReply): void {
+        reply.clearCookie(SESSION_COOKIE_NAME, {
+            httpOnly: true,
+            path: "/",
+            sameSite: "strict",
+            secure: "auto",
+        });
+    }
+
+    /** Check whether a session cookie token is currently valid. */
+    isSessionValid(rawToken: string | undefined): boolean {
+        if (this.secretDigest === null) {
+            return true;
+        }
+        const token = parseAuthToken(rawToken);
+        if (token === null) {
+            return false;
+        }
+        const expiresAt = this.tokens.get(token);
+        if (expiresAt === undefined) {
+            return false;
+        }
+        if (expiresAt <= this.nowMs()) {
+            this.tokens.delete(token);
+            return false;
+        }
+        return true;
+    }
+
+    /** Verify a password/token for `clientKey`, returning an opaque session token on success. */
+    login(password: string, clientKey: string): LoginAttemptResult {
+        if (this.secretDigest === null) {
+            return { ok: true, token: this.createToken() };
+        }
+        const check = this.verifyWithRateLimit(this.secretDigest, password, clientKey);
+        if (!check.valid) {
+            if (check.reason === "rate_limited") {
+                return { ok: false, reason: "rate_limited", retryAfterSeconds: check.retryAfterSeconds };
+            }
+            return { ok: false, reason: "invalid_credentials" };
+        }
+        return { ok: true, token: this.createToken() };
+    }
+
+    /** Revoke an active session token, if present. */
+    logout(rawToken: string | undefined): void {
+        const token = parseAuthToken(rawToken);
+        if (token !== null) {
+            this.tokens.delete(token);
+        }
+    }
+
+    /** Attach the opaque session cookie to `reply`. */
+    setSessionCookie(reply: FastifyReply, token: AuthToken): void {
+        reply.setCookie(SESSION_COOKIE_NAME, token, {
+            httpOnly: true,
+            maxAge: Math.floor(this.sessionTtlMs / 1000),
+            path: "/",
+            sameSite: "strict",
+            secure: "auto",
+        });
+    }
+
+    private createToken(): AuthToken {
+        const now = this.nowMs();
+        for (const [token, expiresAt] of this.tokens) {
+            if (expiresAt <= now) {
+                this.tokens.delete(token);
+            }
+        }
+        // Evict the oldest active token if the cap is reached so unclosed tabs cannot grow RAM without bound.
+        while (this.tokens.size >= MAX_ACTIVE_SESSIONS) {
+            const oldestKey = this.tokens.keys().next().value;
+            if (oldestKey === undefined) {
+                break;
+            }
+            this.tokens.delete(oldestKey);
+        }
+        const token = randomBytes(32).toString("base64url") as AuthToken;
+        this.tokens.set(token, now + this.sessionTtlMs);
+        return token;
     }
 
     /**
@@ -221,7 +279,7 @@ export class AuthService {
     private verifyWithRateLimit(digest: Buffer, candidate: string, clientKey: string): RateLimitedVerifyResult {
         const reservation = this.reserveAttempt(clientKey);
         if (reservation.limited) {
-            return { valid: false, reason: "rate_limited", retryAfterSeconds: reservation.retryAfterSeconds };
+            return { reason: "rate_limited", retryAfterSeconds: reservation.retryAfterSeconds, valid: false };
         }
 
         if (verifySecretDigest(digest, candidate)) {
@@ -229,126 +287,68 @@ export class AuthService {
             return { valid: true };
         }
 
-        return { valid: false, reason: "invalid_credentials" };
+        return { reason: "invalid_credentials", valid: false };
     }
+}
 
-    private createToken(): AuthToken {
-        const now = this.nowMs();
-        for (const [token, expiresAt] of this.tokens) {
-            if (expiresAt <= now) {
-                this.tokens.delete(token);
-            }
-        }
-        // Evict the oldest active token if the cap is reached so unclosed tabs cannot grow RAM without bound.
-        while (this.tokens.size >= MAX_ACTIVE_SESSIONS) {
-            const oldestKey = this.tokens.keys().next().value;
-            if (oldestKey === undefined) {
-                break;
-            }
-            this.tokens.delete(oldestKey);
-        }
-        const token = randomBytes(32).toString("base64url") as AuthToken;
-        this.tokens.set(token, now + this.sessionTtlMs);
-        return token;
-    }
+/**
+ * Generate a high-entropy URL-safe startup password/token.
+ */
+export function generateStartupSecret(): string {
+    return randomBytes(24).toString("base64url");
+}
 
-    /** Verify a password/token for `clientKey`, returning an opaque session token on success. */
-    login(password: string, clientKey: string): LoginAttemptResult {
-        if (this.secretDigest === null) {
-            return { ok: true, token: this.createToken() };
-        }
-        const check = this.verifyWithRateLimit(this.secretDigest, password, clientKey);
-        if (!check.valid) {
-            if (check.reason === "rate_limited") {
-                return { ok: false, reason: "rate_limited", retryAfterSeconds: check.retryAfterSeconds };
-            }
-            return { ok: false, reason: "invalid_credentials" };
-        }
-        return { ok: true, token: this.createToken() };
-    }
-
-    /** Revoke an active session token, if present. */
-    logout(rawToken: string | undefined): void {
-        const token = parseAuthToken(rawToken);
-        if (token !== null) {
-            this.tokens.delete(token);
-        }
-    }
-
-    /** Check whether a session cookie token is currently valid. */
-    isSessionValid(rawToken: string | undefined): boolean {
-        if (this.secretDigest === null) {
-            return true;
-        }
-        const token = parseAuthToken(rawToken);
-        if (token === null) {
-            return false;
-        }
-        const expiresAt = this.tokens.get(token);
-        if (expiresAt === undefined) {
-            return false;
-        }
-        if (expiresAt <= this.nowMs()) {
-            this.tokens.delete(token);
-            return false;
-        }
+/**
+ * Returns true when `host` resolves to a bindable loopback address (`localhost`, `::1`, or `127.x.y.z`).
+ * Bracketed IPv6 literals such as `"[::1]"` are rejected because `net.Server.listen` fails with `ENOTFOUND`.
+ */
+export function isLoopbackHost(host: string): boolean {
+    const normalized = host.trim().toLowerCase();
+    if (normalized === "localhost" || normalized === "::1") {
         return true;
     }
-
-    /** Verify an incoming HTTP request via session cookie or `Authorization: Bearer` header. */
-    authenticateRequest(request: FastifyRequest, clientKey: string): RequestAuthResult {
-        if (this.secretDigest === null) {
-            return { authenticated: true };
-        }
-
-        const cookieToken = request.cookies[SESSION_COOKIE_NAME];
-        if (this.isSessionValid(cookieToken)) {
-            return { authenticated: true };
-        }
-
-        const authHeader = request.headers.authorization;
-        if (typeof authHeader === "string") {
-            const match = /^Bearer\s+(.+)$/i.exec(authHeader);
-            if (match?.[1] !== undefined) {
-                const check = this.verifyWithRateLimit(this.secretDigest, match[1], clientKey);
-                if (check.valid) {
-                    return { authenticated: true };
-                }
-                if (check.reason === "rate_limited") {
-                    return {
-                        authenticated: false,
-                        reason: "rate_limited",
-                        retryAfterSeconds: check.retryAfterSeconds,
-                    };
-                }
-                return {
-                    authenticated: false,
-                    reason: "invalid_bearer",
-                };
-            }
-        }
-
-        return { authenticated: false, reason: "unauthenticated" };
+    if (!normalized.startsWith("127.")) {
+        return false;
     }
-
-    /** Attach the opaque session cookie to `reply`. */
-    setSessionCookie(reply: FastifyReply, token: AuthToken): void {
-        reply.setCookie(SESSION_COOKIE_NAME, token, {
-            path: "/",
-            httpOnly: true,
-            sameSite: "strict",
-            secure: "auto",
-            maxAge: Math.floor(this.sessionTtlMs / 1000),
-        });
+    const octets = normalized.split(".");
+    if (octets.length !== 4) {
+        return false;
     }
+    return octets.every((part) => {
+        if (!/^\d+$/.test(part)) {
+            return false;
+        }
+        const value = Number(part);
+        return value >= 0 && value <= 255;
+    });
+}
 
-    /** Clear the session cookie on `reply`. */
-    clearSessionCookie(reply: FastifyReply): void {
-        reply.clearCookie(SESSION_COOKIE_NAME, {
-            path: "/",
-            httpOnly: true,
-            sameSite: "strict",
-            secure: "auto",
-        });
+function buildSecretDigest(options: AuthServiceOptions): Buffer | null {
+    if (options.disabled) {
+        // Untyped callers can still pass both; `password?: never` only stops typed callers.
+        if (Object.hasOwn(options, "password")) {
+            throw new Error("Cannot combine disabled authentication with a password.");
+        }
+        return null;
     }
+    if (options.password.length === 0) {
+        throw new Error("Password must not be empty.");
+    }
+    return sha256(options.password);
+}
+
+function parseAuthToken(raw: string | undefined): AuthToken | null {
+    return typeof raw === "string" && raw.length > 0 ? (raw as AuthToken) : null;
+}
+
+function sha256(value: string): Buffer {
+    return createHash("sha256").update(value, "utf8").digest();
+}
+
+function verifySecretDigest(digest: Buffer, candidate: string): boolean {
+    if (candidate.length === 0) {
+        return false;
+    }
+    // Compare fixed-length SHA-256 digests so variable-length passwords never fail timingSafeEqual.
+    return timingSafeEqual(sha256(candidate), digest);
 }

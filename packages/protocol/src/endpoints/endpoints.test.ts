@@ -6,6 +6,7 @@ import {
     encodeSessionPrefixAnchorQuery,
     encodeSessionWsHandshakeQuery,
     encodeSyncHandshakeQuery,
+    type EntriesVersion,
     HTTP_ENDPOINTS,
     parseDirectoryListQuery,
     parseEntriesVersion,
@@ -14,22 +15,13 @@ import {
     parseSyncEpoch,
     parseSyncSeq,
     PUBLIC_API_PATHS,
-    WS_ENDPOINTS,
-    WS_PATH_PREFIX,
-    type EntriesVersion,
     type SessionId,
     type SessionPrefixAnchor,
     type SyncEpoch,
     type SyncSeq,
+    WS_ENDPOINTS,
+    WS_PATH_PREFIX,
 } from "../index.ts";
-
-function mustSessionId(raw: string): SessionId {
-    const parsed = parseSessionId(raw);
-    if (parsed === null) {
-        throw new Error(`Invalid test session id: ${raw}`);
-    }
-    return parsed;
-}
 
 function mustEntriesVersion(raw: string): EntriesVersion {
     const parsed = parseEntriesVersion(raw);
@@ -55,6 +47,14 @@ function mustSeq<D extends string>(raw: number): SyncSeq<D> {
     return parsed;
 }
 
+function mustSessionId(raw: string): SessionId {
+    const parsed = parseSessionId(raw);
+    if (parsed === null) {
+        throw new Error(`Invalid test session id: ${raw}`);
+    }
+    return parsed;
+}
+
 function queryObjectFromPath(path: string): Record<string, string> {
     const url = new URL(path, "http://localhost");
     return Object.fromEntries(url.searchParams.entries());
@@ -66,7 +66,10 @@ describe("endpoint descriptors", () => {
             .filter((endpoint) => endpoint.public)
             .map((endpoint) => endpoint.pattern);
         expect(PUBLIC_API_PATHS).toEqual(expected);
-        expect(PUBLIC_API_PATHS).toEqual(["/api/health", "/api/auth/status", "/api/auth", "/api/auth/logout"]);
+        // The server treats these paths as a set, so object key order is not part of the contract.
+        expect(new Set(PUBLIC_API_PATHS)).toEqual(
+            new Set(["/api/auth", "/api/auth/logout", "/api/auth/status", "/api/health"]),
+        );
     });
 
     it("keeps all HTTP and WS endpoint patterns under their canonical prefixes", () => {
@@ -115,9 +118,9 @@ describe("endpoint descriptors", () => {
         expect(HTTP_ENDPOINTS.sessionDetail.buildPath({ id })).toBe("/api/sessions/session.1_a-b");
 
         const anchor: SessionPrefixAnchor = {
-            entriesVersion: mustEntriesVersion("3:1.5.2"),
             afterCount: 4,
             afterEntryId: "entry-4",
+            entriesVersion: mustEntriesVersion("3:1.5.2"),
         };
         const detailPath = HTTP_ENDPOINTS.sessionDetail.buildPath({ id }, anchor);
         expect(detailPath).toBe(
@@ -153,9 +156,9 @@ describe("endpoint descriptors", () => {
                 seq: mustSeq<"session">(12),
             },
             hint: {
-                entriesVersion: mustEntriesVersion("3:1.5.2"),
                 afterCount: 3,
                 afterEntryId: "e3",
+                entriesVersion: mustEntriesVersion("3:1.5.2"),
             },
         };
         const path = WS_ENDPOINTS.session.buildPath({ id }, handshake);

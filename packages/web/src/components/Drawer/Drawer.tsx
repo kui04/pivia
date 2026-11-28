@@ -1,28 +1,29 @@
-import { Drawer as BaseDrawer } from "@base-ui/react/drawer";
 import type { ReactElement, ReactNode } from "react";
+
+import { Drawer as BaseDrawer } from "@base-ui/react/drawer";
 
 import { cn } from "@/lib";
 
-import { DrawerContentContext } from "./useInsideDrawer";
 import styles from "./Drawer.module.css";
-
-/** The edge a drawer slides from; bottom sheets swipe down to dismiss. */
-export type DrawerSide = "left" | "right" | "bottom";
+import { DrawerContentContext } from "./useInsideDrawer";
 
 export type DrawerProps = {
-    /** Whether the drawer is open. */
-    open: boolean;
-    /** Called when the user closes it with the backdrop, a swipe, Escape or a close control. */
-    onOpenChange: (open: boolean) => void;
-    /** The edge it slides from. Defaults to the left edge. */
-    side?: DrawerSide;
-    /** Accessible name of the panel, which has no visible title of its own. */
-    label: string;
     /** The panel content. */
     children: ReactNode;
     /** Styles the panel. */
     className?: string | undefined;
+    /** Accessible name of the panel, which has no visible title of its own. */
+    label: string;
+    /** Called when the user closes it with the backdrop, a swipe, Escape or a close control. */
+    onOpenChange: (open: boolean) => void;
+    /** Whether the drawer is open. */
+    open: boolean;
+    /** The edge it slides from. Defaults to the left edge. */
+    side?: DrawerSide;
 };
+
+/** The edge a drawer slides from; bottom sheets swipe down to dismiss. */
+export type DrawerSide = "bottom" | "left" | "right";
 
 /**
  * An edge-anchored panel built on Base UI Drawer.
@@ -43,21 +44,21 @@ export type DrawerProps = {
  * itself, keeps the larger of the top safe area and `--vv-offset-top`, and keeps the larger of
  * the bottom safe area and `--kb-inset`.
  */
-export function Drawer({ open, onOpenChange, side = "left", label, children, className }: DrawerProps): ReactElement {
+export function Drawer({ children, className, label, onOpenChange, open, side = "left" }: DrawerProps): ReactElement {
     const swipeDirection = side === "bottom" ? "down" : side;
 
     return (
-        <BaseDrawer.Root open={open} onOpenChange={onOpenChange} swipeDirection={swipeDirection}>
+        <BaseDrawer.Root onOpenChange={onOpenChange} open={open} swipeDirection={swipeDirection}>
             <BaseDrawer.Portal keepMounted>
-                <BaseDrawer.Backdrop data-slot="drawer-backdrop" className={styles.backdrop} />
-                <BaseDrawer.Viewport data-slot="drawer-viewport" data-side={side} className={styles.viewport}>
+                <BaseDrawer.Backdrop className={styles.backdrop} data-slot="drawer-backdrop" />
+                <BaseDrawer.Viewport className={styles.viewport} data-side={side} data-slot="drawer-viewport">
                     <BaseDrawer.Popup
-                        data-slot="drawer"
-                        data-side={side}
                         aria-label={label}
                         className={cn(styles.popup, className)}
+                        data-side={side}
+                        data-slot="drawer"
                     >
-                        <BaseDrawer.Content data-slot="drawer-content" className={styles.content}>
+                        <BaseDrawer.Content className={styles.content} data-slot="drawer-content">
                             <DrawerContentContext.Provider value>{children}</DrawerContentContext.Provider>
                         </BaseDrawer.Content>
                     </BaseDrawer.Popup>

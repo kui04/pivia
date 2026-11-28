@@ -8,24 +8,11 @@ import type {
 
 import type { CatalogDiskEntry, DiskFileStamp } from "./catalog.ts";
 
-/** Tracked on-disk backing state for an open `ActiveSession`. */
-export type TrackedDiskFile =
-    | { readonly kind: "ephemeral" }
-    | { readonly kind: "unflushed"; readonly expectedPath: string }
-    | {
-          readonly kind: "persisted";
-          readonly realPath: string;
-          readonly stamp: DiskFileStamp;
-      };
-
 /** Outcome of comparing an open runtime's {@link TrackedDiskFile} against the latest disk scan. */
 export type ActiveDiskChange =
-    | { readonly kind: "unchanged" }
-    | { readonly kind: "modified"; readonly diskEntry: CatalogDiskEntry }
-    | { readonly kind: "deleted" };
-
-/** Deferred external reload state while an `ActiveSession` is starting, streaming, compacting, or awaiting UI. */
-export type PendingExternalSync = "none" | "reload_when_idle";
+    | { readonly diskEntry: CatalogDiskEntry; readonly kind: "modified" }
+    | { readonly kind: "deleted" }
+    | { readonly kind: "unchanged" };
 
 /** Options controlling how {@link diffCatalogSnapshots} handles missing sessions. */
 export interface DiffCatalogOptions {
@@ -33,15 +20,18 @@ export interface DiffCatalogOptions {
     readonly suppressRemovals?: boolean | undefined;
 }
 
-/** Return true when two disk file stamps represent the same file size, timestamps, and inode. */
-export function stampsEqual(left: DiskFileStamp, right: DiskFileStamp): boolean {
-    return (
-        left.mtimeMs === right.mtimeMs &&
-        left.ctimeMs === right.ctimeMs &&
-        left.sizeBytes === right.sizeBytes &&
-        left.ino === right.ino
-    );
-}
+/** Deferred external reload state while an `ActiveSession` is starting, streaming, compacting, or awaiting UI. */
+export type PendingExternalSync = "none" | "reload_when_idle";
+
+/** Tracked on-disk backing state for an open `ActiveSession`. */
+export type TrackedDiskFile =
+    | { readonly expectedPath: string; readonly kind: "unflushed" }
+    | { readonly kind: "ephemeral" }
+    | {
+          readonly kind: "persisted";
+          readonly realPath: string;
+          readonly stamp: DiskFileStamp;
+      };
 
 /** Detect whether an open session's disk file was modified or deleted outside Pivia. */
 export function detectActiveDiskChange(
@@ -51,30 +41,80 @@ export function detectActiveDiskChange(
     switch (tracked.kind) {
         case "ephemeral":
             return { kind: "unchanged" };
-        case "unflushed":
-            return diskEntry === undefined ? { kind: "unchanged" } : { kind: "modified", diskEntry };
         case "persisted":
             if (diskEntry === undefined) {
                 return { kind: "deleted" };
             }
             if (diskEntry.realPath !== tracked.realPath || !stampsEqual(tracked.stamp, diskEntry.stamp)) {
-                return { kind: "modified", diskEntry };
+                return { diskEntry, kind: "modified" };
             }
             return { kind: "unchanged" };
+        case "unflushed":
+            return diskEntry === undefined ? { kind: "unchanged" } : { diskEntry, kind: "modified" };
     }
+}
+
+/** Compute ordered {@link CatalogDelta} operations transforming `previous` into `next`. */
+export function diffCatalogSnapshots(
+    previous: ReadonlyMap<SessionId, SessionSummary>,
+    next: ReadonlyMap<SessionId, SessionSummary>,
+    options: DiffCatalogOptions = {},
+): readonly CatalogDelta[] {
+    const deltas: CatalogDelta[] = [];
+
+    for (const [id, nextSummary] of next) {
+        const previousSummary = previous.get(id);
+        if (previousSummary === undefined) {
+            deltas.push({ item: nextSummary, op: "upsert" });
+            continue;
+        }
+        const delta = diffSessionSummaryForCatalog(previousSummary, nextSummary);
+        if (delta !== null) {
+            deltas.push(delta);
+        }
+    }
+
+    if (options.suppressRemovals !== true) {
+        for (const id of previous.keys()) {
+            if (!next.has(id)) {
+                deltas.push({ id, op: "remove" });
+            }
+        }
+    }
+
+    return deltas;
+}
+
+/**
+ * Compute the minimal {@link CatalogDelta} transforming `previous` into `next`, or `null` if equal.
+ *
+ * Emits `{ op: "upsert" }` when immutable fields (`cwd`, `createdAtMs`, `hasParent`) change, and
+ * `{ op: "patch" }` when only mutable fields change.
+ */
+export function diffSessionSummaryForCatalog(previous: SessionSummary, next: SessionSummary): CatalogDelta | null {
+    if (
+        previous.cwd !== next.cwd ||
+        previous.createdAtMs !== next.createdAtMs ||
+        previous.hasParent !== next.hasParent
+    ) {
+        return { item: next, op: "upsert" };
+    }
+
+    const patch = diffSessionSummaryPatch(previous, next);
+    return patch === null ? null : { id: next.id, op: "patch", patch };
 }
 
 /**
  * Compute a minimal {@link SessionSummaryPatch} over mutable fields, or `null` if identical.
  */
-export function diffSessionSummaryPatch(previous: SessionSummary, next: SessionSummary): SessionSummaryPatch | null {
+export function diffSessionSummaryPatch(previous: SessionSummary, next: SessionSummary): null | SessionSummaryPatch {
     const patch: {
-        name?: string | null;
+        attachedClients?: number;
         firstMessage?: string;
         messageCount?: number;
         modifiedAtMs?: number;
+        name?: null | string;
         runtimeState?: SessionRuntimeState;
-        attachedClients?: number;
     } = {};
     let changed = false;
 
@@ -106,54 +146,15 @@ export function diffSessionSummaryPatch(previous: SessionSummary, next: SessionS
     return changed ? patch : null;
 }
 
-/**
- * Compute the minimal {@link CatalogDelta} transforming `previous` into `next`, or `null` if equal.
- *
- * Emits `{ op: "upsert" }` when immutable fields (`cwd`, `createdAtMs`, `hasParent`) change, and
- * `{ op: "patch" }` when only mutable fields change.
- */
-export function diffSessionSummaryForCatalog(previous: SessionSummary, next: SessionSummary): CatalogDelta | null {
-    if (
-        previous.cwd !== next.cwd ||
-        previous.createdAtMs !== next.createdAtMs ||
-        previous.hasParent !== next.hasParent
-    ) {
-        return { op: "upsert", item: next };
-    }
-
-    const patch = diffSessionSummaryPatch(previous, next);
-    return patch === null ? null : { op: "patch", id: next.id, patch };
-}
-
-/** Compute ordered {@link CatalogDelta} operations transforming `previous` into `next`. */
-export function diffCatalogSnapshots(
-    previous: ReadonlyMap<SessionId, SessionSummary>,
-    next: ReadonlyMap<SessionId, SessionSummary>,
-    options: DiffCatalogOptions = {},
-): readonly CatalogDelta[] {
-    const deltas: CatalogDelta[] = [];
-
-    for (const [id, nextSummary] of next) {
-        const previousSummary = previous.get(id);
-        if (previousSummary === undefined) {
-            deltas.push({ op: "upsert", item: nextSummary });
-            continue;
-        }
-        const delta = diffSessionSummaryForCatalog(previousSummary, nextSummary);
-        if (delta !== null) {
-            deltas.push(delta);
-        }
-    }
-
-    if (options.suppressRemovals !== true) {
-        for (const id of previous.keys()) {
-            if (!next.has(id)) {
-                deltas.push({ op: "remove", id });
-            }
-        }
-    }
-
-    return deltas;
+/** Merge disk-discovered session entries with live active summaries, sorted newest activity first. */
+export function mergeCatalogEntries(
+    diskEntries: readonly CatalogDiskEntry[],
+    activeSummaries: readonly SessionSummary[],
+): readonly SessionSummary[] {
+    return mergeSessionSummaries(
+        diskEntries.map((entry) => entry.summary),
+        activeSummaries,
+    );
 }
 
 /** Merge disk session summaries with live active summaries, sorted newest activity first. */
@@ -168,13 +169,12 @@ export function mergeSessionSummaries(
     return [...merged, ...missing].sort((left, right) => right.modifiedAtMs - left.modifiedAtMs);
 }
 
-/** Merge disk-discovered session entries with live active summaries, sorted newest activity first. */
-export function mergeCatalogEntries(
-    diskEntries: readonly CatalogDiskEntry[],
-    activeSummaries: readonly SessionSummary[],
-): readonly SessionSummary[] {
-    return mergeSessionSummaries(
-        diskEntries.map((entry) => entry.summary),
-        activeSummaries,
+/** Return true when two disk file stamps represent the same file size, timestamps, and inode. */
+export function stampsEqual(left: DiskFileStamp, right: DiskFileStamp): boolean {
+    return (
+        left.mtimeMs === right.mtimeMs &&
+        left.ctimeMs === right.ctimeMs &&
+        left.sizeBytes === right.sizeBytes &&
+        left.ino === right.ino
     );
 }

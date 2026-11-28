@@ -1,7 +1,6 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-
 import { afterEach, describe, expect, it } from "vitest";
 
 import { CliArgumentError, formatHelp, parseCliArgs, resolveAuthConfig } from "./cli.ts";
@@ -9,11 +8,11 @@ import { CliArgumentError, formatHelp, parseCliArgs, resolveAuthConfig } from ".
 describe("parseCliArgs", () => {
     it("returns default serve options when called with no arguments", () => {
         expect(parseCliArgs([])).toEqual({
-            kind: "serve",
-            host: "127.0.0.1",
-            port: 3141,
-            logLevel: "info",
             auth: { kind: "default" },
+            host: "127.0.0.1",
+            kind: "serve",
+            logLevel: "info",
+            port: 3141,
             sessionDir: undefined,
         });
     });
@@ -34,22 +33,22 @@ describe("parseCliArgs", () => {
                 "debug",
             ]),
         ).toEqual({
-            kind: "serve",
-            host: "0.0.0.0",
-            port: 8080,
-            logLevel: "debug",
             auth: { kind: "password-file", path: "/tmp/pw" },
+            host: "0.0.0.0",
+            kind: "serve",
+            logLevel: "debug",
+            port: 8080,
             sessionDir: "/tmp/sessions",
         });
     });
 
     it("allows --no-auth on bindable loopback hosts only", () => {
         expect(parseCliArgs(["--no-auth"])).toEqual({
-            kind: "serve",
-            host: "127.0.0.1",
-            port: 3141,
-            logLevel: "info",
             auth: { kind: "disabled" },
+            host: "127.0.0.1",
+            kind: "serve",
+            logLevel: "info",
+            port: 3141,
             sessionDir: undefined,
         });
         expect(() => parseCliArgs(["--host", "[::1]", "--no-auth"])).toThrow(CliArgumentError);
@@ -89,7 +88,7 @@ describe("resolveAuthConfig", () => {
         while (dirs.length > 0) {
             const dir = dirs.pop();
             if (dir !== undefined) {
-                rmSync(dir, { recursive: true, force: true });
+                rmSync(dir, { force: true, recursive: true });
             }
         }
     });

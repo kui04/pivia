@@ -6,12 +6,20 @@ import styles from "./Icon.module.css";
 
 /** Presets pair the glyph with the padding that keeps the box on the 4px grid. */
 const presets = {
-    sm: styles.sm,
-    md: styles.md,
     lg: styles.lg,
-    xl: styles.xl,
+    md: styles.md,
     "no-container": styles.noContainer,
+    sm: styles.sm,
+    xl: styles.xl,
 } as const;
+
+export type IconProps = {
+    /** Glyph edge in px. Overrides the preset. */
+    glyphSize?: number;
+    /** Preset for glyph and padding. Defaults to "md": a 16px glyph in a 24px box. */
+    size?: IconSize;
+} & ComponentProps<"span"> &
+    FrameProps;
 
 export type IconSize = keyof typeof presets;
 
@@ -22,24 +30,16 @@ type FrameProps =
           padding?: never;
       }
     | {
+          boxSize?: never;
           /** Padding around the glyph in px. The box grows to glyph + 2 x padding. */
           padding?: number;
-          boxSize?: never;
       };
 
-export type IconProps = ComponentProps<"span"> &
-    FrameProps & {
-        /** Preset for glyph and padding. Defaults to "md": a 16px glyph in a 24px box. */
-        size?: IconSize;
-        /** Glyph edge in px. Overrides the preset. */
-        glyphSize?: number;
-    };
-
-type IconStyle = CSSProperties & {
+type IconStyle = {
+    "--icon-box-size"?: string;
     "--icon-glyph-size"?: string;
     "--icon-padding"?: string;
-    "--icon-box-size"?: string;
-};
+} & CSSProperties;
 
 /**
  * The box every icon stands in: a 16px glyph centred in a 24px box by default, so
@@ -49,7 +49,7 @@ type IconStyle = CSSProperties & {
  * The box is decorative: it is aria-hidden unless the caller overrides it, so give
  * the accessible name to the control that owns the icon.
  */
-export function Icon({ size = "md", glyphSize, padding, boxSize, className, style, ...props }: IconProps) {
+export function Icon({ boxSize, className, glyphSize, padding, size = "md", style, ...props }: IconProps) {
     const sizing: IconStyle = {};
 
     if (glyphSize !== undefined) {

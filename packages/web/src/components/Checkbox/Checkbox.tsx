@@ -1,26 +1,26 @@
 import { Checkbox as BaseCheckbox } from "@base-ui/react/checkbox";
 import { Check } from "lucide-react";
-import { useId, type ReactNode } from "react";
+import { type ReactNode, useId } from "react";
 
 import { cn } from "@/lib";
 
 import styles from "./Checkbox.module.css";
 
 export type CheckboxProps = {
-    /** Text of the option. Clicking it toggles the box. */
-    label: ReactNode;
-    /** Supporting text below the label. */
-    description?: ReactNode;
     /** Controlled checked state. */
     checked: boolean;
-    /** Runs with the next checked state. */
-    onCheckedChange: (checked: boolean) => void;
-    /** Prevents the toggle. */
-    disabled?: boolean;
-    /** Hidden input name used by a surrounding form. */
-    name?: string;
     /** Styles the row. */
     className?: string | undefined;
+    /** Supporting text below the label. */
+    description?: ReactNode;
+    /** Prevents the toggle. */
+    disabled?: boolean;
+    /** Text of the option. Clicking it toggles the box. */
+    label: ReactNode;
+    /** Hidden input name used by a surrounding form. */
+    name?: string;
+    /** Runs with the next checked state. */
+    onCheckedChange: (checked: boolean) => void;
 };
 
 /**
@@ -35,13 +35,13 @@ export type CheckboxProps = {
  * submission when that callback is used.
  */
 export function Checkbox({
-    label,
-    description,
     checked,
-    onCheckedChange,
-    disabled = false,
-    name,
     className,
+    description,
+    disabled = false,
+    label,
+    name,
+    onCheckedChange,
 }: CheckboxProps) {
     const id = useId();
     const hasDescription =
@@ -51,27 +51,27 @@ export function Checkbox({
     return (
         <div className={cn(styles.row, className)} data-disabled={disabled || undefined}>
             <BaseCheckbox.Root
+                aria-describedby={descriptionId}
+                checked={checked}
+                className={styles.box}
+                data-slot="checkbox"
+                disabled={disabled}
                 id={id}
                 name={name}
-                checked={checked}
                 onCheckedChange={(nextChecked) => {
                     onCheckedChange(nextChecked);
                 }}
-                disabled={disabled}
-                aria-describedby={descriptionId}
-                data-slot="checkbox"
-                className={styles.box}
             >
-                <BaseCheckbox.Indicator data-slot="checkbox-indicator" className={styles.indicator}>
+                <BaseCheckbox.Indicator className={styles.indicator} data-slot="checkbox-indicator">
                     <Check aria-hidden="true" />
                 </BaseCheckbox.Indicator>
             </BaseCheckbox.Root>
             <div className={styles.text}>
-                <label id={`${id}-label`} htmlFor={id} className={styles.label}>
+                <label className={styles.label} htmlFor={id} id={`${id}-label`}>
                     {label}
                 </label>
                 {hasDescription ? (
-                    <p id={descriptionId} className={styles.description}>
+                    <p className={styles.description} id={descriptionId}>
                         {description}
                     </p>
                 ) : null}

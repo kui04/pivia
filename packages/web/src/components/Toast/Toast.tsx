@@ -1,24 +1,25 @@
+import type { ComponentProps, ReactNode } from "react";
+
 import { Toast as BaseToast } from "@base-ui/react/toast";
 import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from "lucide-react";
-import type { ComponentProps, ReactNode } from "react";
 
 import { cn } from "@/lib";
 
 import { Icon } from "../Icon";
 import styles from "./Toast.module.css";
 
-type BaseProviderProps = ComponentProps<typeof BaseToast.Provider>;
+export type ToastPosition = "bottom-center" | "bottom-left" | "bottom-right" | "top-center" | "top-left" | "top-right";
 
-export type ToastPosition = "top-left" | "top-center" | "top-right" | "bottom-left" | "bottom-center" | "bottom-right";
-
-export type ToastProviderProps = BaseProviderProps & {
+export type ToastProviderProps = {
     /** Accessible name for the live region. Defaults to "Toasts". */
     label?: string | undefined;
     /** Where the stack sits in the viewport. Defaults to "bottom-right". */
     position?: ToastPosition;
     /** Class on the fixed viewport, which is portaled outside the app tree. */
     viewportClassName?: string | undefined;
-};
+} & BaseProviderProps;
+
+type BaseProviderProps = ComponentProps<typeof BaseToast.Provider>;
 
 /**
  * Wraps Base UI Toast and renders the single fixed viewport for the app.
@@ -38,16 +39,20 @@ export function ToastProvider({
             {children}
             <BaseToast.Portal>
                 <BaseToast.Viewport
-                    data-slot="toast-viewport"
-                    data-position={position}
                     aria-label={label}
                     className={cn(styles.viewport, viewportClassName)}
+                    data-position={position}
+                    data-slot="toast-viewport"
                 >
                     <ToastList position={position} />
                 </BaseToast.Viewport>
             </BaseToast.Portal>
         </BaseToast.Provider>
     );
+}
+
+function hasRenderableText(value: ReactNode): boolean {
+    return value !== undefined && value !== null && value !== "";
 }
 
 function ToastList({ position }: { position: ToastPosition }) {
@@ -60,31 +65,31 @@ function ToastList({ position }: { position: ToastPosition }) {
 
         return (
             <BaseToast.Root
-                key={toast.id}
-                toast={toast}
-                data-slot="toast"
-                data-position={position}
-                swipeDirection={swipeDirectionsFor(position)}
                 aria-label={accessibleName}
                 className={styles.toast}
+                data-position={position}
+                data-slot="toast"
+                key={toast.id}
+                swipeDirection={swipeDirectionsFor(position)}
+                toast={toast}
             >
                 <BaseToast.Content
-                    data-slot="toast-content"
                     className={cn(styles.content, statusIcon === null && styles.contentWithoutIcon)}
+                    data-slot="toast-content"
                 >
                     {statusIcon}
                     <div className={styles.text}>
                         <BaseToast.Title className={styles.title} />
                         <BaseToast.Description className={styles.description} />
-                        <BaseToast.Action type="button" className={styles.action} />
+                        <BaseToast.Action className={styles.action} type="button" />
                     </div>
                     {/* Base UI hides this visible control when collapsed; the CSS keeps it accessible only for the front toast. */}
                     <BaseToast.Close
-                        type="button"
-                        aria-label="Dismiss toast"
                         aria-hidden={false}
-                        data-slot="toast-close"
+                        aria-label="Dismiss toast"
                         className={styles.close}
+                        data-slot="toast-close"
+                        type="button"
                     >
                         <Icon size="no-container">
                             <X />
@@ -96,15 +101,11 @@ function ToastList({ position }: { position: ToastPosition }) {
     });
 }
 
-function hasRenderableText(value: ReactNode): boolean {
-    return value !== undefined && value !== null && value !== "";
-}
-
 const STATUS_ICONS: Readonly<Record<string, typeof Info>> = {
+    error: CircleAlert,
     info: Info,
     success: CircleCheck,
     warning: TriangleAlert,
-    error: CircleAlert,
 };
 
 function statusIconFor(type: string | undefined) {
@@ -121,8 +122,8 @@ function statusIconFor(type: string | undefined) {
     );
 }
 
-function swipeDirectionsFor(position: ToastPosition): ("up" | "down" | "left" | "right")[] {
-    const vertical: "up" | "down" = position.startsWith("top") ? "up" : "down";
+function swipeDirectionsFor(position: ToastPosition): ("down" | "left" | "right" | "up")[] {
+    const vertical: "down" | "up" = position.startsWith("top") ? "up" : "down";
 
     if (position.endsWith("left")) {
         return [vertical, "left"];

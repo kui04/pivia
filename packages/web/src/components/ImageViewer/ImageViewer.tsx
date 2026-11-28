@@ -11,16 +11,16 @@ import visuallyHidden from "../VisuallyHidden/VisuallyHidden.module.css";
 import styles from "./ImageViewer.module.css";
 
 export type ImageViewerProps = {
-    open: boolean;
-    onOpenChange: (open: boolean) => void;
-    src: string;
     alt: string;
     caption?: string | undefined;
     /** Applies to the dialog popup. */
     className?: string | undefined;
+    onOpenChange: (open: boolean) => void;
+    open: boolean;
+    src: string;
 };
 
-type LoadStatus = "loading" | "loaded" | "error";
+type LoadStatus = "error" | "loaded" | "loading";
 
 /**
  * A controlled single-image viewer. Base UI Dialog owns modal focus, scroll
@@ -30,31 +30,31 @@ type LoadStatus = "loading" | "loaded" | "error";
  * Zoom actions are immediate. The dialog is the only timed transition, so the
  * viewer does not carry a second motion scale with its own durations.
  */
-export function ImageViewer({ open, onOpenChange, src, alt, caption, className }: ImageViewerProps) {
+export function ImageViewer({ alt, caption, className, onOpenChange, open, src }: ImageViewerProps) {
     const popupRef = useRef<HTMLDivElement>(null);
-    const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
-    const [failedSrc, setFailedSrc] = useState<string | null>(null);
+    const [loadedSrc, setLoadedSrc] = useState<null | string>(null);
+    const [failedSrc, setFailedSrc] = useState<null | string>(null);
     const status: LoadStatus = failedSrc === src ? "error" : loadedSrc === src ? "loaded" : "loading";
 
     const description = caption !== undefined && caption !== "" ? caption : alt !== "" ? alt : "Image viewer";
 
     return (
         <Dialog.Root
-            open={open}
             onOpenChange={onOpenChange}
             onOpenChangeComplete={(nextOpen) => {
                 if (!nextOpen) {
                     setFailedSrc(null);
                 }
             }}
+            open={open}
         >
             <Dialog.Portal>
-                <Dialog.Backdrop data-slot="image-viewer-backdrop" className={styles.backdrop} />
+                <Dialog.Backdrop className={styles.backdrop} data-slot="image-viewer-backdrop" />
                 <Dialog.Popup
-                    ref={popupRef}
-                    data-slot="image-viewer"
                     className={cn(styles.popup, className)}
+                    data-slot="image-viewer"
                     initialFocus={popupRef}
+                    ref={popupRef}
                     tabIndex={-1}
                 >
                     <Dialog.Title className={visuallyHidden.root}>Image viewer</Dialog.Title>
@@ -74,7 +74,7 @@ export function ImageViewer({ open, onOpenChange, src, alt, caption, className }
 
                     <div className={styles.stage} data-slot="image-viewer-stage">
                         {status === "error" ? (
-                            <div className={styles.error} role="alert" data-slot="image-viewer-error">
+                            <div className={styles.error} data-slot="image-viewer-error" role="alert">
                                 <Icon size="lg">
                                     <ImageOff />
                                 </Icon>
@@ -82,44 +82,44 @@ export function ImageViewer({ open, onOpenChange, src, alt, caption, className }
                             </div>
                         ) : (
                             <TransformWrapper
-                                minScale={1}
-                                maxScale={5}
-                                limitToBounds
-                                smooth={false}
-                                wheel={{ step: 0.15 }}
-                                panning={{ velocityDisabled: true }}
-                                keyboard={{ disabled: false, panStep: 32, zoomStep: 0.15, animationTime: 0 }}
-                                doubleClick={{ mode: "toggle", step: 1, animationTime: 0 }}
-                                zoomAnimation={{ disabled: true }}
                                 autoAlignment={{ disabled: true }}
+                                doubleClick={{ animationTime: 0, mode: "toggle", step: 1 }}
+                                keyboard={{ animationTime: 0, disabled: false, panStep: 32, zoomStep: 0.15 }}
+                                limitToBounds
+                                maxScale={5}
+                                minScale={1}
+                                panning={{ velocityDisabled: true }}
+                                smooth={false}
                                 velocityAnimation={{ disabled: true }}
+                                wheel={{ step: 0.15 }}
+                                zoomAnimation={{ disabled: true }}
                             >
                                 <TransformComponent
-                                    wrapperClass={styles.canvas ?? ""}
                                     contentClass={styles.content ?? ""}
-                                    wrapperStyle={{ width: "100%", height: "100%" }}
-                                    contentStyle={{ width: "100%", height: "100%" }}
+                                    contentStyle={{ height: "100%", width: "100%" }}
+                                    wrapperClass={styles.canvas ?? ""}
                                     wrapperProps={{
-                                        role: "region",
                                         "aria-label": "Image canvas. Use arrow keys to pan and plus or minus to zoom.",
+                                        role: "region",
                                     }}
+                                    wrapperStyle={{ height: "100%", width: "100%" }}
                                 >
                                     <img
-                                        key={src}
-                                        src={src}
                                         alt={alt}
-                                        draggable={false}
+                                        className={styles.image}
                                         data-slot="image-viewer-image"
                                         data-status={status}
-                                        className={styles.image}
-                                        onLoad={() => {
-                                            setFailedSrc(null);
-                                            setLoadedSrc(src);
-                                        }}
+                                        draggable={false}
+                                        key={src}
                                         onError={() => {
                                             setLoadedSrc(null);
                                             setFailedSrc(src);
                                         }}
+                                        onLoad={() => {
+                                            setFailedSrc(null);
+                                            setLoadedSrc(src);
+                                        }}
+                                        src={src}
                                     />
                                 </TransformComponent>
 
@@ -141,7 +141,7 @@ export function ImageViewer({ open, onOpenChange, src, alt, caption, className }
 
 function ViewerFooter({ caption }: { caption: string | undefined }) {
     const scale = useTransformComponent(({ state }) => state.scale);
-    const { zoomIn, zoomOut, resetTransform } = useControls();
+    const { resetTransform, zoomIn, zoomOut } = useControls();
 
     return (
         <div className={styles.footer} data-slot="image-viewer-footer">
@@ -151,33 +151,33 @@ function ViewerFooter({ caption }: { caption: string | undefined }) {
                 </p>
             )}
             <div className={styles.toolbar} data-slot="image-viewer-toolbar">
-                <span className={styles.zoom} data-slot="image-viewer-zoom" role="status" aria-live="polite">
+                <span aria-live="polite" className={styles.zoom} data-slot="image-viewer-zoom" role="status">
                     {Math.round(scale * 100)}%
                 </span>
                 <IconButton
                     label="Zoom out"
-                    radius="full"
                     onClick={() => {
                         void zoomOut();
                     }}
+                    radius="full"
                 >
                     <Minus />
                 </IconButton>
                 <IconButton
                     label="Zoom in"
-                    radius="full"
                     onClick={() => {
                         void zoomIn();
                     }}
+                    radius="full"
                 >
                     <Plus />
                 </IconButton>
                 <IconButton
                     label="Reset zoom"
-                    radius="full"
                     onClick={() => {
                         void resetTransform(0);
                     }}
+                    radius="full"
                 >
                     <RotateCcw />
                 </IconButton>

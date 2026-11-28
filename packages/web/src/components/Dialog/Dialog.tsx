@@ -1,22 +1,39 @@
-import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
+
+import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 
 import { cn } from "@/lib";
 
 import styles from "./DialogSurface.module.css";
 
-type RootProps = Omit<ComponentProps<typeof BaseDialog.Root>, "children">;
-
-export type DialogProps = RootProps & {
-    /** Element that opens the dialog. Omit it for a fully controlled dialog. */
-    trigger?: ReactElement | undefined;
+export type DialogProps = {
     /** Dialog content, composed from the exported title, description and action parts. */
     children: ReactNode;
-    /** Initial focus target. Base UI defaults to the first tabbable field. */
-    initialFocus?: ComponentProps<typeof BaseDialog.Popup>["initialFocus"];
     /** Styles the dialog popup. */
     className?: string | undefined;
-};
+    /** Initial focus target. Base UI defaults to the first tabbable field. */
+    initialFocus?: ComponentProps<typeof BaseDialog.Popup>["initialFocus"];
+    /** Element that opens the dialog. Omit it for a fully controlled dialog. */
+    trigger?: ReactElement | undefined;
+} & RootProps;
+
+type DialogActionsProps = ComponentProps<"div">;
+
+type DialogCloseProps = {
+    className?: string | undefined;
+} & Omit<ComponentProps<typeof BaseDialog.Close>, "className">;
+
+type DialogDescriptionProps = {
+    className?: string | undefined;
+} & Omit<ComponentProps<typeof BaseDialog.Description>, "className">;
+
+type DialogHeaderProps = ComponentProps<"div">;
+
+type DialogTitleProps = {
+    className?: string | undefined;
+} & Omit<ComponentProps<typeof BaseDialog.Title>, "className">;
+
+type RootProps = Omit<ComponentProps<typeof BaseDialog.Root>, "children">;
 
 /**
  * The base dialog shell built on Base UI Dialog. It renders the backdrop,
@@ -26,20 +43,20 @@ export type DialogProps = RootProps & {
  * inside the popup. Base UI owns focus trapping, scroll lock, Escape and focus
  * return.
  */
-export function Dialog({ trigger, children, initialFocus, className, modal, ...props }: DialogProps) {
+export function Dialog({ children, className, initialFocus, modal, trigger, ...props }: DialogProps) {
     const isModal = modal === undefined || modal === true;
 
     return (
         <BaseDialog.Root {...props} modal={modal}>
             {trigger === undefined ? null : <BaseDialog.Trigger render={trigger} />}
             <BaseDialog.Portal>
-                <BaseDialog.Backdrop data-slot="dialog-backdrop" className={styles.backdrop} />
-                <BaseDialog.Viewport data-slot="dialog-viewport" className={styles.viewport}>
+                <BaseDialog.Backdrop className={styles.backdrop} data-slot="dialog-backdrop" />
+                <BaseDialog.Viewport className={styles.viewport} data-slot="dialog-viewport">
                     <BaseDialog.Popup
-                        data-slot="dialog"
                         aria-modal={isModal ? "true" : undefined}
-                        initialFocus={initialFocus}
                         className={cn(styles.popup, className)}
+                        data-slot="dialog"
+                        initialFocus={initialFocus}
                     >
                         {children}
                     </BaseDialog.Popup>
@@ -49,44 +66,28 @@ export function Dialog({ trigger, children, initialFocus, className, modal, ...p
     );
 }
 
-type DialogHeaderProps = ComponentProps<"div">;
-
-export function DialogHeader({ className, ...props }: DialogHeaderProps) {
-    return <div {...props} data-slot="dialog-header" className={cn(styles.header, className)} />;
+export function DialogActions({ className, ...props }: DialogActionsProps) {
+    return <div {...props} className={cn(styles.actions, className)} data-slot="dialog-actions" />;
 }
 
-type DialogTitleProps = Omit<ComponentProps<typeof BaseDialog.Title>, "className"> & {
-    className?: string | undefined;
-};
-
-export function DialogTitle({ className, ...props }: DialogTitleProps) {
-    return <BaseDialog.Title {...props} data-slot="dialog-title" className={cn(styles.title, className)} />;
+export function DialogClose({ className, ...props }: DialogCloseProps) {
+    return <BaseDialog.Close {...props} className={className} data-slot="dialog-close" />;
 }
-
-type DialogDescriptionProps = Omit<ComponentProps<typeof BaseDialog.Description>, "className"> & {
-    className?: string | undefined;
-};
 
 export function DialogDescription({ className, ...props }: DialogDescriptionProps) {
     return (
         <BaseDialog.Description
             {...props}
-            data-slot="dialog-description"
             className={cn(styles.description, className)}
+            data-slot="dialog-description"
         />
     );
 }
 
-type DialogActionsProps = ComponentProps<"div">;
-
-export function DialogActions({ className, ...props }: DialogActionsProps) {
-    return <div {...props} data-slot="dialog-actions" className={cn(styles.actions, className)} />;
+export function DialogHeader({ className, ...props }: DialogHeaderProps) {
+    return <div {...props} className={cn(styles.header, className)} data-slot="dialog-header" />;
 }
 
-type DialogCloseProps = Omit<ComponentProps<typeof BaseDialog.Close>, "className"> & {
-    className?: string | undefined;
-};
-
-export function DialogClose({ className, ...props }: DialogCloseProps) {
-    return <BaseDialog.Close {...props} data-slot="dialog-close" className={className} />;
+export function DialogTitle({ className, ...props }: DialogTitleProps) {
+    return <BaseDialog.Title {...props} className={cn(styles.title, className)} data-slot="dialog-title" />;
 }

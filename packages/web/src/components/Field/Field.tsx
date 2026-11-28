@@ -1,32 +1,33 @@
-import { Field as BaseField } from "@base-ui/react/field";
 import type { ComponentProps, ReactNode } from "react";
+
+import { Field as BaseField } from "@base-ui/react/field";
 
 import { cn } from "@/lib";
 
 import styles from "./Field.module.css";
 
-type BaseFieldProps = Omit<ComponentProps<typeof BaseField.Root>, "children" | "invalid">;
-
-export type FieldProps = BaseFieldProps & {
-    /** Visible label associated with the wrapped control. */
-    label: ReactNode;
+export type FieldProps = {
+    /** The control to label and validate, such as Input or Select. */
+    children: ReactNode;
+    /** Styles the field wrapper. */
+    className?: string | undefined;
     /** Supporting text below the control. */
     description?: ReactNode;
     /** External error message. It marks the field invalid and replaces the native validation message. */
     error?: ReactNode;
-    /** The control to label and validate, such as Input or Select. */
-    children: ReactNode;
+    /** Marks the field invalid without showing a message. */
+    invalid?: boolean | undefined;
+    /** Visible label associated with the wrapped control. */
+    label: ReactNode;
     /**
      * Whether the label renders as a native `<label>`. Keep true for inputs; set
      * false for button-like controls such as Select so a click does not also
      * open the control.
      */
     nativeLabel?: boolean;
-    /** Marks the field invalid without showing a message. */
-    invalid?: boolean | undefined;
-    /** Styles the field wrapper. */
-    className?: string | undefined;
-};
+} & BaseFieldProps;
+
+type BaseFieldProps = Omit<ComponentProps<typeof BaseField.Root>, "children" | "invalid">;
 
 /**
  * A labelled field built on Base UI Field. Base UI connects the label,
@@ -35,13 +36,13 @@ export type FieldProps = BaseFieldProps & {
  * Pass `nativeLabel={false}` for a Select trigger.
  */
 export function Field({
-    label,
+    children,
+    className,
     description,
     error,
-    children,
-    nativeLabel = true,
     invalid = false,
-    className,
+    label,
+    nativeLabel = true,
     ...props
 }: FieldProps) {
     const hasDescription =
@@ -52,31 +53,31 @@ export function Field({
     return (
         <BaseField.Root
             {...props}
-            invalid={hasError || invalid}
-            data-slot="field"
             className={cn(styles.field, className)}
+            data-slot="field"
+            invalid={hasError || invalid}
         >
             <BaseField.Label
+                className={styles.label}
+                data-slot="field-label"
                 nativeLabel={nativeLabel}
                 render={labelElement}
-                data-slot="field-label"
-                className={styles.label}
             >
                 {label}
             </BaseField.Label>
             {children}
             <div className={styles.messages} data-slot="field-messages">
                 {hasDescription ? (
-                    <BaseField.Description data-slot="field-description" className={styles.description}>
+                    <BaseField.Description className={styles.description} data-slot="field-description">
                         {description}
                     </BaseField.Description>
                 ) : null}
                 {hasError ? (
-                    <BaseField.Error match={true} role="alert" data-slot="field-error" className={styles.error}>
+                    <BaseField.Error className={styles.error} data-slot="field-error" match={true} role="alert">
                         {error}
                     </BaseField.Error>
                 ) : (
-                    <BaseField.Error role="alert" data-slot="field-error" className={styles.error} />
+                    <BaseField.Error className={styles.error} data-slot="field-error" role="alert" />
                 )}
             </div>
         </BaseField.Root>

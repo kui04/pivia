@@ -1,2 +1,3 @@
 export * from "./codec.ts";
-export * from "./types.ts";
+
+export type * from "./types.ts";

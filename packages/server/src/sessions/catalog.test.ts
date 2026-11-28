@@ -1,3 +1,6 @@
+import type { SessionMessageEntry } from "@earendil-works/pi-coding-agent";
+
+import { parseSessionId, type SessionId } from "@pivia/protocol";
 import {
     mkdirSync,
     mkdtempSync,
@@ -10,10 +13,6 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-
-import type { SessionMessageEntry } from "@earendil-works/pi-coding-agent";
-import { parseSessionId, type SessionId } from "@pivia/protocol";
-
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
@@ -23,12 +22,9 @@ import {
     type SessionCatalogOptions,
 } from "./catalog.ts";
 
-function sid(raw: string): SessionId {
-    const parsed = parseSessionId(raw);
-    if (parsed === null) {
-        throw new Error(`Invalid test session id: ${raw}`);
-    }
-    return parsed;
+interface LogRecord {
+    readonly message: string;
+    readonly record: Record<string, unknown>;
 }
 
 interface MessageFixture {
@@ -38,19 +34,22 @@ interface MessageFixture {
 }
 
 interface SessionFixture {
-    readonly id: string;
     readonly cwd?: string;
-    readonly timestamp?: string;
+    readonly id: string;
     readonly messages?: readonly MessageFixture[];
     readonly name?: string;
     readonly parentSession?: string;
+    readonly timestamp?: string;
     /** `null` produces a v1 file without tree fields; defaults to v3. */
-    readonly version?: number | null;
+    readonly version?: null | number;
 }
 
-interface LogRecord {
-    readonly message: string;
-    readonly record: Record<string, unknown>;
+function sid(raw: string): SessionId {
+    const parsed = parseSessionId(raw);
+    if (parsed === null) {
+        throw new Error(`Invalid test session id: ${raw}`);
+    }
+    return parsed;
 }
 
 const tempDirs: string[] = [];
@@ -58,25 +57,19 @@ const tempDirs: string[] = [];
 afterEach(() => {
     let dir = tempDirs.pop();
     while (dir !== undefined) {
-        rmSync(dir, { recursive: true, force: true });
+        rmSync(dir, { force: true, recursive: true });
         dir = tempDirs.pop();
     }
 });
-
-function createTempDir(prefix: string): string {
-    const dir = mkdtempSync(join(tmpdir(), prefix));
-    tempDirs.push(dir);
-    return dir;
-}
 
 function buildSessionContent(fixture: SessionFixture): string {
     const timestamp = fixture.timestamp ?? "2026-03-01T10:00:00.000Z";
     const versioned = fixture.version !== null;
     const header: Record<string, unknown> = {
-        type: "session",
+        cwd: fixture.cwd ?? "/tmp/pivia-project",
         id: fixture.id,
         timestamp,
-        cwd: fixture.cwd ?? "/tmp/pivia-project",
+        type: "session",
     };
     if (versioned) {
         header.version = fixture.version ?? 3;
@@ -86,7 +79,7 @@ function buildSessionContent(fixture: SessionFixture): string {
     }
 
     const lines = [JSON.stringify(header)];
-    let parentId: string | null = null;
+    let parentId: null | string = null;
     let index = 0;
     for (const message of fixture.messages ?? []) {
         const entryId = `entry-${index}`;
@@ -95,12 +88,12 @@ function buildSessionContent(fixture: SessionFixture): string {
             JSON.stringify({
                 type: "message",
                 ...(versioned ? { id: entryId, parentId } : {}),
-                timestamp: entryTimestamp,
                 message: {
-                    role: message.role,
                     content: message.text,
+                    role: message.role,
                     timestamp: Date.parse(entryTimestamp),
                 },
+                timestamp: entryTimestamp,
             }),
         );
         parentId = entryId;
@@ -111,29 +104,12 @@ function buildSessionContent(fixture: SessionFixture): string {
             JSON.stringify({
                 type: "session_info",
                 ...(versioned ? { id: `entry-${index}`, parentId } : {}),
-                timestamp,
                 name: fixture.name,
+                timestamp,
             }),
         );
     }
     return lines.join("\n");
-}
-
-function writeSessionFile(filePath: string, fixture: SessionFixture): void {
-    mkdirSync(dirname(filePath), { recursive: true });
-    writeFileSync(filePath, `${buildSessionContent(fixture)}\n`, "utf8");
-}
-
-function createRecordingLogger(): { readonly logger: SessionCatalogLogger; readonly logs: LogRecord[] } {
-    const logs: LogRecord[] = [];
-    return {
-        logs,
-        logger: {
-            warn(record, message) {
-                logs.push({ record, message });
-            },
-        },
-    };
 }
 
 function createCatalog(options: SessionCatalogOptions): SessionCatalog {
@@ -143,6 +119,29 @@ function createCatalog(options: SessionCatalogOptions): SessionCatalog {
         env: {},
         ...options,
     });
+}
+
+function createRecordingLogger(): { readonly logger: SessionCatalogLogger; readonly logs: LogRecord[] } {
+    const logs: LogRecord[] = [];
+    return {
+        logger: {
+            warn(record, message) {
+                logs.push({ message, record });
+            },
+        },
+        logs,
+    };
+}
+
+function createTempDir(prefix: string): string {
+    const dir = mkdtempSync(join(tmpdir(), prefix));
+    tempDirs.push(dir);
+    return dir;
+}
+
+function writeSessionFile(filePath: string, fixture: SessionFixture): void {
+    mkdirSync(dirname(filePath), { recursive: true });
+    writeFileSync(filePath, `${buildSessionContent(fixture)}\n`, "utf8");
 }
 
 describe("resolveSessionRoot", () => {
@@ -164,17 +163,17 @@ describe("resolveSessionRoot", () => {
 
         expect(
             resolveSessionRoot({
-                sessionDir: explicitDir,
-                env: { PI_CODING_AGENT_SESSION_DIR: envDir },
                 agentDir,
                 cwd,
+                env: { PI_CODING_AGENT_SESSION_DIR: envDir },
+                sessionDir: explicitDir,
             }),
         ).toEqual({ dir: resolve(explicitDir), isCustom: true });
-        expect(resolveSessionRoot({ env: { PI_CODING_AGENT_SESSION_DIR: envDir }, agentDir, cwd })).toEqual({
+        expect(resolveSessionRoot({ agentDir, cwd, env: { PI_CODING_AGENT_SESSION_DIR: envDir } })).toEqual({
             dir: resolve(envDir),
             isCustom: true,
         });
-        expect(resolveSessionRoot({ env: {}, agentDir, cwd })).toEqual({
+        expect(resolveSessionRoot({ agentDir, cwd, env: {} })).toEqual({
             dir: resolve(settingsDir),
             isCustom: true,
         });
@@ -205,10 +204,10 @@ describe("resolveSessionRoot", () => {
         const agentDir = createTempDir("pivia-agent-");
         expect(
             resolveSessionRoot({
-                sessionDir: "   ",
-                env: { PI_CODING_AGENT_SESSION_DIR: "" },
                 agentDir,
                 cwd: createTempDir("pivia-cwd-"),
+                env: { PI_CODING_AGENT_SESSION_DIR: "" },
+                sessionDir: "   ",
             }),
         ).toEqual({ dir: join(agentDir, "sessions"), isCustom: false });
     });
@@ -219,20 +218,20 @@ describe("SessionCatalog", () => {
         const agentDir = createTempDir("pivia-agent-");
         const sessionsRoot = join(agentDir, "sessions");
         writeSessionFile(join(sessionsRoot, "-tmp-project-a", "older.jsonl"), {
-            id: "session-older",
             cwd: "/tmp/project-a",
-            timestamp: "2026-01-01T00:00:00.000Z",
+            id: "session-older",
             messages: [{ role: "user", text: "older question", timestamp: "2026-01-01T00:00:01.000Z" }],
+            timestamp: "2026-01-01T00:00:00.000Z",
         });
         writeSessionFile(join(sessionsRoot, "-tmp-project-b", "newer.jsonl"), {
-            id: "session-newer",
             cwd: "/tmp/project-b",
-            timestamp: "2026-02-01T00:00:00.000Z",
-            name: "Newer session",
+            id: "session-newer",
             messages: [
                 { role: "user", text: "newer question", timestamp: "2026-02-01T00:00:01.000Z" },
                 { role: "assistant", text: "newer answer", timestamp: "2026-02-01T00:00:02.000Z" },
             ],
+            name: "Newer session",
+            timestamp: "2026-02-01T00:00:00.000Z",
         });
         // A session file directly in the sessions root belongs to the flat custom layout.
         writeSessionFile(join(sessionsRoot, "direct.jsonl"), { id: "session-direct" });
@@ -246,16 +245,16 @@ describe("SessionCatalog", () => {
         expect(result.updatedAtMs).toBe(4242);
         expect(result.sessions.map((session) => session.id)).toEqual(["session-newer", "session-older"]);
         expect(result.sessions[0]).toEqual({
-            id: "session-newer",
-            cwd: "/tmp/project-b",
-            name: "Newer session",
-            firstMessage: "newer question",
-            messageCount: 2,
-            createdAtMs: Date.parse("2026-02-01T00:00:00.000Z"),
-            modifiedAtMs: Date.parse("2026-02-01T00:00:02.000Z"),
-            hasParent: false,
-            runtimeState: "idle",
             attachedClients: 0,
+            createdAtMs: Date.parse("2026-02-01T00:00:00.000Z"),
+            cwd: "/tmp/project-b",
+            firstMessage: "newer question",
+            hasParent: false,
+            id: "session-newer",
+            messageCount: 2,
+            modifiedAtMs: Date.parse("2026-02-01T00:00:02.000Z"),
+            name: "Newer session",
+            runtimeState: "idle",
         });
         expect(result.sessions[1]?.name).toBeNull();
         expect(result.sessions[1]?.hasParent).toBe(false);
@@ -274,7 +273,7 @@ describe("SessionCatalog", () => {
             messages: [{ role: "user", text: longMessage, timestamp: "2026-01-01T00:00:01.000Z" }],
         });
 
-        const catalog = createCatalog({ agentDir, sessionDir, logger: createRecordingLogger().logger });
+        const catalog = createCatalog({ agentDir, logger: createRecordingLogger().logger, sessionDir });
         const result = await catalog.list();
 
         expect(result.sessions).toHaveLength(1);
@@ -287,7 +286,7 @@ describe("SessionCatalog", () => {
         writeSessionFile(join(sessionDir, "nested", "deep.jsonl"), { id: "session-nested", messages: [] });
 
         const { logger } = createRecordingLogger();
-        const result = await createCatalog({ sessionDir, agentDir: createTempDir("pivia-agent-"), logger }).list();
+        const result = await createCatalog({ agentDir: createTempDir("pivia-agent-"), logger, sessionDir }).list();
 
         expect(result.sessions.map((session) => session.id)).toEqual(["session-flat"]);
     });
@@ -301,12 +300,12 @@ describe("SessionCatalog", () => {
         writeFileSync(join(sessionDir, "prefixed.jsonl"), `{not json\n${validContent}\n{"foo":1}\n`, "utf8");
         writeFileSync(
             join(sessionDir, "no-header.jsonl"),
-            `${JSON.stringify({ type: "message", id: "only", parentId: null, timestamp: "2026-01-01T00:00:00.000Z" })}\n`,
+            `${JSON.stringify({ id: "only", parentId: null, timestamp: "2026-01-01T00:00:00.000Z", type: "message" })}\n`,
             "utf8",
         );
 
         const { logger, logs } = createRecordingLogger();
-        const catalog = createCatalog({ sessionDir, agentDir: createTempDir("pivia-agent-"), logger });
+        const catalog = createCatalog({ agentDir: createTempDir("pivia-agent-"), logger, sessionDir });
 
         const result = await catalog.list();
         expect(result.sessions.map((session) => session.id)).toEqual(["session-kept"]);
@@ -322,12 +321,12 @@ describe("SessionCatalog", () => {
         const sessionDir = createTempDir("pivia-sessions-");
         writeSessionFile(join(sessionDir, "bad-time.jsonl"), {
             id: "session-bad-time",
-            timestamp: "not-a-timestamp",
             messages: [],
+            timestamp: "not-a-timestamp",
         });
 
         const { logger } = createRecordingLogger();
-        const result = await createCatalog({ sessionDir, agentDir: createTempDir("pivia-agent-"), logger }).list();
+        const result = await createCatalog({ agentDir: createTempDir("pivia-agent-"), logger, sessionDir }).list();
 
         expect(result.sessions).toHaveLength(1);
         const session = result.sessions[0];
@@ -340,17 +339,17 @@ describe("SessionCatalog", () => {
         const sessionDir = createTempDir("pivia-sessions-");
         writeSessionFile(join(sessionDir, "older.jsonl"), {
             id: "session-duplicate",
-            timestamp: "2026-01-01T00:00:00.000Z",
             messages: [{ role: "user", text: "older copy", timestamp: "2026-01-01T00:00:01.000Z" }],
+            timestamp: "2026-01-01T00:00:00.000Z",
         });
         writeSessionFile(join(sessionDir, "newer.jsonl"), {
             id: "session-duplicate",
-            timestamp: "2026-02-01T00:00:00.000Z",
             messages: [{ role: "user", text: "newer copy", timestamp: "2026-02-01T00:00:01.000Z" }],
+            timestamp: "2026-02-01T00:00:00.000Z",
         });
 
         const { logger, logs } = createRecordingLogger();
-        const catalog = createCatalog({ sessionDir, agentDir: createTempDir("pivia-agent-"), logger });
+        const catalog = createCatalog({ agentDir: createTempDir("pivia-agent-"), logger, sessionDir });
 
         const result = await catalog.list();
         expect(result.sessions).toHaveLength(1);
@@ -366,12 +365,12 @@ describe("SessionCatalog", () => {
         const filePath = join(sessionDir, "legacy.jsonl");
         const content = buildSessionContent({
             id: "session-legacy",
-            version: null,
-            timestamp: "2025-05-01T00:00:00.000Z",
             messages: [
                 { role: "user", text: "legacy question" },
                 { role: "assistant", text: "legacy answer" },
             ],
+            timestamp: "2025-05-01T00:00:00.000Z",
+            version: null,
         });
         // No trailing newline: the SDK loadEntriesFromFile() would append one on open.
         writeFileSync(filePath, content, "utf8");
@@ -382,14 +381,14 @@ describe("SessionCatalog", () => {
         };
 
         const { logger } = createRecordingLogger();
-        const detail = await createCatalog({ sessionDir, agentDir: createTempDir("pivia-agent-"), logger }).getById(
+        const detail = await createCatalog({ agentDir: createTempDir("pivia-agent-"), logger, sessionDir }).getById(
             sid("session-legacy"),
         );
 
         expect(detail).not.toBeNull();
         const entries = detail?.entries ?? [];
         expect(entries).toHaveLength(3);
-        expect(entries[0]).toMatchObject({ type: "session", id: "session-legacy", version: 3 });
+        expect(entries[0]).toMatchObject({ id: "session-legacy", type: "session", version: 3 });
 
         const messageEntries = entries.filter((entry): entry is SessionMessageEntry => entry.type === "message");
         expect(messageEntries).toHaveLength(2);
@@ -409,12 +408,12 @@ describe("SessionCatalog", () => {
         const sessionDir = createTempDir("pivia-sessions-");
         writeSessionFile(join(sessionDir, "v2.jsonl"), {
             id: "session-v2",
-            version: 2,
             messages: [{ role: "hookMessage", text: "hooked message" }],
+            version: 2,
         });
 
         const { logger } = createRecordingLogger();
-        const detail = await createCatalog({ sessionDir, agentDir: createTempDir("pivia-agent-"), logger }).getById(
+        const detail = await createCatalog({ agentDir: createTempDir("pivia-agent-"), logger, sessionDir }).getById(
             sid("session-v2"),
         );
 
@@ -428,7 +427,7 @@ describe("SessionCatalog", () => {
         writeSessionFile(join(sessionDir, "alpha.jsonl"), { id: "session-alpha", messages: [] });
 
         const { logger } = createRecordingLogger();
-        const catalog = createCatalog({ sessionDir, agentDir: createTempDir("pivia-agent-"), logger });
+        const catalog = createCatalog({ agentDir: createTempDir("pivia-agent-"), logger, sessionDir });
 
         expect(await catalog.getById(sid("session-unknown"))).toBeNull();
         expect(await catalog.getById(sid("session-alpha"))).not.toBeNull();
@@ -439,7 +438,7 @@ describe("SessionCatalog", () => {
         writeSessionFile(join(sessionDir, "bad-id.jsonl"), { id: "../bad", messages: [] });
 
         const { logger, logs } = createRecordingLogger();
-        const catalog = createCatalog({ sessionDir, agentDir: createTempDir("pivia-agent-"), logger });
+        const catalog = createCatalog({ agentDir: createTempDir("pivia-agent-"), logger, sessionDir });
 
         expect((await catalog.list()).sessions).toEqual([]);
         expect(logs.some((log) => log.message === "skipped session with an unusable id")).toBe(true);
@@ -453,7 +452,7 @@ describe("SessionCatalog", () => {
         symlinkSync(outsideFile, join(sessionDir, "escape.jsonl"));
 
         const { logger, logs } = createRecordingLogger();
-        const catalog = createCatalog({ sessionDir, agentDir: createTempDir("pivia-agent-"), logger });
+        const catalog = createCatalog({ agentDir: createTempDir("pivia-agent-"), logger, sessionDir });
 
         expect((await catalog.list()).sessions).toEqual([]);
         expect(await catalog.getById(sid("session-outside"))).toBeNull();
@@ -487,12 +486,12 @@ describe("SessionCatalog", () => {
         const sessionDir = createTempDir("pivia-sessions-");
         writeSessionFile(join(sessionDir, "fork.jsonl"), {
             id: "session-fork",
-            parentSession: "/tmp/pivia-project/older.jsonl",
             messages: [],
+            parentSession: "/tmp/pivia-project/older.jsonl",
         });
 
         const { logger } = createRecordingLogger();
-        const result = await createCatalog({ sessionDir, agentDir: createTempDir("pivia-agent-"), logger }).list();
+        const result = await createCatalog({ agentDir: createTempDir("pivia-agent-"), logger, sessionDir }).list();
 
         expect(result.sessions[0]?.hasParent).toBe(true);
     });
@@ -501,13 +500,13 @@ describe("SessionCatalog", () => {
         const sessionDir = createTempDir("pivia-sessions-");
         const firstFile = join(sessionDir, "first.jsonl");
         const secondFile = join(sessionDir, "second.jsonl");
-        writeSessionFile(firstFile, { id: "session-first", timestamp: "invalid-time", messages: [] });
-        writeSessionFile(secondFile, { id: "session-second", timestamp: "invalid-time", messages: [] });
+        writeSessionFile(firstFile, { id: "session-first", messages: [], timestamp: "invalid-time" });
+        writeSessionFile(secondFile, { id: "session-second", messages: [], timestamp: "invalid-time" });
         utimesSync(firstFile, 1_700_000_000, 1_700_000_000);
         utimesSync(secondFile, 1_700_000_100, 1_700_000_100);
 
         const { logger } = createRecordingLogger();
-        const result = await createCatalog({ sessionDir, agentDir: createTempDir("pivia-agent-"), logger }).list();
+        const result = await createCatalog({ agentDir: createTempDir("pivia-agent-"), logger, sessionDir }).list();
 
         expect(result.sessions.map((session) => session.id)).toEqual(["session-second", "session-first"]);
     });
@@ -520,10 +519,10 @@ describe("SessionCatalog", () => {
             const id = `session-proj-${i}`;
             expectedIds.push(id);
             writeSessionFile(join(sessionsRoot, `-tmp-project-${i}`, `${id}.jsonl`), {
-                id,
                 cwd: `/tmp/project-${i}`,
-                timestamp: `2026-03-0${i + 1}T00:00:00.000Z`,
+                id,
                 messages: [],
+                timestamp: `2026-03-0${i + 1}T00:00:00.000Z`,
             });
         }
 
@@ -538,12 +537,12 @@ describe("SessionCatalog", () => {
         const filePath = join(sessionDir, "cached.jsonl");
         writeSessionFile(filePath, {
             id: "session-cached",
-            timestamp: "2026-03-01T00:00:00.000Z",
             messages: [{ role: "user", text: "initial question", timestamp: "2026-03-01T00:00:01.000Z" }],
+            timestamp: "2026-03-01T00:00:00.000Z",
         });
 
         const { logger } = createRecordingLogger();
-        const catalog = createCatalog({ sessionDir, agentDir: createTempDir("pivia-agent-"), logger });
+        const catalog = createCatalog({ agentDir: createTempDir("pivia-agent-"), logger, sessionDir });
 
         const firstList = await catalog.list();
         expect(firstList.sessions).toHaveLength(1);
@@ -552,12 +551,12 @@ describe("SessionCatalog", () => {
         // Append a reply with a different size & mtime; resolveById must refresh single-file summary.
         writeSessionFile(filePath, {
             id: "session-cached",
-            timestamp: "2026-03-01T00:00:00.000Z",
-            name: "Updated Title",
             messages: [
                 { role: "user", text: "initial question", timestamp: "2026-03-01T00:00:01.000Z" },
                 { role: "assistant", text: "updated reply", timestamp: "2026-03-01T00:00:05.000Z" },
             ],
+            name: "Updated Title",
+            timestamp: "2026-03-01T00:00:00.000Z",
         });
         const resolved = await catalog.resolveById(sid("session-cached"));
         expect(resolved.kind).toBe("found");
@@ -584,12 +583,12 @@ describe("SessionCatalog", () => {
 
         const { logger, logs } = createRecordingLogger();
         const catalog = new SessionCatalog({
-            sessionDir,
             agentDir: createTempDir("pivia-agent-"),
             cwd: sessionDir,
             env: {},
             logger,
             maxSessionFileBytes: 100,
+            sessionDir,
         });
 
         expect((await catalog.list()).sessions.map((session) => session.id)).toEqual(["session-oversized"]);
@@ -611,20 +610,20 @@ describe("SessionCatalog", () => {
         const sessionDir = createTempDir("pivia-sessions-");
         writeSessionFile(join(sessionDir, "v1.jsonl"), {
             id: "session-v1",
-            version: null,
             messages: [{ role: "user", text: "v1 question" }],
+            version: null,
         });
         writeSessionFile(join(sessionDir, "v3.jsonl"), {
             id: "session-v3",
-            version: 3,
             messages: [
                 { role: "user", text: "q1" },
                 { role: "assistant", text: "a1" },
             ],
+            version: 3,
         });
 
         const { logger } = createRecordingLogger();
-        const catalog = createCatalog({ sessionDir, agentDir: createTempDir("pivia-agent-"), logger });
+        const catalog = createCatalog({ agentDir: createTempDir("pivia-agent-"), logger, sessionDir });
 
         const v1Detail = await catalog.getById(sid("session-v1"));
         expect(v1Detail?.entriesVersion).toBeNull();
@@ -637,27 +636,27 @@ describe("SessionCatalog", () => {
 
         // Header-only anchor (afterCount = 1, afterEntryId = sessionId) slices messages after header.
         const fromHeader = await catalog.getById(sid("session-v3"), {
-            entriesVersion: catalog.entriesVersion,
             afterCount: 1,
             afterEntryId: "session-v3",
+            entriesVersion: catalog.entriesVersion,
         });
         expect(fromHeader?.baseEntryCount).toBe(1);
         expect(fromHeader?.entries).toHaveLength(2);
 
         // Entry-level anchor slices trailing entry only.
         const fromEntry0 = await catalog.getById(sid("session-v3"), {
-            entriesVersion: catalog.entriesVersion,
             afterCount: 2,
             afterEntryId: "entry-0",
+            entriesVersion: catalog.entriesVersion,
         });
         expect(fromEntry0?.baseEntryCount).toBe(2);
         expect(fromEntry0?.entries).toHaveLength(1);
 
         // Mismatched anchor falls back to full entries gracefully.
         const mismatched = await catalog.getById(sid("session-v3"), {
-            entriesVersion: catalog.entriesVersion,
             afterCount: 2,
             afterEntryId: "wrong-id",
+            entriesVersion: catalog.entriesVersion,
         });
         expect(mismatched?.baseEntryCount).toBe(0);
         expect(mismatched?.entries).toHaveLength(3);

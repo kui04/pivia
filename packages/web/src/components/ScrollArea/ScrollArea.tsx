@@ -1,5 +1,6 @@
-import { ScrollArea as BaseScrollArea } from "@base-ui/react/scroll-area";
 import type { CSSProperties, ReactNode, Ref } from "react";
+
+import { ScrollArea as BaseScrollArea } from "@base-ui/react/scroll-area";
 
 import { cn } from "@/lib";
 
@@ -7,6 +8,9 @@ import styles from "./ScrollArea.module.css";
 
 export type ScrollAreaProps = {
     children: ReactNode;
+    /** Class on the root, which the caller sizes. */
+    className?: string | undefined;
+    contentClassName?: string | undefined;
     /** Accessible name; ignored when `labelledBy` names another element. */
     label: string;
     /** ID of the element that names the scroll region. */
@@ -19,11 +23,8 @@ export type ScrollAreaProps = {
      * would collide under the landmark rule.
      */
     landmark?: boolean | undefined;
-    /** Class on the root, which the caller sizes. */
-    className?: string | undefined;
-    viewportClassName?: string | undefined;
-    contentClassName?: string | undefined;
     style?: CSSProperties | undefined;
+    viewportClassName?: string | undefined;
     /** The scrollable element, for reading, changing or observing the scroll position. */
     viewportRef?: Ref<HTMLDivElement> | undefined;
     /**
@@ -51,48 +52,48 @@ export type ScrollAreaProps = {
  */
 export function ScrollArea({
     children,
+    className,
+    contentClassName,
     label,
     labelledBy,
     landmark = false,
-    className,
-    viewportClassName,
-    contentClassName,
     style,
+    viewportClassName,
     viewportRef,
     viewportTabIndex,
 }: ScrollAreaProps) {
     return (
-        <BaseScrollArea.Root data-slot="scroll-area" className={cn(styles.root, className)} style={style}>
+        <BaseScrollArea.Root className={cn(styles.root, className)} data-slot="scroll-area" style={style}>
             <BaseScrollArea.Viewport
-                ref={viewportRef}
-                data-slot="scroll-area-viewport"
-                role={landmark ? "region" : "group"}
                 aria-label={labelledBy === undefined ? label : undefined}
                 aria-labelledby={labelledBy}
+                data-slot="scroll-area-viewport"
+                ref={viewportRef}
+                role={landmark ? "region" : "group"}
                 // Keep Base UI's automatic tab index unless the caller overrides it; an explicit
                 // undefined would replace the computed value during prop merging.
                 {...(viewportTabIndex === undefined ? {} : { tabIndex: viewportTabIndex })}
                 className={cn(styles.viewport, viewportClassName)}
             >
-                <BaseScrollArea.Content data-slot="scroll-area-content" className={contentClassName}>
+                <BaseScrollArea.Content className={contentClassName} data-slot="scroll-area-content">
                     {children}
                 </BaseScrollArea.Content>
             </BaseScrollArea.Viewport>
             <BaseScrollArea.Scrollbar
-                orientation="vertical"
-                data-slot="scroll-area-scrollbar"
                 className={styles.scrollbar}
+                data-slot="scroll-area-scrollbar"
+                orientation="vertical"
             >
-                <BaseScrollArea.Thumb data-slot="scroll-area-thumb" className={styles.thumb} />
+                <BaseScrollArea.Thumb className={styles.thumb} data-slot="scroll-area-thumb" />
             </BaseScrollArea.Scrollbar>
             <BaseScrollArea.Scrollbar
-                orientation="horizontal"
-                data-slot="scroll-area-scrollbar"
                 className={styles.scrollbar}
+                data-slot="scroll-area-scrollbar"
+                orientation="horizontal"
             >
-                <BaseScrollArea.Thumb data-slot="scroll-area-thumb" className={styles.thumb} />
+                <BaseScrollArea.Thumb className={styles.thumb} data-slot="scroll-area-thumb" />
             </BaseScrollArea.Scrollbar>
-            <BaseScrollArea.Corner data-slot="scroll-area-corner" className={styles.corner} />
+            <BaseScrollArea.Corner className={styles.corner} data-slot="scroll-area-corner" />
         </BaseScrollArea.Root>
     );
 }

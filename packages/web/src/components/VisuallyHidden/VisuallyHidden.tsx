@@ -5,19 +5,19 @@ import { cn } from "@/lib";
 import styles from "./VisuallyHidden.module.css";
 
 const ELEMENT_BY_TAG = {
-    span: "span",
     div: "div",
     p: "p",
+    span: "span",
 } as const;
+
+/** Props of {@link VisuallyHidden}. */
+export type VisuallyHiddenProps = {
+    /** Element to render; defaults to `span`. */
+    as?: undefined | VisuallyHiddenTag;
+} & HTMLAttributes<HTMLElement>;
 
 /** Element the hidden text renders as; `span` keeps inline flow. */
 export type VisuallyHiddenTag = keyof typeof ELEMENT_BY_TAG;
-
-/** Props of {@link VisuallyHidden}. */
-export type VisuallyHiddenProps = HTMLAttributes<HTMLElement> & {
-    /** Element to render; defaults to `span`. */
-    as?: VisuallyHiddenTag | undefined;
-};
 
 /**
  * Hides text from sight while keeping it in the accessibility tree.

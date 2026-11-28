@@ -1,5 +1,6 @@
-import { Menu as BaseMenu } from "@base-ui/react/menu";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
+
+import { Menu as BaseMenu } from "@base-ui/react/menu";
 
 import { cn } from "@/lib";
 
@@ -7,24 +8,42 @@ import { Icon } from "../Icon";
 import { ScrollArea } from "../ScrollArea";
 import styles from "./Menu.module.css";
 
-type PositionerProps = ComponentProps<typeof BaseMenu.Positioner>;
+export type MenuItemProps = {
+    className?: string | undefined;
+    /** Uses the error role for an action that is destructive. */
+    destructive?: boolean;
+    /** Decorative glyph or icon element. It is wrapped in Icon's 16px box. */
+    icon?: ReactNode;
+    /** Visual keyboard shortcut. It is hidden from the accessible name. */
+    shortcut?: string;
+} & BaseItemProps;
 
-export type MenuProps = Omit<ComponentProps<typeof BaseMenu.Root>, "children"> & {
+export type MenuProps = {
+    /** Alignment along the trigger. Defaults to "start". */
+    align?: PositionerProps["align"];
+    children: ReactNode;
+    /** Class on the popup, which is portaled outside the trigger's layout. */
+    className?: string | undefined;
+    /** Side of the trigger the popup opens on. Defaults to "bottom". */
+    side?: PositionerProps["side"];
+    /** Gap between the trigger and the popup in px. Defaults to 4. */
+    sideOffset?: number;
     /**
      * Element that opens the menu. It must forward DOM props and its ref to a
      * native button; IconButton does. Base UI owns the trigger semantics.
      */
     trigger: ReactElement;
-    children: ReactNode;
-    /** Side of the trigger the popup opens on. Defaults to "bottom". */
-    side?: PositionerProps["side"];
-    /** Alignment along the trigger. Defaults to "start". */
-    align?: PositionerProps["align"];
-    /** Gap between the trigger and the popup in px. Defaults to 4. */
-    sideOffset?: number;
-    /** Class on the popup, which is portaled outside the trigger's layout. */
+} & Omit<ComponentProps<typeof BaseMenu.Root>, "children">;
+
+export type MenuSeparatorProps = {
     className?: string | undefined;
-};
+} & BaseSeparatorProps;
+
+type BaseItemProps = Omit<ComponentProps<typeof BaseMenu.Item>, "className">;
+
+type BaseSeparatorProps = Omit<ComponentProps<typeof BaseMenu.Separator>, "className">;
+
+type PositionerProps = ComponentProps<typeof BaseMenu.Positioner>;
 
 /**
  * A dropdown action menu built on Base UI Menu. The caller supplies the trigger;
@@ -33,25 +52,25 @@ export type MenuProps = Omit<ComponentProps<typeof BaseMenu.Root>, "children"> &
  * state and focus return. The menu is modal by default, as in Base UI.
  */
 export function Menu({
-    trigger,
-    children,
-    side = "bottom",
     align = "start",
-    sideOffset = 4,
+    children,
     className,
+    side = "bottom",
+    sideOffset = 4,
+    trigger,
     ...props
 }: MenuProps) {
     return (
         <BaseMenu.Root {...props}>
             <BaseMenu.Trigger render={trigger} />
             <BaseMenu.Portal>
-                <BaseMenu.Positioner side={side} align={align} sideOffset={sideOffset} className={styles.positioner}>
-                    <BaseMenu.Popup data-slot="menu-popup" className={cn(styles.popup, className)}>
+                <BaseMenu.Positioner align={align} className={styles.positioner} side={side} sideOffset={sideOffset}>
+                    <BaseMenu.Popup className={cn(styles.popup, className)} data-slot="menu-popup">
                         <ScrollArea
-                            label="Menu"
                             className={styles.scroller}
-                            viewportClassName={styles.viewport}
                             contentClassName={styles.content}
+                            label="Menu"
+                            viewportClassName={styles.viewport}
                             viewportTabIndex={-1}
                         >
                             {children}
@@ -63,36 +82,24 @@ export function Menu({
     );
 }
 
-type BaseItemProps = Omit<ComponentProps<typeof BaseMenu.Item>, "className">;
-
-export type MenuItemProps = BaseItemProps & {
-    /** Decorative glyph or icon element. It is wrapped in Icon's 16px box. */
-    icon?: ReactNode;
-    /** Visual keyboard shortcut. It is hidden from the accessible name. */
-    shortcut?: string;
-    /** Uses the error role for an action that is destructive. */
-    destructive?: boolean;
-    className?: string | undefined;
-};
-
 /**
  * A command in the menu. The leading slot is always reserved so labels stay on
  * one x whether or not an item has an icon. Base UI renders the item as a
  * `menuitem`, handles activation and closes the menu on click by default.
  */
-export function MenuItem({ icon, shortcut, destructive = false, className, children, ...props }: MenuItemProps) {
+export function MenuItem({ children, className, destructive = false, icon, shortcut, ...props }: MenuItemProps) {
     return (
         <BaseMenu.Item
-            data-slot="menu-item"
             className={cn(styles.item, destructive && styles.destructive, className)}
+            data-slot="menu-item"
             {...props}
         >
-            <span className={styles.itemIcon} aria-hidden="true">
+            <span aria-hidden="true" className={styles.itemIcon}>
                 {icon === undefined ? null : <Icon size="no-container">{icon}</Icon>}
             </span>
             <span className={styles.itemLabel}>{children}</span>
             {shortcut === undefined ? null : (
-                <kbd className={styles.shortcut} aria-hidden="true">
+                <kbd aria-hidden="true" className={styles.shortcut}>
                     {shortcut}
                 </kbd>
             )}
@@ -100,12 +107,6 @@ export function MenuItem({ icon, shortcut, destructive = false, className, child
     );
 }
 
-type BaseSeparatorProps = Omit<ComponentProps<typeof BaseMenu.Separator>, "className">;
-
-export type MenuSeparatorProps = BaseSeparatorProps & {
-    className?: string | undefined;
-};
-
 export function MenuSeparator({ className, ...props }: MenuSeparatorProps) {
-    return <BaseMenu.Separator data-slot="menu-separator" className={cn(styles.separator, className)} {...props} />;
+    return <BaseMenu.Separator className={cn(styles.separator, className)} data-slot="menu-separator" {...props} />;
 }

@@ -4,6 +4,6 @@ export {
     DialogClose,
     DialogDescription,
     DialogHeader,
-    DialogTitle,
     type DialogProps,
+    DialogTitle,
 } from "./Dialog";

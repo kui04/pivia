@@ -3,8 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createHeartbeat, type HeartbeatSocket } from "./heartbeat.ts";
 
 interface FakeSocket extends HeartbeatSocket {
-    readyState: number;
     pings: number;
+    readyState: number;
     terminations: number;
 }
 
@@ -13,15 +13,15 @@ const WS_READY_STATE_CLOSED = 3;
 
 function createFakeSocket(readyState = 1): FakeSocket {
     const socket: FakeSocket = {
-        readyState,
-        pings: 0,
-        terminations: 0,
         ping() {
             socket.pings += 1;
         },
+        pings: 0,
+        readyState,
         terminate() {
             socket.terminations += 1;
         },
+        terminations: 0,
     };
     return socket;
 }

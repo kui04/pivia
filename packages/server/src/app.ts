@@ -1,9 +1,8 @@
 import compress from "@fastify/compress";
 import cookie from "@fastify/cookie";
 import websocket from "@fastify/websocket";
+import { type HealthResponse, HTTP_ENDPOINTS } from "@pivia/protocol";
 import Fastify, { type FastifyBaseLogger, type FastifyInstance } from "fastify";
-
-import { HTTP_ENDPOINTS, type HealthResponse } from "@pivia/protocol";
 
 import { registerAuthRoutes } from "./auth/routes.ts";
 import { AuthService, type AuthServiceOptions } from "./auth/service.ts";
@@ -19,16 +18,16 @@ import { registerWorkspaceSocketRoute } from "./ws/workspace-socket.ts";
 
 /** Options for {@link buildApp}. */
 export interface BuildAppOptions {
-    /** Application version reported by `/api/health`; defaults to `"0.0.0"`. */
-    version?: string | undefined;
+    /** Explicit authentication configuration (`{ disabled: true }` to opt out). */
+    auth: AuthService | AuthServiceOptions;
     /** Pre-configured logger; defaults to a `stderr` Pino logger. */
     logger?: FastifyBaseLogger | undefined;
-    /** Explicit authentication configuration (`{ disabled: true }` to opt out). */
-    auth: AuthServiceOptions | AuthService;
-    /** Session catalog for `/api/sessions`; defaults to one rooted at the pi session directory. */
-    sessions?: SessionCatalog | undefined;
     /** Session runtime registry; defaults to one using the production pi runtime factory. */
     registry?: SessionRegistry | undefined;
+    /** Session catalog for `/api/sessions`; defaults to one rooted at the pi session directory. */
+    sessions?: SessionCatalog | undefined;
+    /** Application version reported by `/api/health`; defaults to `"0.0.0"`. */
+    version?: string | undefined;
     /** WebSocket ping interval in milliseconds; `0` disables it. */
     wsHeartbeatIntervalMs?: number | undefined;
 }
@@ -49,24 +48,24 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
         });
 
     const app = Fastify({
-        loggerInstance: logger,
-        // Trust loopback reverse proxies (e.g. tailscale serve, Caddy) so `request.protocol`
-        // reflects HTTPS for `secure: "auto"` and `request.ip` resolves per remote client behind
-        // the proxy instead of collapsing all proxied clients into `127.0.0.1`.
-        trustProxy: "loopback",
         ajv: {
             customOptions: {
                 // Reject unknown JSON properties instead of stripping them silently.
                 removeAdditional: false,
             },
         },
+        loggerInstance: logger,
+        // Trust loopback reverse proxies (e.g. tailscale serve, Caddy) so `request.protocol`
+        // reflects HTTPS for `secure: "auto"` and `request.ip` resolves per remote client behind
+        // the proxy instead of collapsing all proxied clients into `127.0.0.1`.
+        trustProxy: "loopback",
     });
 
     app.setNotFoundHandler((_request, reply) => {
         return sendApiError(reply, 404, "not_found", "Not found.");
     });
 
-    app.setErrorHandler((err: Error & { statusCode?: number; validation?: unknown }, _request, reply) => {
+    app.setErrorHandler((err: { statusCode?: number; validation?: unknown } & Error, _request, reply) => {
         if (err.validation) {
             return sendApiError(reply, 400, "invalid_request", err.message);
         }

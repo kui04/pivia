@@ -4,10 +4,7 @@ import { cn } from "@/lib";
 
 import styles from "./Image.module.css";
 
-type NativeImageProps = Omit<ComponentProps<"img">, "alt" | "className" | "src">;
-
-export type ImageProps = NativeImageProps & {
-    src: string;
+export type ImageProps = {
     alt: string;
     /** Styles the trigger when `onOpen` is set; otherwise styles the image. */
     className?: string | undefined;
@@ -17,7 +14,10 @@ export type ImageProps = NativeImageProps & {
     onOpen?: (() => void) | undefined;
     /** Accessible name for the trigger. Defaults to a name built from `alt`. */
     openLabel?: string | undefined;
-};
+    src: string;
+} & NativeImageProps;
+
+type NativeImageProps = Omit<ComponentProps<"img">, "alt" | "className" | "src">;
 
 /**
  * A display image. Supplying `onOpen` turns it into a dialog trigger; the caller
@@ -26,24 +26,24 @@ export type ImageProps = NativeImageProps & {
  * rules.
  */
 export function Image({
-    src,
     alt,
     className,
+    decoding = "async",
     imgClassName,
+    loading = "lazy",
     onOpen,
     openLabel,
-    loading = "lazy",
-    decoding = "async",
+    src,
     ...props
 }: ImageProps) {
     const image = (
         <img
-            src={src}
             alt={alt}
-            loading={loading}
-            decoding={decoding}
             className={cn(styles.image, onOpen === undefined ? className : undefined, imgClassName)}
             data-slot="image"
+            decoding={decoding}
+            loading={loading}
+            src={src}
             {...props}
         />
     );
@@ -57,12 +57,12 @@ export function Image({
 
     return (
         <button
-            type="button"
-            className={cn(styles.trigger, className)}
-            aria-label={label}
             aria-haspopup="dialog"
+            aria-label={label}
+            className={cn(styles.trigger, className)}
             data-slot="image-trigger"
             onClick={onOpen}
+            type="button"
         >
             {image}
         </button>

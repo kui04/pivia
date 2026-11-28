@@ -1,15 +1,14 @@
 import { appendFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+    classifyWatchError,
     createChokidarWatchBackend,
     DiskWatcher,
-    classifyWatchError,
-    normalizePathKey,
     type DiskWatcherLogger,
+    normalizePathKey,
     type WatchBackend,
     type WatchBackendEvent,
     type WatchBackendFactory,
@@ -17,21 +16,31 @@ import {
     type WatchTriggerReason,
 } from "./watcher.ts";
 
-interface FakeBackendRecord {
-    readonly options: WatchBackendOptions;
-    readonly watchedPaths: Set<string>;
-    readonly addCalls: Array<readonly string[]>;
-    readonly unwatchCalls: Array<readonly string[]>;
-    readonly close: ReturnType<typeof vi.fn<() => Promise<void>>>;
-    closed: boolean;
-}
-
 interface FakeBackendHarness {
     readonly backendFactory: WatchBackendFactory;
-    readonly records: FakeBackendRecord[];
-    openRecords(): FakeBackendRecord[];
-    emitEvent(event: WatchBackendEvent): void;
     emitError(error: unknown): void;
+    emitEvent(event: WatchBackendEvent): void;
+    openRecords(): FakeBackendRecord[];
+    readonly records: FakeBackendRecord[];
+}
+
+interface FakeBackendRecord {
+    readonly addCalls: Array<readonly string[]>;
+    readonly close: ReturnType<typeof vi.fn<() => Promise<void>>>;
+    closed: boolean;
+    readonly options: WatchBackendOptions;
+    readonly unwatchCalls: Array<readonly string[]>;
+    readonly watchedPaths: Set<string>;
+}
+
+function createDeferred() {
+    let resolve!: () => void;
+    let reject!: (error: unknown) => void;
+    const promise = new Promise<void>((res, rej) => {
+        resolve = res;
+        reject = rej;
+    });
+    return { promise, reject, resolve };
 }
 
 function createErrnoError(code: string, message = code, filePath?: string): NodeJS.ErrnoException {
@@ -43,16 +52,6 @@ function createErrnoError(code: string, message = code, filePath?: string): Node
     return error;
 }
 
-function createDeferred() {
-    let resolve!: () => void;
-    let reject!: (error: unknown) => void;
-    const promise = new Promise<void>((res, rej) => {
-        resolve = res;
-        reject = rej;
-    });
-    return { promise, resolve, reject };
-}
-
 function createFakeBackendHarness(): FakeBackendHarness {
     const records: FakeBackendRecord[] = [];
 
@@ -62,16 +61,16 @@ function createFakeBackendHarness(): FakeBackendHarness {
         const unwatchCalls: Array<readonly string[]> = [];
 
         const record: FakeBackendRecord = {
-            options,
-            watchedPaths,
             addCalls,
-            unwatchCalls,
-            closed: false,
             close: vi.fn<() => Promise<void>>(() => {
                 record.closed = true;
                 watchedPaths.clear();
                 return Promise.resolve();
             }),
+            closed: false,
+            options,
+            unwatchCalls,
+            watchedPaths,
         };
 
         const backend: WatchBackend = {
@@ -81,13 +80,13 @@ function createFakeBackendHarness(): FakeBackendHarness {
                     watchedPaths.add(p);
                 }
             },
+            close: record.close,
             unwatch(paths) {
                 unwatchCalls.push([...paths]);
                 for (const p of paths) {
                     watchedPaths.delete(p);
                 }
             },
-            close: record.close,
         };
 
         records.push(record);
@@ -100,29 +99,29 @@ function createFakeBackendHarness(): FakeBackendHarness {
 
     return {
         backendFactory,
-        records,
-        openRecords,
-        emitEvent(event) {
-            for (const entry of openRecords()) {
-                entry.options.onEvent(event);
-            }
-        },
         emitError(error) {
             for (const entry of openRecords()) {
                 entry.options.onError(error);
             }
         },
+        emitEvent(event) {
+            for (const entry of openRecords()) {
+                entry.options.onEvent(event);
+            }
+        },
+        openRecords,
+        records,
     };
 }
 
 function createFakeLogger(): {
     logger: DiskWatcherLogger;
-    warnings: Array<{ record: Record<string, unknown>; message: string }>;
+    warnings: Array<{ message: string; record: Record<string, unknown> }>;
 } {
-    const warnings: Array<{ record: Record<string, unknown>; message: string }> = [];
+    const warnings: Array<{ message: string; record: Record<string, unknown> }> = [];
     const logger: DiskWatcherLogger = {
         warn(record, message) {
-            warnings.push({ record, message });
+            warnings.push({ message, record });
         },
     };
     return { logger, warnings };
@@ -186,7 +185,7 @@ describe("DiskWatcher", () => {
             vi.useRealTimers();
             let dir = tempDirs.pop();
             while (dir !== undefined) {
-                rmSync(dir, { recursive: true, force: true });
+                rmSync(dir, { force: true, recursive: true });
                 dir = tempDirs.pop();
             }
         }
@@ -198,15 +197,15 @@ describe("DiskWatcher", () => {
         const reconcileReasons: Array<ReadonlySet<WatchTriggerReason>> = [];
 
         const watcher = new DiskWatcher({
-            resolveTargets: () => [
-                { kind: "directory", path: "/root/sessions" },
-                { kind: "directory", path: "/root/logs" },
-            ],
+            backendFactory: harness.backendFactory,
             onReconcile: (reasons) => {
                 reconcileReasons.push(new Set(reasons));
             },
             pollIntervalMs: 0,
-            backendFactory: harness.backendFactory,
+            resolveTargets: () => [
+                { kind: "directory", path: "/root/sessions" },
+                { kind: "directory", path: "/root/logs" },
+            ],
         });
         watchers.push(watcher);
 
@@ -218,7 +217,7 @@ describe("DiskWatcher", () => {
         expect(reconcileReasons[0]?.has("startup")).toBe(true);
         expect(watcher.activeWatchCount).toBe(2);
         expect(harness.openRecords()).toHaveLength(1);
-        expect(harness.openRecords()[0]?.watchedPaths).toEqual(new Set(["/root/sessions", "/root/logs"]));
+        expect(harness.openRecords()[0]?.watchedPaths).toEqual(new Set(["/root/logs", "/root/sessions"]));
     });
 
     it("coalesces rapid fs_event bursts within debounceMs into a single fs_event reconcile", async () => {
@@ -227,13 +226,13 @@ describe("DiskWatcher", () => {
         const reconcileReasons: Array<ReadonlySet<WatchTriggerReason>> = [];
 
         const watcher = new DiskWatcher({
-            resolveTargets: () => [{ kind: "directory", path: "/root/sessions" }],
+            backendFactory: harness.backendFactory,
+            debounceMs: 100,
             onReconcile: (reasons) => {
                 reconcileReasons.push(new Set(reasons));
             },
-            debounceMs: 100,
             pollIntervalMs: 0,
-            backendFactory: harness.backendFactory,
+            resolveTargets: () => [{ kind: "directory", path: "/root/sessions" }],
         });
         watchers.push(watcher);
 
@@ -260,24 +259,24 @@ describe("DiskWatcher", () => {
         const onReconcile = vi.fn<(reasons: ReadonlySet<WatchTriggerReason>) => void>();
 
         const watcher = new DiskWatcher({
+            backendFactory: harness.backendFactory,
+            debounceMs: 50,
+            onReconcile,
+            pollIntervalMs: 0,
             resolveTargets: () => [
                 {
-                    kind: "directory",
-                    path: "/root/sessions",
                     depth: 0,
                     filenameFilter: (filename) => filename.endsWith(".jsonl"),
+                    kind: "directory",
+                    path: "/root/sessions",
                 },
                 {
-                    kind: "directory",
-                    path: "/root/skills",
                     depth: "recursive",
                     filenameFilter: (filename) => filename.endsWith(".md"),
+                    kind: "directory",
+                    path: "/root/skills",
                 },
             ],
-            onReconcile,
-            debounceMs: 50,
-            pollIntervalMs: 0,
-            backendFactory: harness.backendFactory,
         });
         watchers.push(watcher);
 
@@ -309,15 +308,15 @@ describe("DiskWatcher", () => {
         const linuxReconcile = vi.fn<(reasons: ReadonlySet<WatchTriggerReason>) => void>();
 
         const linuxWatcher = new DiskWatcher({
-            resolveTargets: () => [{ kind: "file", path: "/var/pi/sessions.json" }],
-            onReconcile: linuxReconcile,
-            debounceMs: 50,
-            pollIntervalMs: 0,
-            awaitWriteFinish: { stabilityThresholdMs: 150, pollIntervalMs: 50 },
-            followSymlinks: false,
-            usePolling: true,
-            platform: "linux",
+            awaitWriteFinish: { pollIntervalMs: 50, stabilityThresholdMs: 150 },
             backendFactory: linuxHarness.backendFactory,
+            debounceMs: 50,
+            followSymlinks: false,
+            onReconcile: linuxReconcile,
+            platform: "linux",
+            pollIntervalMs: 0,
+            resolveTargets: () => [{ kind: "file", path: "/var/pi/sessions.json" }],
+            usePolling: true,
         });
         watchers.push(linuxWatcher);
 
@@ -326,10 +325,10 @@ describe("DiskWatcher", () => {
         linuxReconcile.mockClear();
 
         expect(linuxHarness.openRecords()[0]?.options).toMatchObject({
+            awaitWriteFinish: { pollIntervalMs: 50, stabilityThresholdMs: 150 },
             depth: 0,
             followSymlinks: false,
             usePolling: true,
-            awaitWriteFinish: { stabilityThresholdMs: 150, pollIntervalMs: 50 },
         });
 
         linuxHarness.emitEvent({ event: "change", path: "/var/pi/other.json" });
@@ -343,12 +342,12 @@ describe("DiskWatcher", () => {
         const winHarness = createFakeBackendHarness();
         const winReconcile = vi.fn<(reasons: ReadonlySet<WatchTriggerReason>) => void>();
         const winWatcher = new DiskWatcher({
-            resolveTargets: () => [{ kind: "file", path: "C:\\Pi\\Auth.json" }],
-            onReconcile: winReconcile,
-            debounceMs: 50,
-            pollIntervalMs: 0,
-            platform: "win32",
             backendFactory: winHarness.backendFactory,
+            debounceMs: 50,
+            onReconcile: winReconcile,
+            platform: "win32",
+            pollIntervalMs: 0,
+            resolveTargets: () => [{ kind: "file", path: "C:\\Pi\\Auth.json" }],
         });
         watchers.push(winWatcher);
 
@@ -367,11 +366,11 @@ describe("DiskWatcher", () => {
         let activeTargets = ["/root/a", "/root/b"];
 
         const watcher = new DiskWatcher({
-            resolveTargets: () => activeTargets.map((path) => ({ kind: "directory" as const, path })),
-            onReconcile: () => {},
-            debounceMs: 25,
-            pollIntervalMs: 0,
             backendFactory: harness.backendFactory,
+            debounceMs: 25,
+            onReconcile: () => {},
+            pollIntervalMs: 0,
+            resolveTargets: () => activeTargets.map((path) => ({ kind: "directory" as const, path })),
         });
         watchers.push(watcher);
 
@@ -394,12 +393,12 @@ describe("DiskWatcher", () => {
             const { logger, warnings } = createFakeLogger();
 
             const watcher = new DiskWatcher({
-                resolveTargets: () => [{ kind: "directory", path: `/root/${code.toLowerCase()}` }],
-                onReconcile: () => {},
-                debounceMs: 25,
-                pollIntervalMs: 0,
                 backendFactory: harness.backendFactory,
+                debounceMs: 25,
                 logger,
+                onReconcile: () => {},
+                pollIntervalMs: 0,
+                resolveTargets: () => [{ kind: "directory", path: `/root/${code.toLowerCase()}` }],
             });
             watchers.push(watcher);
 
@@ -436,15 +435,15 @@ describe("DiskWatcher", () => {
         const { logger: scopedLogger } = createFakeLogger();
         const scopedReconcile = vi.fn<(reasons: ReadonlySet<WatchTriggerReason>) => void>();
         const scopedWatcher = new DiskWatcher({
+            backendFactory: scopedHarness.backendFactory,
+            debounceMs: 25,
+            logger: scopedLogger,
+            onReconcile: scopedReconcile,
+            pollIntervalMs: 0,
             resolveTargets: () => [
                 { kind: "directory", path: "/root/good" },
                 { kind: "directory", path: "/root/bad" },
             ],
-            onReconcile: scopedReconcile,
-            debounceMs: 25,
-            pollIntervalMs: 0,
-            backendFactory: scopedHarness.backendFactory,
-            logger: scopedLogger,
         });
         watchers.push(scopedWatcher);
 
@@ -479,7 +478,8 @@ describe("DiskWatcher", () => {
         let step = 0;
 
         const watcher = new DiskWatcher({
-            resolveTargets,
+            backendFactory: harness.backendFactory,
+            debounceMs: 25,
             onReconcile: (_reasons, sync) => {
                 step += 1;
                 if (step === 2) {
@@ -491,9 +491,8 @@ describe("DiskWatcher", () => {
                     sync?.preserveTargets();
                 }
             },
-            debounceMs: 25,
             pollIntervalMs: 0,
-            backendFactory: harness.backendFactory,
+            resolveTargets,
         });
         watchers.push(watcher);
 
@@ -519,17 +518,17 @@ describe("DiskWatcher", () => {
         const { logger, warnings } = createFakeLogger();
 
         const watcher = new DiskWatcher({
+            backendFactory: harness.backendFactory,
+            logger,
+            maxWatchers: 2,
+            onReconcile: () => {},
+            pollIntervalMs: 0,
             resolveTargets: () => [
                 { kind: "directory", path: "/root/d1" },
                 { kind: "directory", path: "/root/d2" },
                 { kind: "directory", path: "/root/d3" },
                 { kind: "directory", path: "/root/d4" },
             ],
-            onReconcile: () => {},
-            maxWatchers: 2,
-            pollIntervalMs: 0,
-            backendFactory: harness.backendFactory,
-            logger,
         });
         watchers.push(watcher);
 
@@ -551,7 +550,8 @@ describe("DiskWatcher", () => {
         let maxInFlight = 0;
 
         const watcher = new DiskWatcher({
-            resolveTargets: () => [{ kind: "directory", path: "/root/sessions" }],
+            backendFactory: harness.backendFactory,
+            debounceMs: 50,
             onReconcile: async (reasons) => {
                 callIndex += 1;
                 const currentCall = callIndex;
@@ -566,9 +566,8 @@ describe("DiskWatcher", () => {
                     inFlight -= 1;
                 }
             },
-            debounceMs: 50,
             pollIntervalMs: 0,
-            backendFactory: harness.backendFactory,
+            resolveTargets: () => [{ kind: "directory", path: "/root/sessions" }],
         });
         watchers.push(watcher);
 
@@ -605,16 +604,16 @@ describe("DiskWatcher", () => {
         let reconcileCount = 0;
 
         const watcher = new DiskWatcher({
-            resolveTargets: () => [{ kind: "directory", path: "/root/sessions" }],
+            backendFactory: harness.backendFactory,
+            debounceMs: 50,
             onReconcile: async () => {
                 reconcileCount += 1;
                 if (reconcileCount === 2) {
                     await reconcileBarrier.promise;
                 }
             },
-            debounceMs: 50,
             pollIntervalMs: 1000,
-            backendFactory: harness.backendFactory,
+            resolveTargets: () => [{ kind: "directory", path: "/root/sessions" }],
         });
         watchers.push(watcher);
 
@@ -665,10 +664,10 @@ describe("DiskWatcher", () => {
         const onReconcile = vi.fn<(reasons: ReadonlySet<WatchTriggerReason>) => void>();
 
         const preStartWatcher = new DiskWatcher({
-            resolveTargets: () => [{ kind: "directory", path: "/root/never" }],
+            backendFactory: harness.backendFactory,
             onReconcile,
             pollIntervalMs: 1000,
-            backendFactory: harness.backendFactory,
+            resolveTargets: () => [{ kind: "directory", path: "/root/never" }],
         });
         watchers.push(preStartWatcher);
 
@@ -685,11 +684,11 @@ describe("DiskWatcher", () => {
         expect(preStartWatcher.activeWatchCount).toBe(0);
 
         const startedWatcher = new DiskWatcher({
-            resolveTargets: () => [{ kind: "directory", path: "/root/started" }],
-            onReconcile,
-            debounceMs: 50,
-            pollIntervalMs: 1000,
             backendFactory: harness.backendFactory,
+            debounceMs: 50,
+            onReconcile,
+            pollIntervalMs: 1000,
+            resolveTargets: () => [{ kind: "directory", path: "/root/started" }],
         });
         watchers.push(startedWatcher);
 
@@ -718,24 +717,6 @@ describe("DiskWatcher", () => {
         const backendReady = createDeferred();
 
         const watcher = new DiskWatcher({
-            resolveTargets: () => [
-                {
-                    kind: "directory",
-                    path: sessionDir,
-                    depth: 0,
-                    filenameFilter: (filename) => filename.endsWith(".jsonl"),
-                },
-            ],
-            onReconcile: (reasons) => {
-                if (reasons.has("startup")) {
-                    startupSeen = true;
-                }
-                if (reasons.has("fs_event")) {
-                    fsEvents.push(new Set(reasons));
-                }
-            },
-            debounceMs: 25,
-            pollIntervalMs: 0,
             backendFactory: (backendOptions) =>
                 createChokidarWatchBackend({
                     ...backendOptions,
@@ -744,6 +725,24 @@ describe("DiskWatcher", () => {
                         backendReady.resolve();
                     },
                 }),
+            debounceMs: 25,
+            onReconcile: (reasons) => {
+                if (reasons.has("startup")) {
+                    startupSeen = true;
+                }
+                if (reasons.has("fs_event")) {
+                    fsEvents.push(new Set(reasons));
+                }
+            },
+            pollIntervalMs: 0,
+            resolveTargets: () => [
+                {
+                    depth: 0,
+                    filenameFilter: (filename) => filename.endsWith(".jsonl"),
+                    kind: "directory",
+                    path: sessionDir,
+                },
+            ],
         });
         watchers.push(watcher);
 

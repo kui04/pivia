@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
     commandIdOf,
+    EMPTY_SESSION_UI_STATE,
     parseCloseSessionResponse,
     parseCreateSessionResponse,
     parseEntriesVersion,
@@ -11,7 +12,6 @@ import {
     parseSessionDetailResponse,
     parseSessionId,
     parseSessionListResponse,
-    parseSetEditorTextRequest,
     parseSessionPrefixAnchor,
     parseSessionRpcCommand,
     parseSessionStateSnapshot,
@@ -22,7 +22,7 @@ import {
     parseSessionWsClientMessage,
     parseSessionWsHandshakeQuery,
     parseSessionWsServerMessage,
-    EMPTY_SESSION_UI_STATE,
+    parseSetEditorTextRequest,
 } from "./index.ts";
 
 describe("sessions codecs", () => {
@@ -54,42 +54,42 @@ describe("sessions codecs", () => {
     it("parseSessionPrefixAnchor parses complete valid query anchors and drops incomplete ones", () => {
         expect(
             parseSessionPrefixAnchor({
-                entriesVersion: "3:1.5.2",
                 afterCount: "4",
                 afterEntryId: "entry-4",
+                entriesVersion: "3:1.5.2",
             }),
         ).toEqual({
-            entriesVersion: "3:1.5.2",
             afterCount: 4,
             afterEntryId: "entry-4",
+            entriesVersion: "3:1.5.2",
         });
 
         expect(
-            parseSessionPrefixAnchor({ entriesVersion: "3:1.5.2", afterCount: "0", afterEntryId: "e" }),
+            parseSessionPrefixAnchor({ afterCount: "0", afterEntryId: "e", entriesVersion: "3:1.5.2" }),
         ).toBeUndefined();
-        expect(parseSessionPrefixAnchor({ entriesVersion: "bad", afterCount: "2", afterEntryId: "e" })).toBeUndefined();
-        expect(parseSessionPrefixAnchor({ entriesVersion: "3:1.5.2", afterCount: "2" })).toBeUndefined();
+        expect(parseSessionPrefixAnchor({ afterCount: "2", afterEntryId: "e", entriesVersion: "bad" })).toBeUndefined();
+        expect(parseSessionPrefixAnchor({ afterCount: "2", entriesVersion: "3:1.5.2" })).toBeUndefined();
         expect(parseSessionPrefixAnchor(null)).toBeUndefined();
     });
 
     it("parseSessionWsHandshakeQuery parses cursor and prefixAnchor and degrades malformed cursors", () => {
         expect(
             parseSessionWsHandshakeQuery({
-                epoch: "rt-1",
-                afterSeq: "10",
-                entriesVersion: "3:1.5.2",
                 afterCount: "3",
                 afterEntryId: "e3",
+                afterSeq: "10",
+                entriesVersion: "3:1.5.2",
+                epoch: "rt-1",
             }),
         ).toEqual({
             cursor: { epoch: "rt-1", seq: 10 },
-            hint: { entriesVersion: "3:1.5.2", afterCount: 3, afterEntryId: "e3" },
+            hint: { afterCount: 3, afterEntryId: "e3", entriesVersion: "3:1.5.2" },
         });
 
-        expect(parseSessionWsHandshakeQuery({ epoch: "rt-1", afterSeq: "nope" })).toEqual({});
+        expect(parseSessionWsHandshakeQuery({ afterSeq: "nope", epoch: "rt-1" })).toEqual({});
 
         expect(
-            parseSessionWsHandshakeQuery({ epoch: "rt-1", afterSeq: "2", entriesVersion: "bad", afterCount: "0" }),
+            parseSessionWsHandshakeQuery({ afterCount: "0", afterSeq: "2", entriesVersion: "bad", epoch: "rt-1" }),
         ).toEqual({
             cursor: { epoch: "rt-1", seq: 2 },
         });
@@ -98,62 +98,62 @@ describe("sessions codecs", () => {
     });
 
     it("parses valid RPC client frames, commands, and extension UI responses", () => {
-        expect(commandIdOf({ type: "rpc:command", command: { type: "abort", id: "cmd-1" } })).toBe("cmd-1");
-        expect(commandIdOf({ type: "rpc:ui_response", response: { type: "extension_ui_response", id: "req-1" } })).toBe(
+        expect(commandIdOf({ command: { id: "cmd-1", type: "abort" }, type: "rpc:command" })).toBe("cmd-1");
+        expect(commandIdOf({ response: { id: "req-1", type: "extension_ui_response" }, type: "rpc:ui_response" })).toBe(
             "req-1",
         );
         expect(commandIdOf("not-a-record")).toBeUndefined();
 
-        expect(parseExtensionUiResponse({ type: "extension_ui_response", id: "req-1", confirmed: true })).toEqual({
-            type: "extension_ui_response",
-            id: "req-1",
+        expect(parseExtensionUiResponse({ confirmed: true, id: "req-1", type: "extension_ui_response" })).toEqual({
             confirmed: true,
+            id: "req-1",
+            type: "extension_ui_response",
         });
         expect(
-            parseSessionRpcCommand({ type: "prompt", id: "p1", message: "hello", streamingBehavior: "steer" }),
+            parseSessionRpcCommand({ id: "p1", message: "hello", streamingBehavior: "steer", type: "prompt" }),
         ).toEqual({
-            type: "prompt",
             id: "p1",
             message: "hello",
             streamingBehavior: "steer",
+            type: "prompt",
         });
 
         expect(
             parseSessionWsClientMessage({
+                command: { id: "p1", message: "hello", streamingBehavior: "steer", type: "prompt" },
                 type: "rpc:command",
-                command: { type: "prompt", id: "p1", message: "hello", streamingBehavior: "steer" },
             }),
         ).toEqual({
+            command: { id: "p1", message: "hello", streamingBehavior: "steer", type: "prompt" },
             type: "rpc:command",
-            command: { type: "prompt", id: "p1", message: "hello", streamingBehavior: "steer" },
         });
 
         expect(
             parseSessionWsClientMessage({
+                response: { confirmed: true, id: "req-1", type: "extension_ui_response" },
                 type: "rpc:ui_response",
-                response: { type: "extension_ui_response", id: "req-1", confirmed: true },
             }),
         ).toEqual({
+            response: { confirmed: true, id: "req-1", type: "extension_ui_response" },
             type: "rpc:ui_response",
-            response: { type: "extension_ui_response", id: "req-1", confirmed: true },
         });
 
-        expect(parseSessionRpcCommand({ type: "set_thinking_level", level: "invalid" })).toBeNull();
+        expect(parseSessionRpcCommand({ level: "invalid", type: "set_thinking_level" })).toBeNull();
         expect(parseSessionWsClientMessage({ type: "unknown_command" })).toBeNull();
     });
 
     it("parses session HTTP responses and summary payloads", () => {
         const summary = {
-            id: "session-1",
-            cwd: "/tmp/project",
-            name: null,
-            firstMessage: "hi",
-            messageCount: 1,
-            createdAtMs: 1000,
-            modifiedAtMs: 2000,
-            hasParent: false,
-            runtimeState: "idle",
             attachedClients: 0,
+            createdAtMs: 1000,
+            cwd: "/tmp/project",
+            firstMessage: "hi",
+            hasParent: false,
+            id: "session-1",
+            messageCount: 1,
+            modifiedAtMs: 2000,
+            name: null,
+            runtimeState: "idle",
         };
 
         expect(parseCloseSessionResponse({ closed: true })).toEqual({ closed: true });
@@ -172,90 +172,90 @@ describe("sessions codecs", () => {
 
         expect(
             parseSessionListResponse({
+                cursor: { epoch: "epoch-1", seq: 0 },
                 sessions: [summary],
                 updatedAtMs: 5000,
-                cursor: { epoch: "epoch-1", seq: 0 },
             }),
         ).toEqual({
+            cursor: { epoch: "epoch-1", seq: 0 },
             sessions: [summary],
             updatedAtMs: 5000,
-            cursor: { epoch: "epoch-1", seq: 0 },
         });
         expect(parseSessionListResponse({ sessions: [summary], updatedAtMs: 5000 })).toBeNull();
         expect(
             parseSessionListResponse({
+                cursor: { epoch: "", seq: 0 },
                 sessions: [summary],
                 updatedAtMs: 5000,
-                cursor: { epoch: "", seq: 0 },
             }),
         ).toBeNull();
         expect(
             parseSessionListResponse({
+                cursor: { epoch: "epoch-1", seq: -1 },
                 sessions: [summary],
                 updatedAtMs: 5000,
-                cursor: { epoch: "epoch-1", seq: -1 },
             }),
         ).toBeNull();
         expect(parseCreateSessionResponse({ session: summary })).toEqual({ session: summary });
         expect(
             parseSessionDetailResponse({
-                session: summary,
+                baseEntryCount: 0,
+                entries: [{ id: "session-1", type: "session" }],
                 entriesVersion: "3:1.5.2",
-                baseEntryCount: 0,
-                entries: [{ type: "session", id: "session-1" }],
+                session: summary,
             }),
         ).toEqual({
-            session: summary,
+            baseEntryCount: 0,
+            entries: [{ id: "session-1", type: "session" }],
             entriesVersion: "3:1.5.2",
-            baseEntryCount: 0,
-            entries: [{ type: "session", id: "session-1" }],
+            session: summary,
         });
         expect(
             parseSessionDetailResponse({
-                session: summary,
-                entriesVersion: null,
                 baseEntryCount: 0,
-                entries: [{ type: "session", id: "session-1" }],
+                entries: [{ id: "session-1", type: "session" }],
+                entriesVersion: null,
+                session: summary,
             }),
         ).toEqual({
-            session: summary,
-            entriesVersion: null,
             baseEntryCount: 0,
-            entries: [{ type: "session", id: "session-1" }],
+            entries: [{ id: "session-1", type: "session" }],
+            entriesVersion: null,
+            session: summary,
         });
         expect(
             parseSessionDetailResponse({
-                session: summary,
-                entriesVersion: "bad",
                 baseEntryCount: 0,
                 entries: [],
+                entriesVersion: "bad",
+                session: summary,
             }),
         ).toBeNull();
     });
 
     it("parses session sync and rpc server messages and rejects malformed or unknown frames", () => {
         const stateSnapshot = {
-            sessionId: "session-1",
+            autoCompactionEnabled: true,
+            contextUsage: null,
             cwd: "/tmp/project",
-            name: null,
+            followUpMessages: [],
+            followUpMode: "all",
+            isCompacting: false,
+            isStreaming: false,
+            messageCount: 0,
             model: {
-                provider: "anthropic",
+                contextWindow: 200_000,
                 id: "claude",
                 name: "Claude",
-                contextWindow: 200_000,
+                provider: "anthropic",
                 reasoning: true,
             },
-            contextUsage: null,
+            name: null,
             routedModel: null,
-            thinkingLevel: "medium",
-            isStreaming: false,
-            isCompacting: false,
-            steeringMode: "one-at-a-time",
-            followUpMode: "all",
-            autoCompactionEnabled: true,
-            messageCount: 0,
+            sessionId: "session-1",
             steeringMessages: [],
-            followUpMessages: [],
+            steeringMode: "one-at-a-time",
+            thinkingLevel: "medium",
         };
 
         expect(parseSessionStateSnapshot(stateSnapshot)).toEqual(stateSnapshot);
@@ -263,148 +263,148 @@ describe("sessions codecs", () => {
 
         expect(
             parseSessionWsServerMessage({
-                type: "sync:snapshot",
                 cursor: { epoch: "rt-1", seq: 0 },
                 snapshot: {
-                    entriesVersion: "3:1.5.2",
                     baseEntryCount: 0,
-                    entries: { mode: "inline", data: [] },
-                    state: stateSnapshot,
+                    entries: { data: [], mode: "inline" },
+                    entriesVersion: "3:1.5.2",
                     liveMessage: null,
                     pendingUiRequests: [],
+                    state: stateSnapshot,
                     uiState: EMPTY_SESSION_UI_STATE,
                 },
+                type: "sync:snapshot",
             }),
-        ).toMatchObject({ type: "sync:snapshot", cursor: { epoch: "rt-1", seq: 0 } });
+        ).toMatchObject({ cursor: { epoch: "rt-1", seq: 0 }, type: "sync:snapshot" });
 
         expect(
             parseSessionWsServerMessage({
-                type: "sync:snapshot",
                 cursor: { epoch: "rt-1", seq: 3 },
                 snapshot: {
-                    entriesVersion: "3:1.5.2",
                     baseEntryCount: 2,
-                    entries: { mode: "http", meta: { entryCount: 10 } },
-                    state: stateSnapshot,
+                    entries: { meta: { entryCount: 10 }, mode: "http" },
+                    entriesVersion: "3:1.5.2",
                     liveMessage: null,
                     pendingUiRequests: [],
+                    state: stateSnapshot,
                     uiState: EMPTY_SESSION_UI_STATE,
                 },
+                type: "sync:snapshot",
             }),
         ).toMatchObject({
+            snapshot: { entries: { meta: { entryCount: 10 }, mode: "http" } },
             type: "sync:snapshot",
-            snapshot: { entries: { mode: "http", meta: { entryCount: 10 } } },
         });
 
         expect(
             parseSessionWsServerMessage({
-                type: "sync:replay",
                 cursor: { epoch: "rt-1", seq: 3 },
-                fromSeq: 1,
                 deltas: [
-                    { seq: 2, payload: { kind: "agent_event", event: { type: "agent_start" } } },
+                    { payload: { event: { type: "agent_start" }, kind: "agent_event" }, seq: 2 },
                     {
-                        seq: 3,
                         payload: {
-                            kind: "entries_appended",
-                            entriesVersion: "3:1.5.2",
                             baseEntryCount: 1,
-                            entries: { mode: "inline", data: [{ type: "message" }] },
+                            entries: { data: [{ type: "message" }], mode: "inline" },
+                            entriesVersion: "3:1.5.2",
+                            kind: "entries_appended",
                         },
+                        seq: 3,
                     },
                 ],
+                fromSeq: 1,
+                type: "sync:replay",
             }),
-        ).toMatchObject({ type: "sync:replay", fromSeq: 1, cursor: { epoch: "rt-1", seq: 3 } });
+        ).toMatchObject({ cursor: { epoch: "rt-1", seq: 3 }, fromSeq: 1, type: "sync:replay" });
 
         expect(
             parseSessionWsServerMessage({
-                type: "sync:delta",
                 cursor: { epoch: "rt-1", seq: 4 },
                 delta: {
                     kind: "state_patched",
                     patch: {
+                        messageCount: 4,
                         model: {
-                            provider: "openai",
+                            contextWindow: 272_000,
                             id: "gpt-5",
                             name: "GPT-5",
-                            contextWindow: 272_000,
+                            provider: "openai",
                             reasoning: true,
                         },
-                        messageCount: 4,
                     },
                 },
+                type: "sync:delta",
             }),
-        ).toMatchObject({ type: "sync:delta", cursor: { epoch: "rt-1", seq: 4 } });
+        ).toMatchObject({ cursor: { epoch: "rt-1", seq: 4 }, type: "sync:delta" });
 
-        expect(parseSessionWsServerMessage({ type: "rpc:response", command: "abort", success: true })).toEqual({
-            type: "rpc:response",
+        expect(parseSessionWsServerMessage({ command: "abort", success: true, type: "rpc:response" })).toEqual({
             command: "abort",
             success: true,
+            type: "rpc:response",
         });
-        expect(parseSessionWsServerMessage({ type: "rpc:response", command: "abort", success: false })).toBeNull();
-        expect(parseSessionWsServerMessage({ type: "rpc:response", command: "made_up", success: true })).toBeNull();
-        expect(parseSessionWsServerMessage({ type: "rpc:error", code: "invalid_json", message: "Bad JSON" })).toEqual({
-            type: "rpc:error",
+        expect(parseSessionWsServerMessage({ command: "abort", success: false, type: "rpc:response" })).toBeNull();
+        expect(parseSessionWsServerMessage({ command: "made_up", success: true, type: "rpc:response" })).toBeNull();
+        expect(parseSessionWsServerMessage({ code: "invalid_json", message: "Bad JSON", type: "rpc:error" })).toEqual({
             code: "invalid_json",
             message: "Bad JSON",
+            type: "rpc:error",
         });
         expect(parseSessionWsServerMessage({ type: "unknown_type" })).toBeNull();
     });
 });
 
 describe("extension dialog request decoding", () => {
-    const dialogBase = { type: "extension_ui_request", id: "req-1" } as const;
+    const dialogBase = { id: "req-1", type: "extension_ui_request" } as const;
 
     it("accepts each interactive method with its required fields", () => {
         expect(
             parseExtensionDialogRequest({
                 ...dialogBase,
                 method: "select",
-                title: "Pick a branch",
                 options: ["a", "b"],
+                title: "Pick a branch",
             }),
-        ).toEqual({ ...dialogBase, method: "select", title: "Pick a branch", options: ["a", "b"] });
+        ).toEqual({ ...dialogBase, method: "select", options: ["a", "b"], title: "Pick a branch" });
         expect(
             parseExtensionDialogRequest({
                 ...dialogBase,
+                message: "This resumes the turn.",
                 method: "confirm",
                 title: "Continue?",
-                message: "This resumes the turn.",
             }),
-        ).toEqual({ ...dialogBase, method: "confirm", title: "Continue?", message: "This resumes the turn." });
+        ).toEqual({ ...dialogBase, message: "This resumes the turn.", method: "confirm", title: "Continue?" });
         expect(
-            parseExtensionDialogRequest({ ...dialogBase, method: "input", title: "Name", placeholder: "a name" }),
-        ).toEqual({ ...dialogBase, method: "input", title: "Name", placeholder: "a name" });
+            parseExtensionDialogRequest({ ...dialogBase, method: "input", placeholder: "a name", title: "Name" }),
+        ).toEqual({ ...dialogBase, method: "input", placeholder: "a name", title: "Name" });
         expect(
-            parseExtensionDialogRequest({ ...dialogBase, method: "editor", title: "Edit", prefill: "text" }),
-        ).toEqual({ ...dialogBase, method: "editor", title: "Edit", prefill: "text" });
+            parseExtensionDialogRequest({ ...dialogBase, method: "editor", prefill: "text", title: "Edit" }),
+        ).toEqual({ ...dialogBase, method: "editor", prefill: "text", title: "Edit" });
     });
 
     it("keeps an optional timeout only when it is a finite non-negative number", () => {
         expect(
             parseExtensionDialogRequest({
                 ...dialogBase,
-                method: "confirm",
-                title: "Go?",
                 message: "Now.",
+                method: "confirm",
                 timeout: 5000,
+                title: "Go?",
             }),
-        ).toEqual({ ...dialogBase, method: "confirm", title: "Go?", message: "Now.", timeout: 5000 });
+        ).toEqual({ ...dialogBase, message: "Now.", method: "confirm", timeout: 5000, title: "Go?" });
         expect(
             parseExtensionDialogRequest({
                 ...dialogBase,
-                method: "confirm",
-                title: "Go?",
                 message: "Now.",
+                method: "confirm",
                 timeout: 0,
+                title: "Go?",
             }),
-        ).toEqual({ ...dialogBase, method: "confirm", title: "Go?", message: "Now.", timeout: 0 });
+        ).toEqual({ ...dialogBase, message: "Now.", method: "confirm", timeout: 0, title: "Go?" });
     });
 
     it("accepts a select with no options", () => {
         expect(
-            parseExtensionDialogRequest({ ...dialogBase, method: "select", title: "Nothing to pick", options: [] }),
-        ).toEqual({ ...dialogBase, method: "select", title: "Nothing to pick", options: [] });
+            parseExtensionDialogRequest({ ...dialogBase, method: "select", options: [], title: "Nothing to pick" }),
+        ).toEqual({ ...dialogBase, method: "select", options: [], title: "Nothing to pick" });
     });
 
     it("rejects malformed or incomplete dialog requests", () => {
@@ -412,45 +412,45 @@ describe("extension dialog request decoding", () => {
         expect(parseExtensionDialogRequest("select")).toBeNull();
         expect(parseExtensionDialogRequest({ ...dialogBase, method: "select", title: "Pick" })).toBeNull();
         expect(
-            parseExtensionDialogRequest({ ...dialogBase, method: "select", title: "Pick", options: ["a", 2] }),
+            parseExtensionDialogRequest({ ...dialogBase, method: "select", options: ["a", 2], title: "Pick" }),
         ).toBeNull();
         expect(parseExtensionDialogRequest({ ...dialogBase, method: "select", options: [] })).toBeNull();
         expect(parseExtensionDialogRequest({ ...dialogBase, method: "confirm", title: "Go?" })).toBeNull();
-        expect(parseExtensionDialogRequest({ ...dialogBase, method: "confirm", title: "Go?", message: 3 })).toBeNull();
+        expect(parseExtensionDialogRequest({ ...dialogBase, message: 3, method: "confirm", title: "Go?" })).toBeNull();
         expect(
-            parseExtensionDialogRequest({ ...dialogBase, method: "input", title: "Name", placeholder: 3 }),
+            parseExtensionDialogRequest({ ...dialogBase, method: "input", placeholder: 3, title: "Name" }),
         ).toBeNull();
-        expect(parseExtensionDialogRequest({ ...dialogBase, method: "editor", title: "Edit", prefill: 3 })).toBeNull();
+        expect(parseExtensionDialogRequest({ ...dialogBase, method: "editor", prefill: 3, title: "Edit" })).toBeNull();
         expect(
             parseExtensionDialogRequest({
                 ...dialogBase,
-                method: "confirm",
-                title: "Go?",
                 message: "Now.",
+                method: "confirm",
                 timeout: -1,
+                title: "Go?",
             }),
         ).toBeNull();
         expect(
             parseExtensionDialogRequest({
                 ...dialogBase,
-                method: "confirm",
-                title: "Go?",
                 message: "Now.",
+                method: "confirm",
                 timeout: Number.POSITIVE_INFINITY,
+                title: "Go?",
             }),
         ).toBeNull();
         expect(
             parseExtensionDialogRequest({
-                type: "extension_ui_request",
+                message: "Now.",
                 method: "confirm",
                 title: "Go?",
-                message: "Now.",
+                type: "extension_ui_request",
             }),
         ).toBeNull();
     });
 
     it("rejects extension UI requests that are not dialogs", () => {
-        expect(parseExtensionDialogRequest({ ...dialogBase, method: "notify", message: "Heads up" })).toBeNull();
+        expect(parseExtensionDialogRequest({ ...dialogBase, message: "Heads up", method: "notify" })).toBeNull();
         expect(
             parseExtensionDialogRequest({ ...dialogBase, method: "setStatus", statusKey: "k", statusText: "v" }),
         ).toBeNull();
@@ -461,7 +461,7 @@ describe("extension dialog request decoding", () => {
 });
 
 describe("editor text request decoding", () => {
-    const base = { type: "extension_ui_request", id: "req-1", method: "set_editor_text" } as const;
+    const base = { id: "req-1", method: "set_editor_text", type: "extension_ui_request" } as const;
 
     it("returns the text of a valid command, including an empty draft", () => {
         expect(parseSetEditorTextRequest({ ...base, text: "Summarize the diff" })).toEqual({
@@ -475,9 +475,9 @@ describe("editor text request decoding", () => {
         expect(parseSetEditorTextRequest({ ...base })).toBeNull();
         expect(parseSetEditorTextRequest({ ...base, text: 3 })).toBeNull();
         expect(parseSetEditorTextRequest({ ...base, text: "x", type: "other" })).toBeNull();
-        expect(parseSetEditorTextRequest({ ...base, text: "x", method: "notify" })).toBeNull();
+        expect(parseSetEditorTextRequest({ ...base, method: "notify", text: "x" })).toBeNull();
         expect(
-            parseSetEditorTextRequest({ type: "extension_ui_request", method: "set_editor_text", text: "x" }),
+            parseSetEditorTextRequest({ method: "set_editor_text", text: "x", type: "extension_ui_request" }),
         ).toBeNull();
     });
 });
@@ -487,19 +487,19 @@ describe("session ui state decoding", () => {
         expect(
             parseSessionUiState({
                 statuses: [{ key: "lint", text: "clean" }],
+                title: "Working",
                 widgets: [
                     { key: "todo", lines: ["one", "two"], placement: "belowEditor" },
                     { key: "plan", lines: ["step"] },
                 ],
-                title: "Working",
             }),
         ).toEqual({
             statuses: [{ key: "lint", text: "clean" }],
+            title: "Working",
             widgets: [
                 { key: "todo", lines: ["one", "two"], placement: "belowEditor" },
                 { key: "plan", lines: ["step"], placement: "aboveEditor" },
             ],
-            title: "Working",
         });
         expect(parseSessionUiState(EMPTY_SESSION_UI_STATE)).toEqual(EMPTY_SESSION_UI_STATE);
     });
@@ -507,29 +507,29 @@ describe("session ui state decoding", () => {
     it("rejects malformed chrome", () => {
         expect(parseSessionUiState(null)).toBeNull();
         expect(parseSessionUiState({ statuses: [], widgets: [] })).toBeNull();
-        expect(parseSessionUiState({ statuses: [{ key: "a" }], widgets: [], title: null })).toBeNull();
-        expect(parseSessionUiState({ statuses: [], widgets: [{ key: "w", lines: ["a", 2] }], title: null })).toBeNull();
+        expect(parseSessionUiState({ statuses: [{ key: "a" }], title: null, widgets: [] })).toBeNull();
+        expect(parseSessionUiState({ statuses: [], title: null, widgets: [{ key: "w", lines: ["a", 2] }] })).toBeNull();
         expect(
             parseSessionUiState({
                 statuses: [],
-                widgets: [{ key: "w", lines: ["a"], placement: "side" }],
                 title: null,
+                widgets: [{ key: "w", lines: ["a"], placement: "side" }],
             }),
         ).toBeNull();
-        expect(parseSessionUiState({ statuses: [], widgets: [], title: 3 })).toBeNull();
+        expect(parseSessionUiState({ statuses: [], title: 3, widgets: [] })).toBeNull();
     });
 });
 
 describe("session ui chrome request decoding", () => {
-    const base = { type: "extension_ui_request", id: "req-1" } as const;
+    const base = { id: "req-1", type: "extension_ui_request" } as const;
 
     it("decodes status, widget, and title commands", () => {
         expect(
             parseSessionUiChromeRequest({ ...base, method: "setStatus", statusKey: "lint", statusText: "clean" }),
-        ).toEqual({ kind: "status", key: "lint", text: "clean" });
+        ).toEqual({ key: "lint", kind: "status", text: "clean" });
         expect(
             parseSessionUiChromeRequest({ ...base, method: "setStatus", statusKey: "lint", statusText: undefined }),
-        ).toEqual({ kind: "status", key: "lint", text: undefined });
+        ).toEqual({ key: "lint", kind: "status", text: undefined });
         expect(
             parseSessionUiChromeRequest({
                 ...base,
@@ -538,13 +538,13 @@ describe("session ui chrome request decoding", () => {
                 widgetLines: ["one", "two"],
                 widgetPlacement: "belowEditor",
             }),
-        ).toEqual({ kind: "widget", key: "todo", lines: ["one", "two"], placement: "belowEditor" });
+        ).toEqual({ key: "todo", kind: "widget", lines: ["one", "two"], placement: "belowEditor" });
         expect(
             parseSessionUiChromeRequest({ ...base, method: "setWidget", widgetKey: "todo", widgetLines: ["one"] }),
-        ).toEqual({ kind: "widget", key: "todo", lines: ["one"], placement: "aboveEditor" });
+        ).toEqual({ key: "todo", kind: "widget", lines: ["one"], placement: "aboveEditor" });
         expect(
             parseSessionUiChromeRequest({ ...base, method: "setWidget", widgetKey: "todo", widgetLines: undefined }),
-        ).toEqual({ kind: "widget", key: "todo", lines: undefined, placement: "aboveEditor" });
+        ).toEqual({ key: "todo", kind: "widget", lines: undefined, placement: "aboveEditor" });
         expect(parseSessionUiChromeRequest({ ...base, method: "setTitle", title: "Working" })).toEqual({
             kind: "title",
             title: "Working",
@@ -553,7 +553,7 @@ describe("session ui chrome request decoding", () => {
 
     it("rejects non-chrome methods and malformed fields", () => {
         expect(parseSessionUiChromeRequest(null)).toBeNull();
-        expect(parseSessionUiChromeRequest({ ...base, method: "notify", message: "Heads up" })).toBeNull();
+        expect(parseSessionUiChromeRequest({ ...base, message: "Heads up", method: "notify" })).toBeNull();
         expect(parseSessionUiChromeRequest({ ...base, method: "setStatus", statusKey: 3 })).toBeNull();
         expect(parseSessionUiChromeRequest({ ...base, method: "setStatus", statusKey: "a", statusText: 3 })).toBeNull();
         expect(
@@ -574,105 +574,105 @@ describe("session ui chrome request decoding", () => {
     it("parses all RpcExtensionUIRequest variants at the wire boundary and rejects malformed ones", () => {
         expect(
             parseRpcExtensionUiRequest({
-                type: "extension_ui_request",
                 id: "n1",
-                method: "notify",
                 message: "Saved",
+                method: "notify",
                 notifyType: "warning",
+                type: "extension_ui_request",
             }),
         ).toEqual({
-            type: "extension_ui_request",
             id: "n1",
-            method: "notify",
             message: "Saved",
+            method: "notify",
             notifyType: "warning",
+            type: "extension_ui_request",
         });
         expect(
             parseRpcExtensionUiRequest({
-                type: "extension_ui_request",
                 id: "n2",
-                method: "notify",
                 message: "Saved",
+                method: "notify",
                 notifyType: "bogus",
+                type: "extension_ui_request",
             }),
         ).toBeNull();
         expect(
             parseRpcExtensionUiRequest({
-                type: "extension_ui_request",
                 id: "d1",
                 method: "select",
                 title: "Pick",
+                type: "extension_ui_request",
             }),
         ).toBeNull();
 
         expect(
             parseSessionWsServerMessage({
-                type: "sync:delta",
                 cursor: { epoch: "rt-1", seq: 5 },
                 delta: {
                     kind: "ui_request",
                     request: {
-                        type: "extension_ui_request",
                         id: "n3",
-                        method: "notify",
                         message: "Bad tone",
+                        method: "notify",
                         notifyType: "critical",
+                        type: "extension_ui_request",
                     },
                 },
+                type: "sync:delta",
             }),
         ).toBeNull();
 
         expect(
             parseSessionWsServerMessage({
-                type: "sync:snapshot",
                 cursor: { epoch: "rt-1", seq: 0 },
                 snapshot: {
-                    entriesVersion: "3:1.5.2",
                     baseEntryCount: 0,
-                    entries: { mode: "inline", data: [] },
-                    state: {
-                        sessionId: "session-1",
-                        cwd: "/tmp/project",
-                        name: null,
-                        model: null,
-                        contextUsage: null,
-                        routedModel: null,
-                        thinkingLevel: "medium",
-                        isStreaming: false,
-                        isCompacting: false,
-                        steeringMode: "one-at-a-time",
-                        followUpMode: "all",
-                        autoCompactionEnabled: true,
-                        messageCount: 0,
-                        steeringMessages: [],
-                        followUpMessages: [],
-                    },
+                    entries: { data: [], mode: "inline" },
+                    entriesVersion: "3:1.5.2",
                     liveMessage: null,
                     pendingUiRequests: [
-                        { type: "extension_ui_request", id: "n4", method: "notify", message: "Not a dialog" },
+                        { id: "n4", message: "Not a dialog", method: "notify", type: "extension_ui_request" },
                     ],
+                    state: {
+                        autoCompactionEnabled: true,
+                        contextUsage: null,
+                        cwd: "/tmp/project",
+                        followUpMessages: [],
+                        followUpMode: "all",
+                        isCompacting: false,
+                        isStreaming: false,
+                        messageCount: 0,
+                        model: null,
+                        name: null,
+                        routedModel: null,
+                        sessionId: "session-1",
+                        steeringMessages: [],
+                        steeringMode: "one-at-a-time",
+                        thinkingLevel: "medium",
+                    },
                     uiState: EMPTY_SESSION_UI_STATE,
                 },
+                type: "sync:snapshot",
             }),
         ).toBeNull();
 
         expect(
             parseSessionStateSnapshot({
-                sessionId: "session-1",
-                cwd: "/tmp/project",
-                name: null,
-                model: null,
-                contextUsage: { tokens: -1, contextWindow: 1000, percent: 0 },
-                routedModel: null,
-                thinkingLevel: "medium",
-                isStreaming: false,
-                isCompacting: false,
-                steeringMode: "one-at-a-time",
-                followUpMode: "all",
                 autoCompactionEnabled: true,
-                messageCount: 0,
-                steeringMessages: [],
+                contextUsage: { contextWindow: 1000, percent: 0, tokens: -1 },
+                cwd: "/tmp/project",
                 followUpMessages: [],
+                followUpMode: "all",
+                isCompacting: false,
+                isStreaming: false,
+                messageCount: 0,
+                model: null,
+                name: null,
+                routedModel: null,
+                sessionId: "session-1",
+                steeringMessages: [],
+                steeringMode: "one-at-a-time",
+                thinkingLevel: "medium",
             }),
         ).toBeNull();
     });

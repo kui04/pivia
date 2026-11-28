@@ -2,7 +2,6 @@ export * from "./endpoints/index.ts";
 export * from "./sessions/index.ts";
 export {
     API_PATH_PREFIX,
-    WS_PATH_PREFIX,
     type BaseEndpoint,
     type HttpEndpointMeta,
     type HttpMethod,
@@ -14,6 +13,7 @@ export {
     type ParamsQueryEndpoint,
     type QueryEndpoint,
     type StaticEndpoint,
+    WS_PATH_PREFIX,
     type WsParamsQueryEndpoint,
     type WsQueryEndpoint,
 } from "./shared/endpoint.ts";

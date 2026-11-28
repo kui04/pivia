@@ -1,10 +1,9 @@
+import type { CreateSessionResponse, SessionId, SessionWsClientMessage, SessionWsServerMessage } from "@pivia/protocol";
+
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-
-import type { CreateSessionResponse, SessionId, SessionWsClientMessage, SessionWsServerMessage } from "@pivia/protocol";
-
 import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 
@@ -19,28 +18,31 @@ import {
     type FakeSession,
 } from "../testing/fake-runtime.ts";
 
+interface UpgradeProbe {
+    readonly connection: string | undefined;
+    readonly statusCode: number;
+}
+
+interface WsAppFixture {
+    readonly app: ReturnType<typeof buildApp>;
+    readonly authHeaders: { readonly authorization: string };
+    readonly cookie: string;
+    readonly harness: FakeRuntimeHarness;
+    readonly projectDir: string;
+    readonly registry: SessionRegistry;
+    readonly root: string;
+    readonly wsBaseUrl: string;
+}
+
 interface WsTestClient {
+    close(): Promise<void>;
     readonly messages: SessionWsServerMessage[];
-    send(message: SessionWsClientMessage | Record<string, unknown>): void;
+    send(message: Record<string, unknown> | SessionWsClientMessage): void;
     sendRaw(text: string): void;
     waitFor<T extends SessionWsServerMessage>(
         predicate: (message: SessionWsServerMessage) => message is T,
         timeoutMs?: number,
     ): Promise<T>;
-    close(): Promise<void>;
-}
-
-function rawDataToString(data: WebSocket.RawData): string {
-    if (typeof data === "string") {
-        return data;
-    }
-    if (Buffer.isBuffer(data)) {
-        return data.toString("utf8");
-    }
-    if (Array.isArray(data)) {
-        return Buffer.concat(data).toString("utf8");
-    }
-    return Buffer.from(data).toString("utf8");
 }
 
 async function connectWebSocket(url: string, headers: Record<string, string>): Promise<WsTestClient> {
@@ -56,14 +58,6 @@ async function connectWebSocket(url: string, headers: Record<string, string>): P
     socket.on("error", () => {});
 
     return {
-        messages,
-        send(message) {
-            socket.send(JSON.stringify(message));
-        },
-        sendRaw(text) {
-            socket.send(text);
-        },
-        waitFor: (predicate, timeoutMs = 2000) => waitForWsMessage(messages, predicate, timeoutMs),
         async close() {
             if (socket.readyState === WebSocket.CLOSED) {
                 return;
@@ -73,28 +67,60 @@ async function connectWebSocket(url: string, headers: Record<string, string>): P
                 socket.close();
             });
         },
+        messages,
+        send(message) {
+            socket.send(JSON.stringify(message));
+        },
+        sendRaw(text) {
+            socket.send(text);
+        },
+        waitFor: (predicate, timeoutMs = 2000) => waitForWsMessage(messages, predicate, timeoutMs),
     };
 }
 
-async function waitForWsMessage<T extends SessionWsServerMessage>(
-    messages: readonly SessionWsServerMessage[],
-    predicate: (message: SessionWsServerMessage) => message is T,
-    timeoutMs = 2000,
-): Promise<T> {
-    const deadline = Date.now() + timeoutMs;
-    while (Date.now() < deadline) {
-        const match = messages.find(predicate);
-        if (match !== undefined) {
-            return match;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 2));
+function rawDataToString(data: WebSocket.RawData): string {
+    if (typeof data === "string") {
+        return data;
     }
-    throw new Error(`Timed out waiting for websocket message. Received: ${JSON.stringify(messages)}`);
+    if (Buffer.isBuffer(data)) {
+        return data.toString("utf8");
+    }
+    if (Array.isArray(data)) {
+        return Buffer.concat(data).toString("utf8");
+    }
+    return Buffer.from(data).toString("utf8");
 }
 
-interface UpgradeProbe {
-    readonly statusCode: number;
-    readonly connection: string | undefined;
+function upgradeStatus(url: URL, headers: Record<string, string>): Promise<UpgradeProbe> {
+    return new Promise((resolve, reject) => {
+        const request = httpRequest({
+            // A rejected upgrade destroys the raw socket server-side. Bypass the global
+            // keep-alive agent so the next probe never reuses a connection that is already dead.
+            agent: false,
+            headers: {
+                connection: "upgrade",
+                "sec-websocket-key": Buffer.from("0123456789abcdef").toString("base64"),
+                "sec-websocket-version": "13",
+                upgrade: "websocket",
+                ...headers,
+            },
+            hostname: url.hostname,
+            method: "GET",
+            path: `${url.pathname}${url.search}`,
+            port: url.port,
+        });
+        request.on("response", (response) => {
+            const statusCode = response.statusCode ?? 0;
+            const connection =
+                typeof response.headers.connection === "string" ? response.headers.connection : undefined;
+            response.once("end", () => resolve({ connection, statusCode }));
+            response.once("error", reject);
+            response.resume();
+        });
+        request.on("upgrade", () => resolve({ connection: undefined, statusCode: 101 }));
+        request.on("error", reject);
+        request.end();
+    });
 }
 
 async function waitForRuntimeState(
@@ -114,47 +140,20 @@ async function waitForRuntimeState(
     throw new Error(`Timed out waiting for runtime state ${expected}`);
 }
 
-function upgradeStatus(url: URL, headers: Record<string, string>): Promise<UpgradeProbe> {
-    return new Promise((resolve, reject) => {
-        const request = httpRequest({
-            hostname: url.hostname,
-            port: url.port,
-            path: `${url.pathname}${url.search}`,
-            method: "GET",
-            // A rejected upgrade destroys the raw socket server-side. Bypass the global
-            // keep-alive agent so the next probe never reuses a connection that is already dead.
-            agent: false,
-            headers: {
-                connection: "upgrade",
-                upgrade: "websocket",
-                "sec-websocket-version": "13",
-                "sec-websocket-key": Buffer.from("0123456789abcdef").toString("base64"),
-                ...headers,
-            },
-        });
-        request.on("response", (response) => {
-            const statusCode = response.statusCode ?? 0;
-            const connection =
-                typeof response.headers.connection === "string" ? response.headers.connection : undefined;
-            response.once("end", () => resolve({ statusCode, connection }));
-            response.once("error", reject);
-            response.resume();
-        });
-        request.on("upgrade", () => resolve({ statusCode: 101, connection: undefined }));
-        request.on("error", reject);
-        request.end();
-    });
-}
-
-interface WsAppFixture {
-    readonly app: ReturnType<typeof buildApp>;
-    readonly registry: SessionRegistry;
-    readonly harness: FakeRuntimeHarness;
-    readonly root: string;
-    readonly projectDir: string;
-    readonly wsBaseUrl: string;
-    readonly cookie: string;
-    readonly authHeaders: { readonly authorization: string };
+async function waitForWsMessage<T extends SessionWsServerMessage>(
+    messages: readonly SessionWsServerMessage[],
+    predicate: (message: SessionWsServerMessage) => message is T,
+    timeoutMs = 2000,
+): Promise<T> {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+        const match = messages.find(predicate);
+        if (match !== undefined) {
+            return match;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 2));
+    }
+    throw new Error(`Timed out waiting for websocket message. Received: ${JSON.stringify(messages)}`);
 }
 
 describe("session websocket route", () => {
@@ -169,7 +168,7 @@ describe("session websocket route", () => {
         }
         let dir = tempDirs.pop();
         while (dir !== undefined) {
-            rmSync(dir, { recursive: true, force: true });
+            rmSync(dir, { force: true, recursive: true });
             dir = tempDirs.pop();
         }
     });
@@ -188,22 +187,22 @@ describe("session websocket route", () => {
         const sessionDir = join(root, "sessions");
         mkdirSync(sessionDir, { recursive: true });
         const logger = createLogger({ level: "silent" });
-        const catalog = new SessionCatalog({ sessionDir, agentDir: root, cwd: root, env: {}, logger });
+        const catalog = new SessionCatalog({ agentDir: root, cwd: root, env: {}, logger, sessionDir });
         const harness = createFakeRuntimeHarness({ onCreate: options.onCreate });
         const registry = new SessionRegistry({
-            catalog,
-            logger,
             agentDir: root,
-            runtimeFactory: harness.factory,
-            idleTimeoutMs: 0,
-            shutdownUiTimeoutMs: options.shutdownUiTimeoutMs,
+            catalog,
             diskSync: { enabled: false },
+            idleTimeoutMs: 0,
+            logger,
+            runtimeFactory: harness.factory,
+            shutdownUiTimeoutMs: options.shutdownUiTimeoutMs,
         });
         const app = buildApp({
-            logger,
             auth: { password: "secret" },
-            sessions: catalog,
+            logger,
             registry,
+            sessions: catalog,
             ...(options.wsHeartbeatIntervalMs === undefined
                 ? {}
                 : { wsHeartbeatIntervalMs: options.wsHeartbeatIntervalMs }),
@@ -212,29 +211,29 @@ describe("session websocket route", () => {
         const address = await app.listen({ host: "127.0.0.1", port: 0 });
         const url = new URL(address);
 
-        const login = await app.inject({ method: "POST", url: "/api/auth", payload: { password: "secret" } });
+        const login = await app.inject({ method: "POST", payload: { password: "secret" }, url: "/api/auth" });
         const cookie = String(login.headers["set-cookie"]).split(";")[0] ?? "";
 
         return {
             app,
-            registry,
-            harness,
-            root,
-            projectDir,
-            wsBaseUrl: `ws://${url.host}`,
-            cookie,
             authHeaders: { authorization: "Bearer secret" },
+            cookie,
+            harness,
+            projectDir,
+            registry,
+            root,
+            wsBaseUrl: `ws://${url.host}`,
         };
     }
 
     async function createSession(
         fixture: WsAppFixture,
-    ): Promise<{ readonly id: SessionId; readonly fake: FakeSession }> {
+    ): Promise<{ readonly fake: FakeSession; readonly id: SessionId }> {
         const response = await fixture.app.inject({
-            method: "POST",
-            url: "/api/sessions",
             headers: fixture.authHeaders,
+            method: "POST",
             payload: { cwd: fixture.projectDir },
+            url: "/api/sessions",
         });
         expect(response.statusCode).toBe(201);
         const body = response.json<CreateSessionResponse>();
@@ -242,7 +241,7 @@ describe("session websocket route", () => {
         if (fake === undefined) {
             throw new Error("expected a fake runtime for the created session");
         }
-        return { id: body.session.id, fake };
+        return { fake, id: body.session.id };
     }
 
     it("rejects invalid upgrades and degrades malformed handshake cursors to a snapshot", async () => {
@@ -250,18 +249,18 @@ describe("session websocket route", () => {
         const { id } = await createSession(fixture);
         const url = new URL(`${fixture.wsBaseUrl}/ws/sessions/${id}`);
 
-        expect(await upgradeStatus(url, {})).toEqual({ statusCode: 401, connection: "close" });
+        expect(await upgradeStatus(url, {})).toEqual({ connection: "close", statusCode: 401 });
 
         const unknownSession = new URL(`${fixture.wsBaseUrl}/ws/sessions/session-unknown`);
         expect(await upgradeStatus(unknownSession, fixture.authHeaders)).toEqual({
-            statusCode: 404,
             connection: "close",
+            statusCode: 404,
         });
 
         const invalidId = new URL(`${fixture.wsBaseUrl}/ws/sessions/%21invalid`);
         expect(await upgradeStatus(invalidId, fixture.authHeaders)).toEqual({
-            statusCode: 400,
             connection: "close",
+            statusCode: 400,
         });
 
         const malformedCursorClient = await connectWebSocket(
@@ -294,10 +293,10 @@ describe("session websocket route", () => {
         });
 
         const create = await fixture.app.inject({
-            method: "POST",
-            url: "/api/sessions",
             headers: fixture.authHeaders,
+            method: "POST",
             payload: { cwd: fixture.projectDir },
+            url: "/api/sessions",
         });
         expect(create.statusCode).toBe(201);
         const sessionId = create.json<CreateSessionResponse>().session.id;
@@ -315,17 +314,17 @@ describe("session websocket route", () => {
         }
 
         // The prompt waits for bindExtensions; the UI answer must bypass the command chain.
-        client.send({ type: "rpc:command", command: { type: "prompt", id: "prompt", message: "hello" } });
+        client.send({ command: { id: "prompt", message: "hello", type: "prompt" }, type: "rpc:command" });
         client.send({
+            response: { id: request.id, type: "extension_ui_response", value: "safe" },
             type: "rpc:ui_response",
-            response: { type: "extension_ui_response", id: request.id, value: "safe" },
         });
 
         const response = await client.waitFor(
             (message): message is Extract<SessionWsServerMessage, { type: "rpc:response" }> =>
                 message.type === "rpc:response" && message.id === "prompt",
         );
-        expect(response).toMatchObject({ success: true, data: { disposition: "started" } });
+        expect(response).toMatchObject({ data: { disposition: "started" }, success: true });
         if (startupDialog === undefined) {
             throw new Error("expected the startup dialog");
         }
@@ -355,9 +354,9 @@ describe("session websocket route", () => {
         };
 
         const closeResponsePromise = fixture.app.inject({
+            headers: fixture.authHeaders,
             method: "POST",
             url: `/api/sessions/${id}/close`,
-            headers: fixture.authHeaders,
         });
         const uiDelta = await client.waitFor(
             (message): message is Extract<SessionWsServerMessage, { type: "sync:delta" }> =>
@@ -369,8 +368,8 @@ describe("session websocket route", () => {
             throw new Error("expected ui_request delta");
         }
         client.send({
+            response: { confirmed: true, id: uiDelta.delta.request.id, type: "extension_ui_response" },
             type: "rpc:ui_response",
-            response: { type: "extension_ui_response", id: uiDelta.delta.request.id, confirmed: true },
         });
 
         const closeResponse = await closeResponsePromise;
@@ -391,7 +390,7 @@ describe("session websocket route", () => {
 
         // `autoPong: false` models a peer that vanished: the TCP connection still looks open and
         // nothing answers, exactly like a phone that lost its network without closing the socket.
-        const silent = new WebSocket(url, { headers: fixture.authHeaders, autoPong: false });
+        const silent = new WebSocket(url, { autoPong: false, headers: fixture.authHeaders });
         await new Promise<void>((resolve, reject) => {
             silent.once("open", () => resolve());
             silent.once("error", reject);
@@ -403,7 +402,7 @@ describe("session websocket route", () => {
 
         // The answering client spans several heartbeat intervals and keeps working.
         await new Promise((resolve) => setTimeout(resolve, 120));
-        client.send({ type: "rpc:command", command: { type: "get_state", id: "state-after-heartbeat" } });
+        client.send({ command: { id: "state-after-heartbeat", type: "get_state" }, type: "rpc:command" });
         await client.waitFor(
             (message): message is Extract<SessionWsServerMessage, { type: "rpc:response" }> =>
                 message.type === "rpc:response" && message.id === "state-after-heartbeat",
@@ -413,7 +412,7 @@ describe("session websocket route", () => {
 
     it("streams events, replays reconnects, and bridges extension UI over websockets", async () => {
         const fixture = await startAppFixture();
-        const { id, fake } = await createSession(fixture);
+        const { fake, id } = await createSession(fixture);
         const url = `${fixture.wsBaseUrl}/ws/sessions/${id}`;
         const client = await connectWebSocket(url, { cookie: fixture.cookie });
 
@@ -422,32 +421,32 @@ describe("session websocket route", () => {
                 message.type === "sync:snapshot",
         );
         expect(snapshot.cursor.seq).toBe(0);
-        expect(snapshot.snapshot.state).toMatchObject({ sessionId: id, cwd: realpathSync(fixture.projectDir) });
+        expect(snapshot.snapshot.state).toMatchObject({ cwd: realpathSync(fixture.projectDir), sessionId: id });
         if (snapshot.snapshot.entries.mode !== "inline") {
             throw new Error("expected inline snapshot entries");
         }
-        expect(snapshot.snapshot.entries.data[0]).toMatchObject({ type: "session", id });
+        expect(snapshot.snapshot.entries.data[0]).toMatchObject({ id, type: "session" });
 
-        client.send({ type: "rpc:command", command: { type: "get_state", id: "state" } });
+        client.send({ command: { id: "state", type: "get_state" }, type: "rpc:command" });
         const state = await client.waitFor(
             (message): message is Extract<SessionWsServerMessage, { type: "rpc:response" }> =>
                 message.type === "rpc:response" && message.id === "state",
         );
         expect(state).toMatchObject({ command: "get_state", success: true });
 
-        client.send({ type: "rpc:command", command: { type: "set_session_name", id: "name", name: "WS Session" } });
+        client.send({ command: { id: "name", name: "WS Session", type: "set_session_name" }, type: "rpc:command" });
         await client.waitFor(
             (message): message is Extract<SessionWsServerMessage, { type: "rpc:response" }> =>
                 message.type === "rpc:response" && message.id === "name",
         );
         expect(fake.getName()).toBe("WS Session");
 
-        client.send({ type: "rpc:command", command: { type: "prompt", id: "prompt", message: "hello" } });
+        client.send({ command: { id: "prompt", message: "hello", type: "prompt" }, type: "rpc:command" });
         const promptResponse = await client.waitFor(
             (message): message is Extract<SessionWsServerMessage, { type: "rpc:response" }> =>
                 message.type === "rpc:response" && message.id === "prompt",
         );
-        expect(promptResponse).toMatchObject({ command: "prompt", success: true, data: { disposition: "started" } });
+        expect(promptResponse).toMatchObject({ command: "prompt", data: { disposition: "started" }, success: true });
 
         fake.emit(createTextDeltaEvent("Hel", "Hel"));
         const delta = await client.waitFor(
@@ -471,7 +470,7 @@ describe("session websocket route", () => {
                 message.type === "rpc:error" && message.code === "invalid_request",
         );
 
-        client.send({ type: "rpc:command", command: { type: "prompt", id: "invalid-prompt" } });
+        client.send({ command: { id: "invalid-prompt", type: "prompt" }, type: "rpc:command" });
         await client.waitFor(
             (message): message is Extract<SessionWsServerMessage, { type: "rpc:error" }> =>
                 message.type === "rpc:error" && message.id === "invalid-prompt",
@@ -492,8 +491,8 @@ describe("session websocket route", () => {
         expect(replay.cursor.seq).toBe(lastSeq + 1);
         expect(replay.deltas).toHaveLength(1);
         expect(replay.deltas[0]).toMatchObject({
+            payload: { event: { type: "message_update" }, kind: "agent_event" },
             seq: lastSeq + 1,
-            payload: { kind: "agent_event", event: { type: "message_update" } },
         });
 
         const mismatchedEpochClient = await connectWebSocket(
@@ -545,8 +544,8 @@ describe("session websocket route", () => {
                 message.delta.request.id === requestId,
         );
         secondClient.send({
+            response: { confirmed: true, id: requestId, type: "extension_ui_response" },
             type: "rpc:ui_response",
-            response: { type: "extension_ui_response", id: requestId, confirmed: true },
         });
         await expect(confirmed).resolves.toBe(true);
         await replayClient.waitFor(

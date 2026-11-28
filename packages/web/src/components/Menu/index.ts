@@ -1,1 +1,1 @@
-export { Menu, MenuItem, MenuSeparator, type MenuItemProps, type MenuProps, type MenuSeparatorProps } from "./Menu";
+export { Menu, MenuItem, type MenuItemProps, type MenuProps, MenuSeparator, type MenuSeparatorProps } from "./Menu";

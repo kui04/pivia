@@ -1,24 +1,25 @@
+import type { FastifyInstance, FastifyReply } from "fastify";
+
 import {
-    HTTP_ENDPOINTS,
     type CloseSessionResponse,
     type CreateSessionRequest,
     type CreateSessionResponse,
+    HTTP_ENDPOINTS,
     type SessionDetailResponse,
     type SessionListResponse,
 } from "@pivia/protocol";
-import type { FastifyInstance, FastifyReply } from "fastify";
 
 import { sendApiError, sendRegistryError } from "../http/errors.ts";
 import { type SessionRegistry, SessionRegistryError } from "./runtime.ts";
 
 const CREATE_SESSION_BODY_SCHEMA = {
-    type: "object",
-    required: ["cwd"],
     additionalProperties: false,
     properties: {
-        cwd: { type: "string", minLength: 1 },
         createDirectory: { type: "boolean" },
+        cwd: { minLength: 1, type: "string" },
     },
+    required: ["cwd"],
+    type: "object",
 } as const;
 
 /**
@@ -62,7 +63,7 @@ export function registerSessionRoutes(app: FastifyInstance, sessionRegistry: Ses
         instance.get(
             HTTP_ENDPOINTS.sessionDetail.pattern,
             { compress: {} },
-            async (request, reply): Promise<SessionDetailResponse | FastifyReply> => {
+            async (request, reply): Promise<FastifyReply | SessionDetailResponse> => {
                 const params = HTTP_ENDPOINTS.sessionDetail.parseParams(request.params);
                 if (params === null) {
                     return sendApiError(reply, 400, "invalid_request", "Invalid session id.");

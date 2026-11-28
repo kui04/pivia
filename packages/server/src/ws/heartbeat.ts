@@ -1,35 +1,35 @@
 /** The part of a `ws` socket the heartbeat uses; test doubles satisfy the same shape. */
 export interface HeartbeatSocket {
-    readonly readyState: number;
     ping(): void;
+    readonly readyState: number;
     terminate(): void;
 }
 
 /** `ws` readyState value for an open connection. */
 const WS_READY_STATE_OPEN = 1;
 
+/** Liveness tracking over a set of sockets. */
+export interface Heartbeat {
+    /** Stops the timer and forgets every socket. */
+    dispose(): void;
+    /** Records a pong from one tracked socket. */
+    markAlive(socket: HeartbeatSocket): void;
+    /** Number of sockets currently tracked. */
+    readonly size: number;
+    /** Starts tracking one socket; it receives its first ping on the next tick. */
+    track(socket: HeartbeatSocket): void;
+    /** Stops tracking one socket, for example after it closed. */
+    untrack(socket: HeartbeatSocket): void;
+}
+
 /** Options for {@link createHeartbeat}. */
 export interface HeartbeatOptions {
     /** Ping interval in milliseconds; `0` disables the heartbeat entirely. */
     readonly intervalMs: number;
-    /** Receives each socket that missed a pong, before it is terminated. */
-    readonly onStale?: ((socket: HeartbeatSocket) => void) | undefined;
     /** Receives an error thrown by `ping` or `terminate`; the socket is dropped either way. */
     readonly onError?: ((error: unknown, socket: HeartbeatSocket) => void) | undefined;
-}
-
-/** Liveness tracking over a set of sockets. */
-export interface Heartbeat {
-    /** Starts tracking one socket; it receives its first ping on the next tick. */
-    track(socket: HeartbeatSocket): void;
-    /** Records a pong from one tracked socket. */
-    markAlive(socket: HeartbeatSocket): void;
-    /** Stops tracking one socket, for example after it closed. */
-    untrack(socket: HeartbeatSocket): void;
-    /** Stops the timer and forgets every socket. */
-    dispose(): void;
-    /** Number of sockets currently tracked. */
-    readonly size: number;
+    /** Receives each socket that missed a pong, before it is terminated. */
+    readonly onStale?: ((socket: HeartbeatSocket) => void) | undefined;
 }
 
 /**
@@ -80,19 +80,6 @@ export function createHeartbeat(options: HeartbeatOptions): Heartbeat {
     }
 
     return {
-        track(socket) {
-            if (timer !== undefined) {
-                sockets.set(socket, true);
-            }
-        },
-        markAlive(socket) {
-            if (sockets.has(socket)) {
-                sockets.set(socket, true);
-            }
-        },
-        untrack(socket) {
-            sockets.delete(socket);
-        },
         dispose() {
             if (timer !== undefined) {
                 clearInterval(timer);
@@ -100,8 +87,21 @@ export function createHeartbeat(options: HeartbeatOptions): Heartbeat {
             }
             sockets.clear();
         },
+        markAlive(socket) {
+            if (sockets.has(socket)) {
+                sockets.set(socket, true);
+            }
+        },
         get size() {
             return sockets.size;
+        },
+        track(socket) {
+            if (timer !== undefined) {
+                sockets.set(socket, true);
+            }
+        },
+        untrack(socket) {
+            sockets.delete(socket);
         },
     };
 }

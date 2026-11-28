@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 
+import type { LevelWithSilent } from "pino";
+
+import { assertNever } from "@pivia/protocol";
 import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-
-import { assertNever } from "@pivia/protocol";
-import type { LevelWithSilent } from "pino";
 
 import { buildApp } from "./app.ts";
 import { generateStartupSecret, isLoopbackHost } from "./auth/service.ts";
@@ -15,27 +15,27 @@ import { SessionCatalog } from "./sessions/catalog.ts";
 const DEFAULT_HOST = "127.0.0.1";
 const DEFAULT_PORT = 3141;
 
-/** Mutually exclusive CLI authentication input mode. */
-export type CliAuthInput =
-    | { readonly kind: "disabled" }
-    | { readonly kind: "password-file"; readonly path: string }
-    | { readonly kind: "default" };
-
 /** Parsed CLI action. */
 export type CliAction =
-    | { readonly kind: "help" }
     | {
-          readonly kind: "serve";
-          readonly host: string;
-          readonly port: number;
-          readonly logLevel: LevelWithSilent;
           readonly auth: CliAuthInput;
+          readonly host: string;
+          readonly kind: "serve";
+          readonly logLevel: LevelWithSilent;
+          readonly port: number;
           readonly sessionDir: string | undefined;
-      };
+      }
+    | { readonly kind: "help" };
+
+/** Mutually exclusive CLI authentication input mode. */
+export type CliAuthInput =
+    | { readonly kind: "default" }
+    | { readonly kind: "disabled" }
+    | { readonly kind: "password-file"; readonly path: string };
 
 /** Resolved startup authentication configuration. */
 export type ResolvedAuthConfig =
-    { readonly mode: "disabled" } | { readonly mode: "configured" | "generated"; readonly password: string };
+    { readonly mode: "configured" | "generated"; readonly password: string } | { readonly mode: "disabled" };
 
 /** Raised when CLI arguments fail validation. */
 export class CliArgumentError extends Error {
@@ -75,17 +75,6 @@ export function formatHelp(): string {
     ].join("\n");
 }
 
-function parsePort(raw: string): number {
-    if (!/^\d+$/.test(raw)) {
-        throw new CliArgumentError(`Invalid port "${raw}": expected an integer between 0 and 65535.`);
-    }
-    const port = Number(raw);
-    if (!Number.isSafeInteger(port) || port < 0 || port > 65535) {
-        throw new CliArgumentError(`Invalid port "${raw}": expected an integer between 0 and 65535.`);
-    }
-    return port;
-}
-
 /**
  * Parse and validate CLI arguments without performing I/O.
  * Throws {@link CliArgumentError} on unknown options, subcommands, or invalid values.
@@ -94,18 +83,18 @@ export function parseCliArgs(argv: readonly string[]): CliAction {
     let parsed;
     try {
         parsed = parseArgs({
-            args: [...argv],
             allowPositionals: true,
-            strict: true,
+            args: [...argv],
             options: {
+                help: { short: "h", type: "boolean" },
                 host: { type: "string" },
-                port: { type: "string", short: "p" },
-                "password-file": { type: "string" },
-                "session-dir": { type: "string" },
-                "no-auth": { type: "boolean" },
                 "log-level": { type: "string" },
-                help: { type: "boolean", short: "h" },
+                "no-auth": { type: "boolean" },
+                "password-file": { type: "string" },
+                port: { short: "p", type: "string" },
+                "session-dir": { type: "string" },
             },
+            strict: true,
         });
     } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
@@ -158,11 +147,11 @@ export function parseCliArgs(argv: readonly string[]): CliAction {
           : { kind: "default" };
 
     return {
-        kind: "serve",
-        host,
-        port,
-        logLevel: rawLevel,
         auth,
+        host,
+        kind: "serve",
+        logLevel: rawLevel,
+        port,
         sessionDir,
     };
 }
@@ -175,6 +164,16 @@ export function resolveAuthConfig(
     env: Readonly<Record<string, string | undefined>>,
 ): ResolvedAuthConfig {
     switch (action.auth.kind) {
+        case "default": {
+            const envPassword = env.PIVIA_PASSWORD;
+            if (envPassword !== undefined) {
+                if (envPassword.length === 0) {
+                    throw new CliArgumentError("PIVIA_PASSWORD must not be empty when set.");
+                }
+                return { mode: "configured", password: envPassword };
+            }
+            return { mode: "generated", password: generateStartupSecret() };
+        }
         case "disabled": {
             if (env.PIVIA_PASSWORD !== undefined) {
                 throw new CliArgumentError("Cannot combine --no-auth with PIVIA_PASSWORD.");
@@ -199,19 +198,33 @@ export function resolveAuthConfig(
             }
             return { mode: "configured", password: stripped };
         }
-        case "default": {
-            const envPassword = env.PIVIA_PASSWORD;
-            if (envPassword !== undefined) {
-                if (envPassword.length === 0) {
-                    throw new CliArgumentError("PIVIA_PASSWORD must not be empty when set.");
-                }
-                return { mode: "configured", password: envPassword };
-            }
-            return { mode: "generated", password: generateStartupSecret() };
-        }
         default:
             return assertNever(action.auth);
     }
+}
+
+function isMainEntry(): boolean {
+    const entry = process.argv[1];
+    if (entry === undefined) {
+        return false;
+    }
+    try {
+        // Resolve symlinks so `node_modules/.bin/pivia` still matches `dist/cli.js`.
+        return realpathSync(entry) === fileURLToPath(import.meta.url);
+    } catch {
+        return false;
+    }
+}
+
+function parsePort(raw: string): number {
+    if (!/^\d+$/.test(raw)) {
+        throw new CliArgumentError(`Invalid port "${raw}": expected an integer between 0 and 65535.`);
+    }
+    const port = Number(raw);
+    if (!Number.isSafeInteger(port) || port < 0 || port > 65535) {
+        throw new CliArgumentError(`Invalid port "${raw}": expected an integer between 0 and 65535.`);
+    }
+    return port;
 }
 
 function readPackageVersion(): string {
@@ -243,12 +256,12 @@ async function runCli(argv: readonly string[]): Promise<void> {
     }
 
     const logger = createLogger({ level: action.logLevel });
-    const sessions = new SessionCatalog({ sessionDir: action.sessionDir, logger });
+    const sessions = new SessionCatalog({ logger, sessionDir: action.sessionDir });
     const app = buildApp({
-        version: readPackageVersion(),
+        auth: authResolution.mode === "disabled" ? { disabled: true } : { password: authResolution.password },
         logger,
         sessions,
-        auth: authResolution.mode === "disabled" ? { disabled: true } : { password: authResolution.password },
+        version: readPackageVersion(),
     });
 
     let closing = false;
@@ -285,19 +298,6 @@ async function runCli(argv: readonly string[]): Promise<void> {
         process.off("SIGTERM", shutdown);
         logger.error({ err }, "failed to start server");
         process.exitCode = 1;
-    }
-}
-
-function isMainEntry(): boolean {
-    const entry = process.argv[1];
-    if (entry === undefined) {
-        return false;
-    }
-    try {
-        // Resolve symlinks so `node_modules/.bin/pivia` still matches `dist/cli.js`.
-        return realpathSync(entry) === fileURLToPath(import.meta.url);
-    } catch {
-        return false;
     }
 }
 

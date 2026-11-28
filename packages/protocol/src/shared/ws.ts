@@ -1,8 +1,8 @@
 /** Standard WebSocket close codes shared across every server and browser socket route. */
 export const WS_CLOSE_CODE = {
-    normal: 1000,
     goingAway: 1001,
     internalError: 1011,
+    normal: 1000,
     slowConsumer: 1013,
 } as const;
 

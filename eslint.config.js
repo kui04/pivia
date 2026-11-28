@@ -2,6 +2,7 @@ import js from "@eslint/js";
 import { defineConfig } from "eslint/config";
 import prettier from "eslint-config-prettier/flat";
 import jsxA11y from "eslint-plugin-jsx-a11y";
+import perfectionist from "eslint-plugin-perfectionist";
 import reactHooks from "eslint-plugin-react-hooks";
 import reactRefresh from "eslint-plugin-react-refresh";
 import globals from "globals";
@@ -22,7 +23,11 @@ export default defineConfig(
     },
     {
         files: ["packages/**/*.{ts,tsx}"],
-        extends: [js.configs.recommended, ...tseslint.configs.recommendedTypeChecked],
+        extends: [
+            js.configs.recommended,
+            ...tseslint.configs.recommendedTypeChecked,
+            perfectionist.configs["recommended-alphabetical"],
+        ],
         languageOptions: {
             ecmaVersion: "latest",
             sourceType: "module",
@@ -43,6 +48,15 @@ export default defineConfig(
             // `x == null` is the one comparison that reads better than two checks.
             eqeqeq: ["error", "always", { null: "ignore" }],
             "no-console": "error",
+            // The preset only treats ^@/ as internal. Add the @components alias.
+            "perfectionist/sort-imports": [
+                "error",
+                {
+                    type: "alphabetical",
+                    order: "asc",
+                    internalPattern: ["^@/.+", "^@components/.+"],
+                },
+            ],
         },
     },
     {
@@ -71,7 +85,6 @@ export default defineConfig(
             },
         },
         rules: {
-            "@typescript-eslint/consistent-type-imports": ["error", { prefer: "type-imports" }],
             // A missing dependency ships a stale closure, so it must fail the run, not warn.
             "react-hooks/exhaustive-deps": "error",
         },
@@ -101,9 +114,6 @@ export default defineConfig(
                 projectService: true,
                 tsconfigRootDir: import.meta.dirname,
             },
-        },
-        rules: {
-            "@typescript-eslint/consistent-type-imports": ["error", { prefer: "type-imports" }],
         },
     },
     {

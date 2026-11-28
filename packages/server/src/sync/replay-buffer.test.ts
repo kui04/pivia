@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import { ReplayRingBuffer } from "./replay-buffer.ts";
 
+type TestDelta = { readonly value: string };
+
 function epoch<D extends string>(raw: string): SyncEpoch<D> {
     const parsed = parseSyncEpoch<D>(raw);
     if (parsed === null) {
@@ -19,8 +21,6 @@ function seq<D extends string>(raw: number): SyncSeq<D> {
     return parsed;
 }
 
-type TestDelta = { readonly value: string };
-
 describe("ReplayRingBuffer", () => {
     it("retains bounded entries and serves contiguous replay slices", () => {
         const e1 = epoch<"test">("e1");
@@ -29,8 +29,8 @@ describe("ReplayRingBuffer", () => {
 
         expect(buffer.currentSeq).toBe(0);
         expect(buffer.since(undefined)).toEqual({
-            kind: "snapshot_required",
             cursor: { epoch: e1, seq: 0 },
+            kind: "snapshot_required",
             reason: "missing_cursor",
         });
 
@@ -45,22 +45,22 @@ describe("ReplayRingBuffer", () => {
 
         // Oldest retained is 2, so afterSeq=1 is contiguous.
         expect(buffer.since({ epoch: e1, seq: seq<"test">(1) })).toEqual({
-            kind: "replay",
-            fromSeq: 1,
             cursor: { epoch: e1, seq: 4 },
             deltas: [
-                { seq: 2, payload: { value: "b" } },
-                { seq: 3, payload: { value: "c" } },
-                { seq: 4, payload: { value: "d" } },
+                { payload: { value: "b" }, seq: 2 },
+                { payload: { value: "c" }, seq: 3 },
+                { payload: { value: "d" }, seq: 4 },
             ],
+            fromSeq: 1,
+            kind: "replay",
         });
 
         // Up-to-date reconnect returns empty replay.
         expect(buffer.since({ epoch: e1, seq: seq<"test">(4) })).toEqual({
-            kind: "replay",
-            fromSeq: 4,
             cursor: { epoch: e1, seq: 4 },
             deltas: [],
+            fromSeq: 4,
+            kind: "replay",
         });
 
         // Evicted cursor, wrong epoch, and ahead-of-head cursor require snapshots.
@@ -89,8 +89,8 @@ describe("ReplayRingBuffer", () => {
 
         const bounded = new ReplayRingBuffer<"test", TestDelta>({
             epoch: epoch<"test">("e1"),
-            maxEntries: 10,
             maxBytes: 40,
+            maxEntries: 10,
         });
         bounded.push({ value: "12345" }); // {"value":"12345"} = 17 bytes
         bounded.push({ value: "67890" }); // +17 = 34 bytes
@@ -111,8 +111,8 @@ describe("ReplayRingBuffer", () => {
             reason: "buffer_evicted",
         });
         expect(bounded.since({ epoch: epoch<"test">("e1"), seq: seq<"test">(4) })).toMatchObject({
-            kind: "replay",
             deltas: [],
+            kind: "replay",
         });
     });
 });

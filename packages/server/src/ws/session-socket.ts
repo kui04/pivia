@@ -1,13 +1,14 @@
+import type { FastifyInstance, FastifyRequest } from "fastify";
+
 import {
     commandIdOf,
     parseSessionWsClientMessage,
     SESSION_CLOSE_CODE,
-    WS_ENDPOINTS,
     type SessionHandshake,
     type SessionId,
     type SessionWsClientMessage,
+    WS_ENDPOINTS,
 } from "@pivia/protocol";
-import type { FastifyInstance, FastifyRequest } from "fastify";
 
 import { sendRegistryError, sendWsUpgradeError } from "../http/errors.ts";
 import {
@@ -26,23 +27,6 @@ interface OpenedWsSession {
     readonly handshake: SessionHandshake;
 }
 
-/** Decode one text frame from the `ws` raw data union without `[object Object]` fallbacks. */
-function websocketDataToText(data: unknown): string {
-    if (typeof data === "string") {
-        return data;
-    }
-    if (Buffer.isBuffer(data)) {
-        return data.toString("utf8");
-    }
-    if (Array.isArray(data) && data.every((chunk): chunk is Buffer => Buffer.isBuffer(chunk))) {
-        return Buffer.concat(data).toString("utf8");
-    }
-    if (data instanceof ArrayBuffer) {
-        return Buffer.from(data).toString("utf8");
-    }
-    return "";
-}
-
 /**
  * Register the `/ws/sessions/:id` WebSocket route.
  *
@@ -58,11 +42,11 @@ export function registerSessionSocketRoute(
     const sessionIds = new WeakMap<HeartbeatSocket, SessionId>();
     const heartbeat = createHeartbeat({
         intervalMs: options.heartbeatIntervalMs ?? DEFAULT_WS_HEARTBEAT_INTERVAL_MS,
-        onStale(socket) {
-            app.log.warn({ sessionId: sessionIds.get(socket) }, "terminating unresponsive websocket");
-        },
         onError(error, socket) {
             app.log.warn({ err: error, sessionId: sessionIds.get(socket) }, "websocket heartbeat failed");
+        },
+        onStale(socket) {
+            app.log.warn({ sessionId: sessionIds.get(socket) }, "terminating unresponsive websocket");
         },
     });
     app.addHook("onClose", () => {
@@ -77,7 +61,6 @@ export function registerSessionSocketRoute(
         instance.get(
             WS_ENDPOINTS.session.pattern,
             {
-                websocket: true,
                 preValidation: async (request, reply) => {
                     const params = WS_ENDPOINTS.session.parseParams(request.params);
                     if (params === null) {
@@ -100,6 +83,7 @@ export function registerSessionSocketRoute(
                         return sendWsUpgradeError(reply, 500, "internal_error", "Internal server error.");
                     }
                 },
+                websocket: true,
             },
             (socket, request) => {
                 const opened = openedWsSessions.get(request);
@@ -124,19 +108,19 @@ export function registerSessionSocketRoute(
                     },
                 });
                 const client: SessionClient = {
+                    close(code, reason) {
+                        sender.close(code, reason);
+                    },
                     send(message) {
                         sender.sendRaw(JSON.stringify(message));
                     },
                     sendRaw(raw) {
                         sender.sendRaw(raw);
                     },
-                    close(code, reason) {
-                        sender.close(code, reason);
-                    },
                 };
 
                 const sendProtocolError = (code: string, message: string, id?: string): void => {
-                    client.send({ type: "rpc:error", code, message, ...(id === undefined ? {} : { id }) });
+                    client.send({ code, message, type: "rpc:error", ...(id === undefined ? {} : { id }) });
                 };
 
                 const executeMessage = async (message: SessionWsClientMessage): Promise<void> => {
@@ -249,4 +233,21 @@ export function registerSessionSocketRoute(
         );
         done();
     });
+}
+
+/** Decode one text frame from the `ws` raw data union without `[object Object]` fallbacks. */
+function websocketDataToText(data: unknown): string {
+    if (typeof data === "string") {
+        return data;
+    }
+    if (Buffer.isBuffer(data)) {
+        return data.toString("utf8");
+    }
+    if (Array.isArray(data) && data.every((chunk): chunk is Buffer => Buffer.isBuffer(chunk))) {
+        return Buffer.concat(data).toString("utf8");
+    }
+    if (data instanceof ArrayBuffer) {
+        return Buffer.from(data).toString("utf8");
+    }
+    return "";
 }

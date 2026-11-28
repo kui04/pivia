@@ -1,13 +1,14 @@
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 import type { ImageContent } from "@earendil-works/pi-ai";
+
 import {
     type AgentSession,
     type CompactionResult,
-    type CreateAgentSessionRuntimeFactory,
-    type CreateAgentSessionServicesOptions,
     createAgentSessionFromServices,
     createAgentSessionRuntime,
+    type CreateAgentSessionRuntimeFactory,
     createAgentSessionServices,
+    type CreateAgentSessionServicesOptions,
     createCodemodeExtension,
     createMcpExtension,
     createToolSearchExtension,
@@ -15,7 +16,6 @@ import {
     type PromptOptions,
     type SessionManager,
 } from "@earendil-works/pi-coding-agent";
-
 import { parseSessionId, type SessionId, type SessionModelInfo } from "@pivia/protocol";
 
 import type {
@@ -27,8 +27,6 @@ import type {
     SessionRegistryLogger,
 } from "./runtime.ts";
 
-type ResourceLoaderOptions = NonNullable<CreateAgentSessionServicesOptions["resourceLoaderOptions"]>;
-
 /** Options for {@link createPiRuntimeFactory}. */
 export interface PiRuntimeFactoryOptions {
     /** Agent configuration directory (`PI_CODING_AGENT_DIR`); defaults to the SDK location. */
@@ -38,6 +36,8 @@ export interface PiRuntimeFactoryOptions {
     /** Extra resource loader options; the server always appends the three SDK built-in extension factories. */
     readonly resourceLoaderOptions?: ResourceLoaderOptions | undefined;
 }
+
+type ResourceLoaderOptions = NonNullable<CreateAgentSessionServicesOptions["resourceLoaderOptions"]>;
 
 /** Entry-appending `SessionManager` methods whose calls must reach the broadcast hook. */
 export const SESSION_APPEND_METHODS = [
@@ -55,46 +55,6 @@ export const SESSION_APPEND_METHODS = [
 ] as const satisfies readonly (keyof SessionManager)[];
 
 type SessionAppendMethodName = (typeof SESSION_APPEND_METHODS)[number];
-
-/**
- * Wrap all 11 public entry-appending methods on `SessionManager` so silent SDK writes
- * (`setLabel`, `ctx.setModel`, `_recordModelSelection`, `_flushPendingBashMessages`, etc.) notify
- * listeners synchronously without missing writes that emit no `AgentSessionEvent`.
- */
-export function observeSessionManagerAppends(sessionManager: SessionManager, onAppend: () => void): () => void {
-    const target = sessionManager as unknown as Record<SessionAppendMethodName, (...args: unknown[]) => unknown>;
-    const originals = new Map<SessionAppendMethodName, (...args: unknown[]) => unknown>();
-
-    for (const methodName of SESSION_APPEND_METHODS) {
-        const original = target[methodName];
-        if (typeof original !== "function") {
-            continue;
-        }
-        originals.set(methodName, original);
-        target[methodName] = function (this: SessionManager, ...args: unknown[]): unknown {
-            const result = original.apply(this, args);
-            onAppend();
-            return result;
-        };
-    }
-
-    return () => {
-        for (const [methodName, original] of originals) {
-            target[methodName] = original;
-        }
-        originals.clear();
-    };
-}
-
-function toModelInfo(model: SessionModelInfo): SessionModelInfo {
-    return {
-        provider: model.provider,
-        id: model.id,
-        name: model.name,
-        contextWindow: model.contextWindow,
-        reasoning: model.reasoning,
-    };
-}
 
 /**
  * Structural adapter between the SDK `AgentSession` and the narrow {@link ManagedSession}
@@ -116,8 +76,34 @@ class AgentSessionAdapter implements ManagedSession {
         this.session = session;
     }
 
-    getName(): string | null {
-        return this.session.sessionName ?? null;
+    async abort(): Promise<void> {
+        await this.session.abort();
+    }
+
+    async bindExtensions(bindings: ManagedExtensionBindings): Promise<void> {
+        await this.session.bindExtensions({ ...bindings, mode: "rpc" });
+    }
+
+    clearQueue() {
+        return this.session.clearQueue();
+    }
+
+    async compact(customInstructions?: string): Promise<CompactionResult> {
+        return customInstructions === undefined
+            ? await this.session.compact()
+            : await this.session.compact(customInstructions);
+    }
+
+    async followUp(text: string, images?: ImageContent[]) {
+        return await this.session.followUp(text, images, { source: "rpc" });
+    }
+
+    getAvailableModels(): readonly SessionModelInfo[] {
+        return this.session.modelRuntime.getAvailableSnapshot().map(toModelInfo);
+    }
+
+    getAvailableThinkingLevels(): readonly ThinkingLevel[] {
+        return this.session.getAvailableThinkingLevels();
     }
 
     getCwd(): string {
@@ -135,16 +121,22 @@ class AgentSessionAdapter implements ManagedSession {
         return this.session.sessionManager.getEntryCount() + (header !== null ? 1 : 0);
     }
 
-    onEntryAppended(listener: () => void): () => void {
-        return observeSessionManagerAppends(this.session.sessionManager, listener);
+    getName(): null | string {
+        return this.session.sessionName ?? null;
     }
 
     getState(): ManagedSessionState {
         const model = this.session.model;
         const routed = this.session.routedModel;
         return {
-            model: model === undefined ? null : toModelInfo(model),
+            autoCompactionEnabled: this.session.autoCompactionEnabled,
             contextUsage: this.session.getContextUsage() ?? null,
+            followUpMessages: this.session.getFollowUpMessages(),
+            followUpMode: this.session.followUpMode,
+            isCompacting: this.session.isCompacting,
+            isStreaming: this.session.isStreaming,
+            messageCount: this.session.messages.length,
+            model: model === undefined ? null : toModelInfo(model),
             routedModel:
                 routed === undefined
                     ? null
@@ -152,62 +144,28 @@ class AgentSessionAdapter implements ManagedSession {
                           model: toModelInfo(routed.model),
                           ...(routed.thinkingLevel === undefined ? {} : { thinkingLevel: routed.thinkingLevel }),
                       },
-            thinkingLevel: this.session.thinkingLevel,
-            isStreaming: this.session.isStreaming,
-            isCompacting: this.session.isCompacting,
-            steeringMode: this.session.steeringMode,
-            followUpMode: this.session.followUpMode,
-            autoCompactionEnabled: this.session.autoCompactionEnabled,
-            messageCount: this.session.messages.length,
             steeringMessages: this.session.getSteeringMessages(),
-            followUpMessages: this.session.getFollowUpMessages(),
+            steeringMode: this.session.steeringMode,
+            thinkingLevel: this.session.thinkingLevel,
         };
     }
 
-    subscribe(listener: Parameters<ManagedSession["subscribe"]>[0]): () => void {
-        return this.session.subscribe(listener);
-    }
-
-    async bindExtensions(bindings: ManagedExtensionBindings): Promise<void> {
-        await this.session.bindExtensions({ ...bindings, mode: "rpc" });
+    onEntryAppended(listener: () => void): () => void {
+        return observeSessionManagerAppends(this.session.sessionManager, listener);
     }
 
     async prompt(text: string, options: ManagedPromptOptions): Promise<void> {
         const promptOptions: PromptOptions = {
-            source: "rpc",
             preflightResult: options.preflightResult,
+            source: "rpc",
             ...(options.images === undefined ? {} : { images: options.images }),
             ...(options.streamingBehavior === undefined ? {} : { streamingBehavior: options.streamingBehavior }),
         };
         await this.session.prompt(text, promptOptions);
     }
 
-    async steer(text: string, images?: ImageContent[]) {
-        return await this.session.steer(text, images, { source: "rpc" });
-    }
-
-    async followUp(text: string, images?: ImageContent[]) {
-        return await this.session.followUp(text, images, { source: "rpc" });
-    }
-
-    async abort(): Promise<void> {
-        await this.session.abort();
-    }
-
-    clearQueue() {
-        return this.session.clearQueue();
-    }
-
-    async waitForIdle(): Promise<void> {
-        await this.session.waitForIdle();
-    }
-
     async reload(): Promise<void> {
         await this.session.reload();
-    }
-
-    getAvailableModels(): readonly SessionModelInfo[] {
-        return this.session.modelRuntime.getAvailableSnapshot().map(toModelInfo);
     }
 
     async setModel(provider: string, modelId: string): Promise<SessionModelInfo> {
@@ -221,22 +179,24 @@ class AgentSessionAdapter implements ManagedSession {
         return toModelInfo(model);
     }
 
-    getAvailableThinkingLevels(): readonly ThinkingLevel[] {
-        return this.session.getAvailableThinkingLevels();
+    setSessionName(name: string): void {
+        this.session.setSessionName(name);
     }
 
     setThinkingLevel(level: ThinkingLevel): void {
         this.session.setThinkingLevel(level);
     }
 
-    setSessionName(name: string): void {
-        this.session.setSessionName(name);
+    async steer(text: string, images?: ImageContent[]) {
+        return await this.session.steer(text, images, { source: "rpc" });
     }
 
-    async compact(customInstructions?: string): Promise<CompactionResult> {
-        return customInstructions === undefined
-            ? await this.session.compact()
-            : await this.session.compact(customInstructions);
+    subscribe(listener: Parameters<ManagedSession["subscribe"]>[0]): () => void {
+        return this.session.subscribe(listener);
+    }
+
+    async waitForIdle(): Promise<void> {
+        await this.session.waitForIdle();
     }
 }
 
@@ -253,8 +213,8 @@ export function createPiRuntimeFactory(options: PiRuntimeFactoryOptions = {}): R
 
     const createRuntime: CreateAgentSessionRuntimeFactory = async ({ cwd, sessionManager, sessionStartEvent }) => {
         const services = await createAgentSessionServices({
-            cwd,
             agentDir,
+            cwd,
             resourceLoaderOptions: {
                 ...options.resourceLoaderOptions,
                 extensionFactories: [
@@ -289,16 +249,56 @@ export function createPiRuntimeFactory(options: PiRuntimeFactoryOptions = {}): R
 
         return {
             ...result,
-            services,
             diagnostics: services.diagnostics,
+            services,
         };
     };
 
     return async ({ cwd, sessionManager }) => {
-        const runtime = await createAgentSessionRuntime(createRuntime, { cwd, agentDir, sessionManager });
+        const runtime = await createAgentSessionRuntime(createRuntime, { agentDir, cwd, sessionManager });
         return {
-            session: new AgentSessionAdapter(runtime.session),
             dispose: () => runtime.dispose(),
+            session: new AgentSessionAdapter(runtime.session),
         };
+    };
+}
+
+/**
+ * Wrap all 11 public entry-appending methods on `SessionManager` so silent SDK writes
+ * (`setLabel`, `ctx.setModel`, `_recordModelSelection`, `_flushPendingBashMessages`, etc.) notify
+ * listeners synchronously without missing writes that emit no `AgentSessionEvent`.
+ */
+export function observeSessionManagerAppends(sessionManager: SessionManager, onAppend: () => void): () => void {
+    const target = sessionManager as unknown as Record<SessionAppendMethodName, (...args: unknown[]) => unknown>;
+    const originals = new Map<SessionAppendMethodName, (...args: unknown[]) => unknown>();
+
+    for (const methodName of SESSION_APPEND_METHODS) {
+        const original = target[methodName];
+        if (typeof original !== "function") {
+            continue;
+        }
+        originals.set(methodName, original);
+        target[methodName] = function (this: SessionManager, ...args: unknown[]): unknown {
+            const result = original.apply(this, args);
+            onAppend();
+            return result;
+        };
+    }
+
+    return () => {
+        for (const [methodName, original] of originals) {
+            target[methodName] = original;
+        }
+        originals.clear();
+    };
+}
+
+function toModelInfo(model: SessionModelInfo): SessionModelInfo {
+    return {
+        contextWindow: model.contextWindow,
+        id: model.id,
+        name: model.name,
+        provider: model.provider,
+        reasoning: model.reasoning,
     };
 }

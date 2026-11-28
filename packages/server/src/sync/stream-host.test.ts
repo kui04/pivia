@@ -3,18 +3,24 @@ import {
     isRecord,
     parseSyncEpoch,
     parseSyncSeq,
-    WS_CLOSE_CODE,
     type SyncCursor,
     type SyncEpoch,
     type SyncFrame,
     type SyncSeq,
+    WS_CLOSE_CODE,
 } from "@pivia/protocol";
 import { describe, expect, it } from "vitest";
 
-import { ReplayRingBuffer } from "./replay-buffer.ts";
-import { SyncStreamHost } from "./stream-host.ts";
 import type { SyncTransportClient } from "./ws-guard.ts";
 
+import { ReplayRingBuffer } from "./replay-buffer.ts";
+import { SyncStreamHost } from "./stream-host.ts";
+
+type TestDelta = { readonly value: string };
+
+type TestFrame = SyncFrame<"test", TestSnapshot, TestDelta>;
+
+type TestSnapshot = { readonly items: readonly string[] };
 function epoch<D extends string>(raw: string): SyncEpoch<D> {
     const parsed = parseSyncEpoch<D>(raw);
     if (parsed === null) {
@@ -22,7 +28,6 @@ function epoch<D extends string>(raw: string): SyncEpoch<D> {
     }
     return parsed;
 }
-
 function seq<D extends string>(raw: number): SyncSeq<D> {
     const parsed = parseSyncSeq<D>(raw);
     if (parsed === null) {
@@ -31,22 +36,21 @@ function seq<D extends string>(raw: number): SyncSeq<D> {
     return parsed;
 }
 
-type TestSnapshot = { readonly items: readonly string[] };
-type TestDelta = { readonly value: string };
-type TestFrame = SyncFrame<"test", TestSnapshot, TestDelta>;
-
 const parseTestFrame = createSyncFrameParser<"test", TestSnapshot, TestDelta>({
+    parseDelta: (raw) => (isRecord(raw) && typeof raw["value"] === "string" ? { value: raw["value"] } : null),
     parseSnapshot: (raw) =>
         isRecord(raw) && Array.isArray(raw["items"]) && raw["items"].every((v) => typeof v === "string")
             ? { items: raw["items"] }
             : null,
-    parseDelta: (raw) => (isRecord(raw) && typeof raw["value"] === "string" ? { value: raw["value"] } : null),
 });
 
 function createMockTransport() {
     const frames: TestFrame[] = [];
     const closed: Array<{ readonly code: number; readonly reason: string }> = [];
     const client: SyncTransportClient = {
+        close(code, reason) {
+            closed.push({ code, reason });
+        },
         sendRaw(raw) {
             const parsed = parseTestFrame(JSON.parse(raw) as unknown);
             if (parsed === null) {
@@ -54,11 +58,8 @@ function createMockTransport() {
             }
             frames.push(parsed);
         },
-        close(code, reason) {
-            closed.push({ code, reason });
-        },
     };
-    return { client, frames, closed };
+    return { client, closed, frames };
 }
 
 describe("SyncStreamHost", () => {
@@ -79,18 +80,18 @@ describe("SyncStreamHost", () => {
         const detach = host.attach(c1.client, { cursor: { epoch: e1, seq: seq<"test">(1) } });
         expect(c1.frames).toEqual([
             {
-                type: "sync:replay",
                 cursor: { epoch: e1, seq: 2 },
+                deltas: [{ payload: { value: "b" }, seq: 2 }],
                 fromSeq: 1,
-                deltas: [{ seq: 2, payload: { value: "b" } }],
+                type: "sync:replay",
             },
         ]);
 
         host.publish({ value: "c" });
         expect(c1.frames[1]).toEqual({
-            type: "sync:delta",
             cursor: { epoch: e1, seq: 3 },
             delta: { value: "c" },
+            type: "sync:delta",
         });
         detach();
         expect(host.subscriberCount).toBe(0);
@@ -101,7 +102,7 @@ describe("SyncStreamHost", () => {
         const buffer = new ReplayRingBuffer<"test", TestDelta>({ epoch: e1 });
         const items: string[] = [];
 
-        const snapshotGate = Promise.withResolvers<{ items: readonly string[]; cursor: SyncCursor<"test"> }>();
+        const snapshotGate = Promise.withResolvers<{ cursor: SyncCursor<"test">; items: readonly string[] }>();
         const host = new SyncStreamHost<"test", TestSnapshot, TestDelta>({
             buffer,
             getSnapshot: async () => {
@@ -125,13 +126,13 @@ describe("SyncStreamHost", () => {
         const snapshotItems = [...items];
         mutate("third");
 
-        snapshotGate.resolve({ items: snapshotItems, cursor: cursorAtSnapshot });
+        snapshotGate.resolve({ cursor: cursorAtSnapshot, items: snapshotItems });
         await Promise.resolve();
         await Promise.resolve();
 
         expect(c1.frames).toEqual([
-            { type: "sync:snapshot", cursor: { epoch: e1, seq: 2 }, snapshot: { items: ["first", "second"] } },
-            { type: "sync:delta", cursor: { epoch: e1, seq: 3 }, delta: { value: "third" } },
+            { cursor: { epoch: e1, seq: 2 }, snapshot: { items: ["first", "second"] }, type: "sync:snapshot" },
+            { cursor: { epoch: e1, seq: 3 }, delta: { value: "third" }, type: "sync:delta" },
         ]);
     });
 
@@ -141,11 +142,11 @@ describe("SyncStreamHost", () => {
         const gate = Promise.withResolvers<void>();
         const host = new SyncStreamHost<"test", TestSnapshot, TestDelta>({
             buffer,
-            maxPendingPerClient: 2,
             getSnapshot: async () => {
                 await gate.promise;
                 return { cursor: buffer.currentCursor, snapshot: { items: [] } };
             },
+            maxPendingPerClient: 2,
         });
 
         const c1 = createMockTransport();
@@ -158,7 +159,7 @@ describe("SyncStreamHost", () => {
         await Promise.resolve();
         await Promise.resolve();
 
-        expect(c1.frames).toEqual([{ type: "sync:resync", reason: "buffer_evicted" }]);
+        expect(c1.frames).toEqual([{ reason: "buffer_evicted", type: "sync:resync" }]);
         expect(c1.closed).toEqual([{ code: WS_CLOSE_CODE.normal, reason: "Handshake resync required" }]);
         expect(host.subscriberCount).toBe(0);
 

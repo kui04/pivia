@@ -1,5 +1,4 @@
 import { PassThrough } from "node:stream";
-
 import { describe, expect, it } from "vitest";
 
 import { createLogger, isLogLevel } from "./logger.ts";
@@ -12,7 +11,7 @@ describe("createLogger", () => {
             chunks.push(chunk.toString("utf8"));
         });
 
-        const logger = createLogger({ level: "info", destination: stream });
+        const logger = createLogger({ destination: stream, level: "info" });
         logger.debug({ hidden: true }, "ignored");
         logger.info({ port: 3141 }, "listening");
 

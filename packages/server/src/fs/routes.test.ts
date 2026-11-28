@@ -1,8 +1,8 @@
+import type { DirectoryListResponse } from "@pivia/protocol";
+
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-
-import type { DirectoryListResponse } from "@pivia/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { buildApp } from "../app.ts";
@@ -21,7 +21,7 @@ describe("fs routes", () => {
         }
         let dir = tempDirs.pop();
         while (dir !== undefined) {
-            rmSync(dir, { recursive: true, force: true });
+            rmSync(dir, { force: true, recursive: true });
             dir = tempDirs.pop();
         }
     });
@@ -42,18 +42,18 @@ describe("fs routes", () => {
         const sessionDir = join(root, "sessions");
         mkdirSync(sessionDir, { recursive: true });
         const logger = createLogger({ level: "silent" });
-        const catalog = new SessionCatalog({ sessionDir, agentDir: root, cwd: root, env: {}, logger });
+        const catalog = new SessionCatalog({ agentDir: root, cwd: root, env: {}, logger, sessionDir });
         const app = buildApp({
-            logger,
             auth: { password: "secret" },
+            logger,
             sessions: catalog,
         });
         apps.push(app);
         return {
             app,
-            root: realpathSync(root),
-            browseRoot: realpathSync(browseRoot),
             authHeaders: { authorization: "Bearer secret" },
+            browseRoot: realpathSync(browseRoot),
+            root: realpathSync(root),
         };
     }
 
@@ -67,30 +67,30 @@ describe("fs routes", () => {
         expect(unauthenticated.statusCode).toBe(401);
 
         const defaultRes = await fixture.app.inject({
+            headers: fixture.authHeaders,
             method: "GET",
             url: "/api/fs/directories",
-            headers: fixture.authHeaders,
         });
         expect(defaultRes.statusCode).toBe(200);
         expect(defaultRes.json<DirectoryListResponse>().path).toBe(realpathSync(process.cwd()));
 
         const listRes = await fixture.app.inject({
+            headers: fixture.authHeaders,
             method: "GET",
             url: `/api/fs/directories?path=${encodeURIComponent(fixture.browseRoot)}`,
-            headers: fixture.authHeaders,
         });
         expect(listRes.statusCode).toBe(200);
         expect(listRes.json<DirectoryListResponse>()).toEqual({
-            path: fixture.browseRoot,
-            parent: dirname(fixture.browseRoot),
             directories: [".hidden", "alpha", "Beta", "symlink-dir"],
+            parent: dirname(fixture.browseRoot),
+            path: fixture.browseRoot,
             truncated: false,
         });
 
         const rootRes = await fixture.app.inject({
+            headers: fixture.authHeaders,
             method: "GET",
             url: `/api/fs/directories?path=${encodeURIComponent("/")}`,
-            headers: fixture.authHeaders,
         });
         expect(rootRes.statusCode).toBe(200);
         expect(rootRes.json<DirectoryListResponse>().parent).toBeNull();
@@ -105,9 +105,9 @@ describe("fs routes", () => {
         }
 
         const res = await fixture.app.inject({
+            headers: fixture.authHeaders,
             method: "GET",
             url: `/api/fs/directories?path=${encodeURIComponent(large)}`,
-            headers: fixture.authHeaders,
         });
         expect(res.statusCode).toBe(200);
         const listing = res.json<DirectoryListResponse>();
@@ -120,26 +120,26 @@ describe("fs routes", () => {
         const fixture = createFixture();
 
         const relative = await fixture.app.inject({
+            headers: fixture.authHeaders,
             method: "GET",
             url: "/api/fs/directories?path=relative/dir",
-            headers: fixture.authHeaders,
         });
         expect(relative.statusCode).toBe(400);
         expect(relative.json()).toMatchObject({ error: "invalid_request" });
 
         const missing = await fixture.app.inject({
+            headers: fixture.authHeaders,
             method: "GET",
             url: `/api/fs/directories?path=${encodeURIComponent(join(fixture.root, "missing"))}`,
-            headers: fixture.authHeaders,
         });
         expect(missing.statusCode).toBe(404);
         expect(missing.json()).toMatchObject({ error: "directory_not_found" });
 
         const filePath = join(fixture.browseRoot, "notes.txt");
         const notDir = await fixture.app.inject({
+            headers: fixture.authHeaders,
             method: "GET",
             url: `/api/fs/directories?path=${encodeURIComponent(filePath)}`,
-            headers: fixture.authHeaders,
         });
         expect(notDir.statusCode).toBe(400);
         expect(notDir.json()).toMatchObject({ error: "invalid_request" });

@@ -1,16 +1,17 @@
+import type { FastifyInstance, FastifyReply } from "fastify";
+
 import {
     API_PATH_PREFIX,
-    HTTP_ENDPOINTS,
-    PUBLIC_API_PATHS,
-    WS_PATH_PREFIX,
-    assertNever,
     type ApiErrorCode,
+    assertNever,
     type AuthLoginRequest,
     type AuthLoginResponse,
     type AuthLogoutResponse,
     type AuthStatusResponse,
+    HTTP_ENDPOINTS,
+    PUBLIC_API_PATHS,
+    WS_PATH_PREFIX,
 } from "@pivia/protocol";
-import type { FastifyInstance, FastifyReply } from "fastify";
 
 import { sendApiError, sendWsUpgradeError } from "../http/errors.ts";
 import { type AuthService, SESSION_COOKIE_NAME } from "./service.ts";
@@ -18,32 +19,13 @@ import { type AuthService, SESSION_COOKIE_NAME } from "./service.ts";
 const PUBLIC_PATHS: ReadonlySet<string> = new Set(PUBLIC_API_PATHS);
 
 const LOGIN_BODY_SCHEMA = {
-    type: "object",
-    required: ["password"],
     additionalProperties: false,
     properties: {
-        password: { type: "string", minLength: 1 },
+        password: { minLength: 1, type: "string" },
     },
+    required: ["password"],
+    type: "object",
 } as const;
-
-function stripQuery(url: string): string {
-    const qIndex = url.indexOf("?");
-    return qIndex === -1 ? url : url.slice(0, qIndex);
-}
-
-/** Auth failures on WebSocket paths must not leave the rejected socket in a keep-alive pool. */
-function sendAuthError(
-    pathname: string,
-    reply: FastifyReply,
-    statusCode: number,
-    error: ApiErrorCode,
-    message: string,
-): FastifyReply {
-    if (pathname.startsWith(WS_PATH_PREFIX)) {
-        return sendWsUpgradeError(reply, statusCode, error, message);
-    }
-    return sendApiError(reply, statusCode, error, message);
-}
 
 /** Register authentication request guards and `/api/auth*` endpoints. */
 export function registerAuthRoutes(app: FastifyInstance, authService: AuthService): void {
@@ -62,6 +44,9 @@ export function registerAuthRoutes(app: FastifyInstance, authService: AuthServic
         }
 
         switch (result.reason) {
+            case "invalid_bearer":
+                request.log.warn({ clientIp: request.ip, pathname }, "invalid bearer credential");
+                return sendAuthError(pathname, reply, 401, "unauthorized", "Authentication required.");
             case "rate_limited":
                 request.log.warn({ clientIp: request.ip, pathname }, "authentication rate-limited");
                 reply.header("Retry-After", String(result.retryAfterSeconds));
@@ -72,9 +57,6 @@ export function registerAuthRoutes(app: FastifyInstance, authService: AuthServic
                     "rate_limited",
                     "Too many failed authentication attempts. Try again later.",
                 );
-            case "invalid_bearer":
-                request.log.warn({ clientIp: request.ip, pathname }, "invalid bearer credential");
-                return sendAuthError(pathname, reply, 401, "unauthorized", "Authentication required.");
             case "unauthenticated":
                 return sendAuthError(pathname, reply, 401, "unauthorized", "Authentication required.");
             default:
@@ -84,13 +66,19 @@ export function registerAuthRoutes(app: FastifyInstance, authService: AuthServic
 
     app.get(HTTP_ENDPOINTS.authStatus.pattern, (request, reply): AuthStatusResponse | FastifyReply => {
         if (!authService.authRequired) {
-            return { authRequired: false, authenticated: true };
+            return { authenticated: true, authRequired: false };
         }
         const result = authService.authenticateRequest(request, request.ip);
         if (result.authenticated) {
-            return { authRequired: true, authenticated: true };
+            return { authenticated: true, authRequired: true };
         }
         switch (result.reason) {
+            case "invalid_bearer":
+                request.log.warn(
+                    { clientIp: request.ip, pathname: HTTP_ENDPOINTS.authStatus.pattern },
+                    "invalid bearer credential",
+                );
+                return { authenticated: false, authRequired: true };
             case "rate_limited":
                 request.log.warn(
                     { clientIp: request.ip, pathname: HTTP_ENDPOINTS.authStatus.pattern },
@@ -103,14 +91,8 @@ export function registerAuthRoutes(app: FastifyInstance, authService: AuthServic
                     "rate_limited",
                     "Too many failed authentication attempts. Try again later.",
                 );
-            case "invalid_bearer":
-                request.log.warn(
-                    { clientIp: request.ip, pathname: HTTP_ENDPOINTS.authStatus.pattern },
-                    "invalid bearer credential",
-                );
-                return { authRequired: true, authenticated: false };
             case "unauthenticated":
-                return { authRequired: true, authenticated: false };
+                return { authenticated: false, authRequired: true };
             default:
                 return assertNever(result);
         }
@@ -151,4 +133,23 @@ export function registerAuthRoutes(app: FastifyInstance, authService: AuthServic
         authService.clearSessionCookie(reply);
         return { authenticated: false };
     });
+}
+
+/** Auth failures on WebSocket paths must not leave the rejected socket in a keep-alive pool. */
+function sendAuthError(
+    pathname: string,
+    reply: FastifyReply,
+    statusCode: number,
+    error: ApiErrorCode,
+    message: string,
+): FastifyReply {
+    if (pathname.startsWith(WS_PATH_PREFIX)) {
+        return sendWsUpgradeError(reply, statusCode, error, message);
+    }
+    return sendApiError(reply, statusCode, error, message);
+}
+
+function stripQuery(url: string): string {
+    const qIndex = url.indexOf("?");
+    return qIndex === -1 ? url : url.slice(0, qIndex);
 }

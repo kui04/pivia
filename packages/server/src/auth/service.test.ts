@@ -28,8 +28,8 @@ describe("AuthService", () => {
         expect(() => new AuthService({ password: "secret", sessionTtlMs: 0 })).toThrow();
         expect(() => new AuthService({ password: "secret", sessionTtlMs: 999 })).toThrow();
         expect(() => new AuthService({ password: "secret", sessionTtlMs: Number.NaN })).toThrow();
-        expect(() => new AuthService({ password: "secret", maxFailures: 0 })).toThrow();
-        expect(() => new AuthService({ password: "secret", maxFailures: 1.5 })).toThrow();
+        expect(() => new AuthService({ maxFailures: 0, password: "secret" })).toThrow();
+        expect(() => new AuthService({ maxFailures: 1.5, password: "secret" })).toThrow();
         expect(() => new AuthService({ password: "secret", rateWindowMs: 0 })).toThrow();
         expect(() => new AuthService({ password: "secret", rateWindowMs: -100 })).toThrow();
     });
@@ -37,9 +37,9 @@ describe("AuthService", () => {
     it("creates, validates, expires, and revokes sessions", () => {
         let now = 1_000;
         const auth = new AuthService({
+            nowMs: () => now,
             password: "secret-password",
             sessionTtlMs: 5_000,
-            nowMs: () => now,
         });
 
         const login = auth.login("secret-password", "10.0.0.1");
@@ -85,10 +85,10 @@ describe("AuthService", () => {
     it("rate-limits repeated failures per client and clears accumulated failures on success", () => {
         let now = 0;
         const auth = new AuthService({
-            password: "secret",
             maxFailures: 3,
-            rateWindowMs: 30_000,
             nowMs: () => now,
+            password: "secret",
+            rateWindowMs: 30_000,
         });
 
         expect(auth.login("bad", "client-a")).toEqual({ ok: false, reason: "invalid_credentials" });
@@ -114,10 +114,10 @@ describe("AuthService", () => {
     it("bounds stored failure buckets across many distinct clients", () => {
         let now = 0;
         const auth = new AuthService({
-            password: "secret",
             maxFailures: 1,
-            rateWindowMs: 60_000,
             nowMs: () => now,
+            password: "secret",
+            rateWindowMs: 60_000,
         });
 
         for (let i = 0; i < 1030; i += 1) {

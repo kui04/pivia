@@ -1,68 +1,20 @@
+import type { Delivery, SequencedDelta, SyncFrame, SyncHandshake, SyncServerResyncReason } from "./stream.ts";
+
 import { isRecord, type JsonDecoder } from "../shared/primitives.ts";
 import { parsePositiveSyncSeq, parseSyncEpoch, parseSyncSeq, parseSyncSeqString, type SyncCursor } from "./clock.ts";
-import type { Delivery, SequencedDelta, SyncFrame, SyncHandshake, SyncServerResyncReason } from "./stream.ts";
 
 export type { JsonDecoder };
 
 const SERVER_RESYNC_REASONS: Readonly<Record<SyncServerResyncReason, true>> = {
-    gap: true,
-    epoch_changed: true,
     buffer_evicted: true,
+    epoch_changed: true,
+    gap: true,
 };
-
-function isServerResyncReason(value: unknown): value is SyncServerResyncReason {
-    return typeof value === "string" && Object.hasOwn(SERVER_RESYNC_REASONS, value);
-}
-
-/** Parse a `{ epoch, seq }` cursor from untrusted JSON, or return `null` when malformed. */
-export function parseSyncCursor<D extends string>(raw: unknown): SyncCursor<D> | null {
-    if (!isRecord(raw)) {
-        return null;
-    }
-    const epoch = parseSyncEpoch<D>(raw.epoch);
-    const seq = parseSyncSeq<D>(raw.seq);
-    if (epoch === null || seq === null) {
-        return null;
-    }
-    return { epoch, seq };
-}
-
-function parsePositiveSyncCursor<D extends string>(raw: unknown): SyncCursor<D> | null {
-    if (!isRecord(raw)) {
-        return null;
-    }
-    const epoch = parseSyncEpoch<D>(raw.epoch);
-    const seq = parsePositiveSyncSeq<D>(raw.seq);
-    if (epoch === null || seq === null) {
-        return null;
-    }
-    return { epoch, seq };
-}
-
-/** Parse a {@link Delivery} payload at a trust boundary using decoders for inline data and HTTP metadata. */
-export function parseDelivery<T, THttpMeta>(
-    raw: unknown,
-    parseData: JsonDecoder<T>,
-    parseMeta: JsonDecoder<THttpMeta>,
-): Delivery<T, THttpMeta> | null {
-    if (!isRecord(raw) || typeof raw.mode !== "string") {
-        return null;
-    }
-    if (raw.mode === "inline") {
-        const data = parseData(raw.data);
-        return data === null ? null : { mode: "inline", data };
-    }
-    if (raw.mode === "http") {
-        const meta = parseMeta(raw.meta);
-        return meta === null ? null : { mode: "http", meta };
-    }
-    return null;
-}
 
 /** Options for {@link createSyncFrameParser}. */
 export interface SyncFrameParserOptions<TSnapshot, TDelta> {
-    readonly parseSnapshot: JsonDecoder<TSnapshot>;
     readonly parseDelta: JsonDecoder<TDelta>;
+    readonly parseSnapshot: JsonDecoder<TSnapshot>;
 }
 
 /**
@@ -74,21 +26,21 @@ export interface SyncFrameParserOptions<TSnapshot, TDelta> {
 export function createSyncFrameParser<D extends string, TSnapshot, TDelta>(
     options: SyncFrameParserOptions<TSnapshot, TDelta>,
 ): JsonDecoder<SyncFrame<D, TSnapshot, TDelta>> {
-    return (raw: unknown): SyncFrame<D, TSnapshot, TDelta> | null => {
+    return (raw: unknown): null | SyncFrame<D, TSnapshot, TDelta> => {
         if (!isRecord(raw) || typeof raw.type !== "string") {
             return null;
         }
         switch (raw.type) {
-            case "sync:snapshot": {
-                const cursor = parseSyncCursor<D>(raw.cursor);
+            case "sync:delta": {
+                const cursor = parsePositiveSyncCursor<D>(raw.cursor);
                 if (cursor === null) {
                     return null;
                 }
-                const snapshot = options.parseSnapshot(raw.snapshot);
-                if (snapshot === null) {
+                const delta = options.parseDelta(raw.delta);
+                if (delta === null) {
                     return null;
                 }
-                return { type: "sync:snapshot", cursor, snapshot };
+                return { cursor, delta, type: "sync:delta" };
             }
             case "sync:replay": {
                 const cursor = parseSyncCursor<D>(raw.cursor);
@@ -113,35 +65,87 @@ export function createSyncFrameParser<D extends string, TSnapshot, TDelta>(
                     if (payload === null) {
                         return null;
                     }
-                    deltas.push({ seq, payload });
+                    deltas.push({ payload, seq });
                     expectedSeq += 1;
                 }
                 if (deltas.length > 0 && expectedSeq - 1 !== cursor.seq) {
                     return null;
                 }
-                return { type: "sync:replay", cursor, fromSeq, deltas };
-            }
-            case "sync:delta": {
-                const cursor = parsePositiveSyncCursor<D>(raw.cursor);
-                if (cursor === null) {
-                    return null;
-                }
-                const delta = options.parseDelta(raw.delta);
-                if (delta === null) {
-                    return null;
-                }
-                return { type: "sync:delta", cursor, delta };
+                return { cursor, deltas, fromSeq, type: "sync:replay" };
             }
             case "sync:resync": {
                 if (!isServerResyncReason(raw.reason)) {
                     return null;
                 }
-                return { type: "sync:resync", reason: raw.reason };
+                return { reason: raw.reason, type: "sync:resync" };
+            }
+            case "sync:snapshot": {
+                const cursor = parseSyncCursor<D>(raw.cursor);
+                if (cursor === null) {
+                    return null;
+                }
+                const snapshot = options.parseSnapshot(raw.snapshot);
+                if (snapshot === null) {
+                    return null;
+                }
+                return { cursor, snapshot, type: "sync:snapshot" };
             }
             default:
                 return null;
         }
     };
+}
+
+/** Encode a generic {@link SyncHandshake} into URL query parameters symmetric with {@link parseSyncHandshakeQuery}. */
+export function encodeSyncHandshakeQuery<D extends string, THint = undefined>(
+    handshake?: SyncHandshake<D, THint>,
+    encodeHint?: (hint: THint, params: URLSearchParams) => void,
+): URLSearchParams {
+    const params = new URLSearchParams();
+    if (handshake === undefined) {
+        return params;
+    }
+    if (handshake.cursor !== undefined) {
+        params.set("epoch", handshake.cursor.epoch);
+        params.set("afterSeq", String(handshake.cursor.seq));
+    }
+    if (handshake.hint !== undefined && encodeHint !== undefined) {
+        encodeHint(handshake.hint, params);
+    }
+    return params;
+}
+
+/** Parse a {@link Delivery} payload at a trust boundary using decoders for inline data and HTTP metadata. */
+export function parseDelivery<T, THttpMeta>(
+    raw: unknown,
+    parseData: JsonDecoder<T>,
+    parseMeta: JsonDecoder<THttpMeta>,
+): Delivery<T, THttpMeta> | null {
+    if (!isRecord(raw) || typeof raw.mode !== "string") {
+        return null;
+    }
+    if (raw.mode === "inline") {
+        const data = parseData(raw.data);
+        return data === null ? null : { data, mode: "inline" };
+    }
+    if (raw.mode === "http") {
+        const meta = parseMeta(raw.meta);
+        return meta === null ? null : { meta, mode: "http" };
+    }
+    return null;
+}
+
+/** Parse a `{ epoch, seq }` cursor from untrusted JSON, or return `null` when malformed. */
+export function parseSyncCursor<D extends string>(raw: unknown): null | SyncCursor<D> {
+    if (!isRecord(raw)) {
+        return null;
+    }
+    const epoch = parseSyncEpoch<D>(raw.epoch);
+    const seq = parseSyncSeq<D>(raw.seq);
+    if (epoch === null || seq === null) {
+        return null;
+    }
+    return { epoch, seq };
 }
 
 /**
@@ -167,21 +171,18 @@ export function parseSyncHandshakeQuery<D extends string, THint = undefined>(
     };
 }
 
-/** Encode a generic {@link SyncHandshake} into URL query parameters symmetric with {@link parseSyncHandshakeQuery}. */
-export function encodeSyncHandshakeQuery<D extends string, THint = undefined>(
-    handshake?: SyncHandshake<D, THint>,
-    encodeHint?: (hint: THint, params: URLSearchParams) => void,
-): URLSearchParams {
-    const params = new URLSearchParams();
-    if (handshake === undefined) {
-        return params;
+function isServerResyncReason(value: unknown): value is SyncServerResyncReason {
+    return typeof value === "string" && Object.hasOwn(SERVER_RESYNC_REASONS, value);
+}
+
+function parsePositiveSyncCursor<D extends string>(raw: unknown): null | SyncCursor<D> {
+    if (!isRecord(raw)) {
+        return null;
     }
-    if (handshake.cursor !== undefined) {
-        params.set("epoch", handshake.cursor.epoch);
-        params.set("afterSeq", String(handshake.cursor.seq));
+    const epoch = parseSyncEpoch<D>(raw.epoch);
+    const seq = parsePositiveSyncSeq<D>(raw.seq);
+    if (epoch === null || seq === null) {
+        return null;
     }
-    if (handshake.hint !== undefined && encodeHint !== undefined) {
-        encodeHint(handshake.hint, params);
-    }
-    return params;
+    return { epoch, seq };
 }
