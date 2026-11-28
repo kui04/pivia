@@ -29,6 +29,7 @@ export { Image, type ImageProps } from "./Image";
 export { ImageViewer, type ImageViewerProps } from "./ImageViewer";
 export { Input, type InputProps } from "./Input";
 export { LoadingIndicator, type LoadingIndicatorProps } from "./LoadingIndicator";
+export { Markdown, type MarkdownProps } from "./Markdown";
 export { Menu, MenuItem, type MenuItemProps, type MenuProps, MenuSeparator, type MenuSeparatorProps } from "./Menu";
 export {
     Popover,

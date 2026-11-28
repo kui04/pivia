@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 
 import { Check, Copy, WrapText, X } from "lucide-react";
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, startTransition, useEffect, useMemo, useState } from "react";
 
 import { Clipboard, cn } from "@/lib";
 
@@ -90,7 +90,12 @@ function CodeBlockInner({
         highlight(source.code, source.grammar.id, { signal: controller.signal }).then(
             (lines) => {
                 if (!controller.signal.aborted && lines !== undefined) {
-                    setHighlighted({ lines, source });
+                    // The worker owns the expensive tokenization. Committing the tokens is
+                    // low priority so a streaming message keeps the frame budget; the
+                    // highlight settles when React has time, or when the stream ends.
+                    startTransition(() => {
+                        setHighlighted({ lines, source });
+                    });
                 }
             },
             () => undefined,
