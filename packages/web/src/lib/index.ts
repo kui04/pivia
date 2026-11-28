@@ -6,6 +6,7 @@
  * own entry points because they are subsystems rather than helpers.
  */
 export { stripAnsi } from "./ansi";
+export { isImeComposition, normalizeWheelDelta, prefersReducedMotion } from "./browser";
 export { Clipboard } from "./clipboard";
 export { cn } from "./cn";
 export { Formatter } from "./format";
@@ -24,7 +25,4 @@ export {
     type FontRole,
 } from "./fonts";
 export { Fuzzy, type FuzzyMatch } from "./fuzzy";
-export { isImeComposition } from "./ime";
 export { createLog, Log, type LogLevel, type LogOptions } from "./log";
-export { prefersReducedMotion } from "./motion";
-export { normalizeWheelDelta } from "./wheel";

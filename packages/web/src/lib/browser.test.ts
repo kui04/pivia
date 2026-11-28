@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isImeComposition } from "./ime";
+import { isImeComposition } from "./browser";
 
 /** Builds only the fields the helper reads, because the Node test project has no DOM. */
 function keyEvent(fields: { isComposing?: boolean; keyCode?: number }): KeyboardEvent {
