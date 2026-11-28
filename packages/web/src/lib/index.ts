@@ -6,3 +6,4 @@
  */
 export { Clipboard } from "./clipboard";
 export { cn } from "./cn";
+export { createLog, Log, type LogLevel, type LogOptions } from "./log";
