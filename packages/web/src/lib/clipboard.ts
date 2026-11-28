@@ -1,5 +1,5 @@
 /** Clipboard actions used by copy controls. */
-export type Clipboard = {
+export type ClipboardActions = {
     /** Writes plain text; rejects with a plain Error when both paths fail. */
     copy(text: string): Promise<void>;
 };
@@ -16,7 +16,7 @@ export type Clipboard = {
  */
 async function copy(text: string): Promise<void> {
     // `clipboard` is absent on insecure origins, but the DOM types declare it always present.
-    const clipboard = navigator.clipboard as globalThis.Clipboard | undefined;
+    const clipboard = navigator.clipboard as Clipboard | undefined;
     if (clipboard !== undefined && typeof clipboard.writeText === "function") {
         try {
             await clipboard.writeText(text);
@@ -66,4 +66,4 @@ function copyWithExecCommand(text: string): boolean {
 }
 
 /** The app-wide clipboard action. */
-export const Clipboard: Clipboard = { copy };
+export const Clipboard: ClipboardActions = { copy };
