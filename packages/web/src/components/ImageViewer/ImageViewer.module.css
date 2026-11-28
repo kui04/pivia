@@ -177,9 +177,9 @@
 }
 
 /*
- * The canvas stays one class deep: it is the wrapper of a third-party component. global.css
- * rings a focused `[tabindex]` element and `.canvas:focus-visible` at the same (0,2,0)
- * specificity; this module loads later, so the inset ring wins by load order.
+ * The canvas stays one class deep: it is the wrapper of a third-party component. The negative
+ * offset keeps its focus ring inside the full-screen popup, so the popup's clipping does not cut
+ * the ring.
  */
 .canvas {
     width: 100%;

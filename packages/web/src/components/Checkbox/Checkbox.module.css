@@ -14,7 +14,7 @@
  *   └─ .indicator
  *   (plus the top-level .indicator > svg rule that draws the 12px check)
  *
- * The focus rule lives in global.css: Base UI keeps focus on .box, not the hidden input.
+ * Base UI keeps focus on .box, not the hidden input, so the browser draws the ring here.
  */
 .row {
     display: flex;
@@ -54,8 +54,8 @@
 }
 
 /*
- * The box stays top-level so its rules keep one class of specificity and the document focus rule
- * in global.css draws its ring. Base UI keeps focus on this span, not the hidden input.
+ * The box stays top-level so its rules keep one class of specificity. Base UI keeps focus on this
+ * span, not the hidden input, so the browser draws the ring here.
  */
 .box {
     display: inline-flex;

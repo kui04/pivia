@@ -4,7 +4,6 @@
  * The markup this file styles:
  *
  *   .trigger                    the button around the image when `onOpen` is set
- *   └─ &:focus-visible
  *   .image                      the root, or the img inside .trigger; merges the caller classes
  */
 .trigger {
@@ -19,11 +18,6 @@
     line-height: 0;
     overflow: hidden;
     vertical-align: middle;
-
-    &:focus-visible {
-        outline: var(--border-width-strong) solid var(--color-primary);
-        outline-offset: var(--space-2);
-    }
 }
 
 /*

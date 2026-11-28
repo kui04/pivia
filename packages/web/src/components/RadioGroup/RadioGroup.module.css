@@ -11,7 +11,7 @@
  *       │   └─ .indicator       the dot, hidden while unchecked
  *       └─ .label               dims when the control is disabled
  *
- * The focus rule lives in global.css: Base UI keeps focus on .control, not the hidden input.
+ * Base UI keeps focus on .control, not the hidden input, so the browser draws the ring here.
  */
 
 .group {
@@ -39,8 +39,8 @@
 }
 
 /*
- * The control stays top-level so its rules keep one class of specificity and the document focus
- * rule in global.css draws its ring. Base UI keeps focus on this span, not the hidden input.
+ * The control stays top-level so its rules keep one class of specificity. Base UI keeps focus on
+ * this span, not the hidden input, so the browser draws the ring here.
  */
 .control {
     display: inline-flex;

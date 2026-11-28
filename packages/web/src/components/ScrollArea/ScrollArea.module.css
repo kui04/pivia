@@ -17,9 +17,9 @@
     height: 100%;
 
     /*
-     * global.css sets the ring at (0,2,0); this selector is (0,3,0), so the ring stays inside
-     * the viewport when the root clips its corners. The bars still paint over the ring's right
-     * and bottom edges.
+     * The viewport is the scrollable element, so the focus ring would sit on its border box. The
+     * negative offset keeps the ring inside when the root clips its corners. The bars still paint
+     * over the ring's right and bottom edges.
      */
     &[tabindex]:focus-visible {
         outline-offset: calc(-1 * var(--border-width-strong));

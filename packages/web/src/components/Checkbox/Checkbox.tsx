@@ -27,7 +27,7 @@ export type CheckboxProps = {
  * A labelled checkbox built on Base UI Checkbox. The 16px box draws its 12px
  * check directly, because an Icon box would repeat the control box. The label is
  * a real `<label>`, so the text and the box share one hit area; Base UI keeps
- * focus on the visible span, so the document focus rule draws its ring there.
+ * focus on the visible span, so the browser draws its ring there.
  * The description sits beside the control as supporting text.
  *
  * A bare checkbox submits through the native form. `Form.onFormSubmit` only

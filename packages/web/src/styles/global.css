@@ -33,20 +33,6 @@ body {
 }
 
 /*
- * :where() keeps the attribute selector from outranking a component's own
- * focus-visible rule; that rule then wins by load order and can draw an inset ring.
- */
-button:focus-visible,
-a:focus-visible,
-input:focus-visible,
-select:focus-visible,
-textarea:focus-visible,
-:where([tabindex]):not([tabindex="-1"]):focus-visible {
-    outline: var(--border-width-strong) solid var(--color-primary);
-    outline-offset: var(--space-2);
-}
-
-/*
  * The app fills the screen; the safe-area insets keep its content clear of
  * notches and the home indicator on phones and installed PWAs.
  */
