@@ -5,7 +5,7 @@ Frontend code lives in `packages/web`. Component rules live in [components.md](c
 ## Module Entry Points
 
 - Every component folder owns an `index.ts` barrel (`components/<Name>/` and feature `components/<Name>/`). Import the folder (`@components/Icon`, `../IconButton`), never its implementation file.
-- App-wide public barrels are `@components`, `@/hooks`, `@/lib`, and `@/stores`. Subsystem barrels are `@/lib/cache`, `@/lib/sync`, and `@/lib/transport`. Do not add a `pages/index.ts` aggregate; keep routes explicit in `packages/web/src/router.tsx`.
+- App-wide public barrels are `@components`, `@/hooks`, `@/lib`, and `@/stores`. Subsystem barrels are `@/lib/cache`, `@/lib/indexeddb`, `@/lib/assets/provider-logo`, `@/lib/sync`, and `@/lib/transport`. Do not add a `pages/index.ts` aggregate; keep routes explicit in `packages/web/src/router.tsx`.
 - `@/stores` is the composition root only; import domain factories and types from `@/stores/auth`, `@/stores/session`, or `@/stores/workspace`.
 - Keep a deep import only when a barrel would pull browser-only assets into a Node unit test (currently `Toast/useToast`, `CodeBlock/highlight`, `SplitPane/tree`, and `SplitPane/dnd`). Move generic helpers to `@/lib` before widening a barrel.
 
@@ -37,6 +37,14 @@ Frontend code lives in `packages/web`. Component rules live in [components.md](c
 - Create `createBrowserRouter` once at module load in `packages/web/src/router.tsx`, never in React state.
 - Stores accept narrow cache interfaces (`SessionCache`, `WorkspaceCatalogCache`, `ClearableCache`). Sign-out, `401` responses, and `markUnauthorized()` must trigger `appCache.clearAll()`.
 - `packages/web/src/main.tsx` mounts the single `ToastProvider` backed by `packages/web/src/lib/toast.ts`. Never mount a second provider; report errors and warnings through `showError` and `showWarning`.
+
+## IndexedDB
+
+- `@/lib/indexeddb` is the generic layer: declarative schemas, typed transactions, lazy opening, and memory fallback. It holds no domain types. `@/lib/cache` (auth-scoped session transcripts and catalog) and `@/lib/assets/provider-logo` (public provider SVGs) are its consumers.
+- Each cache domain lives under `packages/web/src/lib/cache/<domain>/` and owns its contracts, store definitions, parsers and factory. `packages/web/src/lib/cache/index.ts` exports only the composition and narrow contracts.
+- `AppCache.clearAll()` clears the auth-scoped cache, including a temporary connection when the lazy handle was never opened; never skip it on sign-out or `401`. The public logo database survives sign-out. Use `AppCache.getStatus()` to read the active backend and fallback reason.
+- Never cache a session whose `entriesVersion` is `null` (unmigrated v1/v2): its entry ids change on every read. The session cache requires the header first and a non-empty transcript; delete with `delete()`, not an empty replace.
+- The provider logo cache stores raw SVG text; the UI converts it through `svgToMaskDataUrl` for CSS masks.
 
 ## Workspace and Transcript Invariants
 
