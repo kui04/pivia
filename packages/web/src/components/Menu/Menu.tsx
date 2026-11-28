@@ -71,6 +71,7 @@ export function Menu({
                             contentClassName={styles.content}
                             label="Menu"
                             viewportClassName={styles.viewport}
+                            viewportTabIndex={-1}
                         >
                             {children}
                         </ScrollArea>

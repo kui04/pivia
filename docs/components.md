@@ -12,7 +12,7 @@
 ## Consumer Rules and Layering
 
 - **Icon**: route every icon through `@components/Icon` instead of importing Lucide directly (`Checkbox` is the sole exception).
-- **ScrollArea**: use `ScrollArea` instead of native `overflow-x: auto` for `CodeBlock`, Markdown tables, and display math. The viewport stays out of the Tab order by default, which suits popups that own keyboard navigation. Pass `viewportTabIndex={0}` on a page-level scroller whose content has no focusable descendants, so keyboard users can still scroll it; that opt-in also shows the focus ring. Pass `landmark` only on page-level scrollers; repeated blocks stay `role="group"`.
+- **ScrollArea**: use `ScrollArea` instead of native `overflow-x: auto` for `CodeBlock`, Markdown tables, and display math. The viewport stays keyboard-scrollable but draws no focus ring; the scroll position is the feedback. Pass `viewportTabIndex={-1}` inside popups that own keyboard navigation (`Menu`). Pass `landmark` only on page-level scrollers; repeated blocks stay `role="group"`.
 - **Overlay layering (`--z-modal` vs `--z-dropdown`)**: `Menu` and `Select` use `--z-modal` and must mount after a `Dialog` or `Drawer` viewport portal so they stay above the modal scrim. Use `--motion-duration-effects-fast` and `--motion-easing-standard` for popup transitions, never raw values.
 - **Popover**: pass an explicit `anchor` ref when anchoring to a container that holds interactive children (such as a `<form>`) so the container never receives `role="button"`.
 - **AlertDialog**: closes on either button click; an asynchronous confirmation must control `open` and block closing in `onOpenChange` until work finishes.
