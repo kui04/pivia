@@ -16,6 +16,8 @@ export { Fieldset, type FieldsetProps } from "./Fieldset";
 export { Form, type FormProps } from "./Form";
 export { Icon, type IconProps, type IconSize } from "./Icon";
 export { IconButton, type IconButtonProps, type IconButtonRadius } from "./IconButton";
+export { Image, type ImageProps } from "./Image";
+export { ImageViewer, type ImageViewerProps } from "./ImageViewer";
 export { Input, type InputProps } from "./Input";
 export { LoadingIndicator, type LoadingIndicatorProps } from "./LoadingIndicator";
 export { Menu, MenuItem, MenuSeparator, type MenuItemProps, type MenuProps, type MenuSeparatorProps } from "./Menu";
