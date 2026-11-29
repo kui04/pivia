@@ -74,20 +74,16 @@ export function createProviderLogoCacheOverDatabase(
             return null;
         }
         try {
-            const row = await db.run([PROVIDER_LOGO_STORE], "readwrite", async (tx) => {
-                const store = tx.store("provider_logo");
-                const raw = await store.get(id);
-                if (raw === undefined) {
-                    return null;
-                }
-                const parsed = parseProviderLogoRow(raw);
-                if (parsed === null || parsed.provider !== id) {
-                    await store.delete(id);
-                    return null;
-                }
-                return parsed;
-            });
-            if (row === null || row.expiresAtMs <= nowMs()) {
+            const raw = await db.get(PROVIDER_LOGO_STORE, id);
+            if (raw === undefined) {
+                return null;
+            }
+            const row = parseProviderLogoRow(raw);
+            if (row === null || row.provider !== id) {
+                await db.delete(PROVIDER_LOGO_STORE, id);
+                return null;
+            }
+            if (row.expiresAtMs <= nowMs()) {
                 return null;
             }
             return {
@@ -116,12 +112,9 @@ export function createProviderLogoCacheOverDatabase(
                 ? { expiresAtMs, kind: "svg", provider: id, svg: state.svg }
                 : { expiresAtMs, kind: "missing", provider: id };
         try {
-            await db.run([PROVIDER_LOGO_STORE], "readwrite", async (tx) => {
-                if (!isStillCurrent()) {
-                    return;
-                }
-                await tx.store("provider_logo").put(row);
-            });
+            if (isStillCurrent()) {
+                await db.put(PROVIDER_LOGO_STORE, row);
+            }
         } catch (error) {
             Log.warn("Provider logo cache write failed", error);
             database.degrade(isQuotaExceededError(error) ? "quota_exceeded" : "error");
@@ -202,9 +195,7 @@ export function createProviderLogoCacheOverDatabase(
             if (db === null) {
                 return;
             }
-            await db.run([PROVIDER_LOGO_STORE], "readwrite", async (tx) => {
-                await tx.store("provider_logo").delete(id);
-            });
+            await db.delete(PROVIDER_LOGO_STORE, id);
         };
         try {
             await deleteRow();
@@ -232,9 +223,7 @@ export function createProviderLogoCacheOverDatabase(
             if (db === null) {
                 return;
             }
-            await db.run([PROVIDER_LOGO_STORE], "readwrite", async (tx) => {
-                await tx.store("provider_logo").clear();
-            });
+            await db.clear(PROVIDER_LOGO_STORE);
         };
         try {
             await clearStore();

@@ -1,16 +1,18 @@
 import type { CatalogSnapshot } from "@pivia/protocol";
 
-import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
 import { describe, expect, it } from "vitest";
 
 import { makeCatalogSnapshot, makeSessionSummary } from "@/test/fixtures";
+import { installFakeIndexedDb } from "@/test/idb";
 
 import { createCacheDatabase } from "../database";
 import { createCatalogCache } from "./cache";
 import { CATALOG_RECORD_KEY, CATALOG_STORE, type CatalogRecord } from "./schema";
 
+installFakeIndexedDb();
+
 function createCache() {
-    const database = createCacheDatabase({ indexedDB: new IDBFactory(), keyRange: IDBKeyRange });
+    const database = createCacheDatabase();
     return { cache: createCatalogCache(database), database };
 }
 
@@ -47,11 +49,9 @@ describe("createCatalogCache", () => {
             key: CATALOG_RECORD_KEY,
             value: { sessions: "bad" } as unknown as CatalogSnapshot,
         };
-        await db.run([CATALOG_STORE], "readwrite", async (tx) => {
-            await tx.store("workspace_catalog").put(corrupt);
-        });
+        await db.put(CATALOG_STORE, corrupt);
 
         expect(await cache.get()).toBeNull();
-        expect(await db.run([CATALOG_STORE], "readonly", async (tx) => tx.store("workspace_catalog").count())).toBe(0);
+        expect(await db.count(CATALOG_STORE)).toBe(0);
     });
 });

@@ -8,11 +8,4 @@ export type {
     SessionCacheWriteOutcome,
     SessionEntryRow,
 } from "./session";
-export type {
-    CacheBackend,
-    CacheDatabaseOptions,
-    CacheFallbackReason,
-    CacheStatus,
-    ClearableCache,
-    ClockOptions,
-} from "./shared";
+export type { CacheDatabaseOptions, CacheFallbackReason, CacheStatus, ClearableCache, ClockOptions } from "./shared";

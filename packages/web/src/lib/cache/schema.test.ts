@@ -1,18 +1,21 @@
-import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
 import { describe, expect, it } from "vitest";
 
-import { openIndexedDb } from "../indexeddb/database";
+import { installFakeIndexedDb } from "@/test/idb";
+
+import { closeDatabase, openIndexedDb } from "../indexeddb/database";
 import { CACHE_SCHEMA } from "./schema";
+
+installFakeIndexedDb();
 
 describe("CACHE_SCHEMA", () => {
     it("declares the composite session entry key in the right order", async () => {
-        const factory = new IDBFactory();
-        const opened = await openIndexedDb(CACHE_SCHEMA, { indexedDB: factory, keyRange: IDBKeyRange });
+        const opened = await openIndexedDb(CACHE_SCHEMA);
         if (opened.kind !== "open") {
             throw new Error("Expected an open database.");
         }
-        opened.database.close();
+        closeDatabase(opened.database);
 
+        const factory = globalThis.indexedDB;
         const raw = await new Promise<IDBDatabase>((resolve, reject) => {
             const request = factory.open(CACHE_SCHEMA.name, CACHE_SCHEMA.version);
             request.onsuccess = () => {

@@ -40,8 +40,10 @@ Frontend code lives in `packages/web`. Component rules live in [components.md](c
 
 ## IndexedDB
 
-- `@/lib/indexeddb` is the generic layer: declarative schemas, typed transactions, lazy opening, and memory fallback. It holds no domain types. `@/lib/cache` (auth-scoped session transcripts and catalog) and `@/lib/assets/provider-logo` (public provider SVGs) are its consumers.
-- Each cache domain lives under `packages/web/src/lib/cache/<domain>/` and owns its contracts, store definitions, parsers and factory. `packages/web/src/lib/cache/index.ts` exports only the composition and narrow contracts.
+- `@/lib/indexeddb` is the thin `idb` adapter: database definitions, typed transactions, lazy opening, and memory fallback. It holds no domain types. `@/lib/cache` (auth-scoped session transcripts and catalog) and `@/lib/assets/provider-logo` (public provider SVGs) are its consumers.
+- The `@/lib/indexeddb` barrel exposes `LazyDatabase`, `createLazyDatabase`, and the error classifiers. Session transactions go through `LazyDatabase.run(...)`, whose `completed` / `memory` outcome separates a real result from the memory fallback; catalog and provider-logo single-store operations use `LazyDatabase.open()` with the idb shortcut methods. `openIndexedDb`, `runTransaction`, `clearDatabase`, `closeDatabase`, and `isDatabaseClosed` are subsystem internals; tests import them from `@/lib/indexeddb/database`.
+- `idb` reads the browser `indexedDB` and `IDBKeyRange` globals. Unit tests install a fresh `fake-indexeddb` factory through `installFakeIndexedDb()` in `packages/web/src/test/idb.ts`; do not add factory injection options to the cache constructors.
+- Each cache domain lives under `packages/web/src/lib/cache/<domain>/` and owns its contracts, database definition, parsers and factory. `packages/web/src/lib/cache/index.ts` exports only the composition and narrow contracts.
 - `AppCache.clearAll()` clears the auth-scoped cache, including a temporary connection when the lazy handle was never opened; never skip it on sign-out or `401`. The public logo database survives sign-out. Use `AppCache.getStatus()` to read the active backend and fallback reason.
 - Never cache a session whose `entriesVersion` is `null` (unmigrated v1/v2): its entry ids change on every read. The session cache requires the header first and a non-empty transcript; delete with `delete()`, not an empty replace.
 - The provider logo cache stores raw SVG text; the UI converts it through `svgToMaskDataUrl` for CSS masks.

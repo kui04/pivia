@@ -1,11 +1,9 @@
-import type { IndexedDb } from "./database";
-import type { DatabaseSchema, DatabaseUnavailableReason, IndexedDbOptions, StoreMap } from "./types";
+import type { DBSchema, IDBPDatabase, IDBPTransaction, StoreNames } from "idb";
+
+import type { DatabaseDefinition, DatabaseUnavailableReason } from "./types";
 
 import { Log } from "../log";
-import { openIndexedDb } from "./database";
-
-/** How a lazy database is backed after the first open attempt. */
-export type DatabaseBackend = "indexeddb" | "memory";
+import { clearDatabase, closeDatabase, isDatabaseClosed, openIndexedDb, runTransaction } from "./database";
 
 /** Why a lazy database stays in memory. */
 export type DatabaseFallbackReason = "quota_exceeded" | DatabaseUnavailableReason;
@@ -14,8 +12,12 @@ export type DatabaseFallbackReason = "quota_exceeded" | DatabaseUnavailableReaso
 export type DatabaseStatus =
     { readonly kind: "indexeddb" } | { readonly kind: "memory"; readonly reason: DatabaseFallbackReason };
 
+/** Result of one transaction on a lazy database. */
+export type DatabaseTransactionOutcome<Result> =
+    { readonly kind: "completed"; readonly result: Result } | { readonly kind: "memory" };
+
 /** Lazily opened database with a memory fallback shared by every domain slice. */
-export interface LazyDatabase<Stores extends StoreMap> {
+export interface LazyDatabase<DBTypes extends DBSchema> {
     /**
      * Clears every store.
      *
@@ -28,13 +30,25 @@ export interface LazyDatabase<Stores extends StoreMap> {
     /** Marks the database unusable; later operations stay in memory until reload. */
     degrade(reason: DatabaseFallbackReason): void;
     /** Returns the open handle, or null after the database fell back to memory. */
-    open(): Promise<IndexedDb<Stores> | null>;
+    open(): Promise<IDBPDatabase<DBTypes> | null>;
+    /**
+     * Opens the database if needed and runs one transaction over `storeNames`.
+     *
+     * Resolves `memory` when the database already fell back to memory. A callback error aborts the
+     * transaction, so no partial write survives. Retry policy stays with the caller, because a
+     * callback can have external effects that a second run would repeat.
+     */
+    run<Names extends readonly StoreNames<DBTypes>[], Mode extends "readonly" | "readwrite", Result>(
+        storeNames: Names,
+        mode: Mode,
+        callback: (transaction: IDBPTransaction<DBTypes, Names, Mode>) => Promise<Result>,
+    ): Promise<DatabaseTransactionOutcome<Result>>;
     /** Opens the database if needed and reports the active backend and fallback reason. */
     status(): Promise<DatabaseStatus>;
 }
 
 /** Options for {@link createLazyDatabase}. */
-export interface LazyDatabaseOptions extends IndexedDbOptions {
+export interface LazyDatabaseOptions {
     readonly logger?: Log | undefined;
 }
 
@@ -44,22 +58,22 @@ export interface LazyDatabaseOptions extends IndexedDbOptions {
  * The first `open()` decides the backend. A failed open or a `degrade()` call keeps every later
  * call in memory until the page reloads, so one storage failure never turns into a retry storm.
  */
-export function createLazyDatabase<Stores extends StoreMap>(
-    schema: DatabaseSchema<Stores>,
+export function createLazyDatabase<DBTypes extends DBSchema>(
+    definition: DatabaseDefinition<DBTypes>,
     options: LazyDatabaseOptions = {},
-): LazyDatabase<Stores> {
+): LazyDatabase<DBTypes> {
     const logger = options.logger ?? Log;
-    let handlePromise: null | Promise<IndexedDb<Stores> | null> = null;
+    let handlePromise: null | Promise<IDBPDatabase<DBTypes> | null> = null;
     let fallbackReason: DatabaseFallbackReason | null = null;
 
-    const open = async (): Promise<IndexedDb<Stores> | null> => {
+    const open = async (): Promise<IDBPDatabase<DBTypes> | null> => {
         if (fallbackReason !== null) {
             return null;
         }
         if (handlePromise !== null) {
             const pending = handlePromise;
             const existing = await pending;
-            if (existing !== null && !existing.closed) {
+            if (existing !== null && !isDatabaseClosed(existing)) {
                 return existing;
             }
             // Another caller may already have replaced the closed handle while this one awaited.
@@ -69,7 +83,7 @@ export function createLazyDatabase<Stores extends StoreMap>(
             handlePromise = null;
         }
 
-        const opening = openIndexedDb(schema, options)
+        const opening = openIndexedDb(definition)
             .then((result) => {
                 if (result.kind === "unavailable") {
                     fallbackReason = result.reason;
@@ -86,12 +100,21 @@ export function createLazyDatabase<Stores extends StoreMap>(
         return opening;
     };
 
+    const run = async <Names extends readonly StoreNames<DBTypes>[], Mode extends "readonly" | "readwrite", Result>(
+        storeNames: Names,
+        mode: Mode,
+        callback: (transaction: IDBPTransaction<DBTypes, Names, Mode>) => Promise<Result>,
+    ): Promise<DatabaseTransactionOutcome<Result>> => {
+        const database = await open();
+        if (database === null) {
+            return { kind: "memory" };
+        }
+        return { kind: "completed", result: await runTransaction(database, storeNames, mode, callback) };
+    };
+
     return {
         async clearAll() {
-            const result = await openIndexedDb(schema, options).catch((error: unknown) => {
-                logger.warn("IndexedDB cleanup open failed", error);
-                throw error;
-            });
+            const result = await openIndexedDb(definition);
             if (result.kind === "unavailable") {
                 if (result.reason === "unsupported" || result.reason === "denied") {
                     return;
@@ -100,9 +123,9 @@ export function createLazyDatabase<Stores extends StoreMap>(
                 throw new Error(`IndexedDB cleanup is unavailable (${result.reason}).`);
             }
             try {
-                await result.database.clearAll();
+                await clearDatabase(result.database);
             } finally {
-                result.database.close();
+                closeDatabase(result.database);
             }
         },
         degrade(reason) {
@@ -112,12 +135,15 @@ export function createLazyDatabase<Stores extends StoreMap>(
             if (pending !== null) {
                 void pending
                     .then((handle) => {
-                        handle?.close();
+                        if (handle !== null) {
+                            closeDatabase(handle);
+                        }
                     })
                     .catch(() => undefined);
             }
         },
         open,
+        run,
         async status() {
             const handle = await open();
             if (handle === null) {

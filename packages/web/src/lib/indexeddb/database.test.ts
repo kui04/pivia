@@ -1,25 +1,37 @@
-import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
-import { describe, expect, it } from "vitest";
+import type { DBSchema } from "idb";
 
-import type { DatabaseSchema, StoreRecord } from "./types";
+import { describe, expect, it, vi } from "vitest";
 
-import { openIndexedDb } from "./database";
-import { isInvalidStateError, isQuotaExceededError } from "./requests";
+import { installFakeIndexedDb } from "@/test/idb";
+
+import type { DatabaseDefinition } from "./types";
+
+import { clearDatabase, closeDatabase, isDatabaseClosed, openIndexedDb, runTransaction } from "./database";
+import { isInvalidStateError, isQuotaExceededError } from "./errors";
 
 type Item = { readonly id: string; readonly value: number };
 
-type TestStores = {
-    readonly items: StoreRecord<Item, string>;
-};
+interface TestStores extends DBSchema {
+    readonly items: {
+        readonly key: string;
+        readonly value: Item;
+    };
+}
 
-const SCHEMA: DatabaseSchema<TestStores> = {
+const SCHEMA: DatabaseDefinition<TestStores> = {
     name: "pivia.indexeddb.test",
-    stores: { items: { keyPath: "id" } },
+    upgrade(database) {
+        if (!database.objectStoreNames.contains("items")) {
+            database.createObjectStore("items", { keyPath: "id" });
+        }
+    },
     version: 1,
 };
 
-async function openTestDatabase(factory = new IDBFactory()) {
-    const result = await openIndexedDb(SCHEMA, { indexedDB: factory, keyRange: IDBKeyRange });
+installFakeIndexedDb();
+
+async function openTestDatabase() {
+    const result = await openIndexedDb(SCHEMA);
     if (result.kind !== "open") {
         throw new Error(`Expected an open database, got ${result.reason}`);
     }
@@ -29,45 +41,50 @@ async function openTestDatabase(factory = new IDBFactory()) {
 describe("openIndexedDb", () => {
     it("creates the schema and reads and writes typed rows", async () => {
         const db = await openTestDatabase();
-        await db.run(["items"], "readwrite", async (tx) => {
-            await tx.store("items").put({ id: "a", value: 1 });
+        await runTransaction(db, ["items"], "readwrite", async (tx) => {
+            await tx.objectStore("items").put({ id: "a", value: 1 });
         });
-        expect(await db.run(["items"], "readonly", async (tx) => tx.store("items").get("a"))).toEqual({
+        expect(await runTransaction(db, ["items"], "readonly", (tx) => tx.objectStore("items").get("a"))).toEqual({
             id: "a",
             value: 1,
         });
-        expect(await db.run(["items"], "readonly", async (tx) => tx.store("items").count())).toBe(1);
-        await db.run(["items"], "readwrite", async (tx) => tx.store("items").delete("a"));
-        expect(await db.run(["items"], "readonly", async (tx) => tx.store("items").count())).toBe(0);
+        expect(await runTransaction(db, ["items"], "readonly", (tx) => tx.objectStore("items").count())).toBe(1);
+        await runTransaction(db, ["items"], "readwrite", async (tx) => {
+            await tx.objectStore("items").delete("a");
+        });
+        expect(await runTransaction(db, ["items"], "readonly", (tx) => tx.objectStore("items").count())).toBe(0);
     });
 
     it("aborts a transaction when the callback throws", async () => {
         const db = await openTestDatabase();
         await expect(
-            db.run(["items"], "readwrite", async (tx) => {
-                await tx.store("items").put({ id: "rollback", value: 1 });
+            runTransaction(db, ["items"], "readwrite", async (tx) => {
+                await tx.objectStore("items").put({ id: "rollback", value: 1 });
                 throw new Error("boom");
             }),
         ).rejects.toThrow("boom");
-        expect(await db.run(["items"], "readonly", async (tx) => tx.store("items").get("rollback"))).toBeUndefined();
+        expect(
+            await runTransaction(db, ["items"], "readonly", (tx) => tx.objectStore("items").get("rollback")),
+        ).toBeUndefined();
     });
 
     it("clears every store and rejects after close", async () => {
         const db = await openTestDatabase();
-        await db.run(["items"], "readwrite", async (tx) => {
-            await tx.store("items").put({ id: "a", value: 1 });
+        await runTransaction(db, ["items"], "readwrite", async (tx) => {
+            await tx.objectStore("items").put({ id: "a", value: 1 });
         });
-        await db.clearAll();
-        expect(await db.run(["items"], "readonly", async (tx) => tx.store("items").count())).toBe(0);
-        db.close();
-        expect(db.closed).toBe(true);
-        await expect(db.run(["items"], "readonly", () => Promise.resolve(1))).rejects.toMatchObject({
+        await clearDatabase(db);
+        expect(await runTransaction(db, ["items"], "readonly", (tx) => tx.objectStore("items").count())).toBe(0);
+        closeDatabase(db);
+        expect(isDatabaseClosed(db)).toBe(true);
+        await expect(runTransaction(db, ["items"], "readonly", () => Promise.resolve(1))).rejects.toMatchObject({
             name: "InvalidStateError",
         });
     });
 
     it("reports unsupported storage when the factory is absent", async () => {
-        const result = await openIndexedDb(SCHEMA, { indexedDB: undefined, keyRange: undefined });
+        vi.stubGlobal("indexedDB", undefined);
+        const result = await openIndexedDb(SCHEMA);
         expect(result).toEqual({ kind: "unavailable", reason: "unsupported" });
     });
 

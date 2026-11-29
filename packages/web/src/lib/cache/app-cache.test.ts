@@ -1,14 +1,16 @@
-import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
 import { describe, expect, it } from "vitest";
 
 import { makeCatalogSnapshot, makeSessionHeader, makeSessionSummary } from "@/test/fixtures";
+import { installFakeIndexedDb } from "@/test/idb";
 import { ev, sid } from "@/test/ids";
 
 import { createAppCache } from "./app-cache";
 
+installFakeIndexedDb();
+
 describe("createAppCache", () => {
     it("reports status and clears through the composition root", async () => {
-        const cache = createAppCache({ indexedDB: new IDBFactory(), keyRange: IDBKeyRange });
+        const cache = createAppCache();
         expect(await cache.getStatus()).toEqual({ kind: "indexeddb" });
 
         await cache.sessions.replaceEntries(sid("s1"), ev("3:1.5.2"), [makeSessionHeader({ id: "s1" })]);
@@ -18,8 +20,7 @@ describe("createAppCache", () => {
     });
 
     it("blocks reads and writes after clearAll", async () => {
-        const factory = new IDBFactory();
-        const cache = createAppCache({ indexedDB: factory, keyRange: IDBKeyRange });
+        const cache = createAppCache();
         await cache.sessions.replaceEntries(sid("s1"), ev("3:1.5.2"), [makeSessionHeader({ id: "s1" })]);
         await cache.catalog.put(makeCatalogSnapshot({ sessions: [makeSessionSummary("s1")] }));
 
@@ -32,7 +33,7 @@ describe("createAppCache", () => {
         ).toEqual({ kind: "skipped-stale" });
         await cache.catalog.put(makeCatalogSnapshot({ sessions: [makeSessionSummary("s2")] }));
 
-        const fresh = createAppCache({ indexedDB: factory, keyRange: IDBKeyRange });
+        const fresh = createAppCache();
         expect(await fresh.sessions.get(sid("s2"))).toBeNull();
         expect(await fresh.catalog.get()).toBeNull();
     });

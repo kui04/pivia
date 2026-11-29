@@ -2,7 +2,6 @@ export { type CatalogCacheOptions, createCatalogCache, type IndexedDbCatalogCach
 export {
     CATALOG_RECORD_KEY,
     CATALOG_STORE,
-    CATALOG_STORE_DEFINITIONS,
     type CatalogRecord,
     type CatalogStores,
     parseCatalogRecord,

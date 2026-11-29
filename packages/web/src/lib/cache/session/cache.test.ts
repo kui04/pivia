@@ -1,13 +1,17 @@
 import type { SessionPrefixAnchor } from "@pivia/protocol";
 
-import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
 import { describe, expect, it, vi } from "vitest";
 
 import { makeSessionHeader, makeUserEntry } from "@/test/fixtures";
+import { installFakeIndexedDb } from "@/test/idb";
 import { ev, sid } from "@/test/ids";
+
+import type { CacheDatabase } from "../database";
 
 import { createCacheDatabase } from "../database";
 import { createSessionCache, type SessionCacheOptions } from "./cache";
+
+installFakeIndexedDb();
 
 const S1 = sid("s1");
 const S2 = sid("s2");
@@ -19,32 +23,21 @@ function anchor(afterCount: number, afterEntryId: string): SessionPrefixAnchor {
 }
 
 function createCache(options: SessionCacheOptions = {}) {
-    const database = createCacheDatabase({
-        indexedDB: new IDBFactory(),
-        keyRange: IDBKeyRange,
-    });
+    const database = createCacheDatabase();
     return createSessionCache(database, options);
 }
 
-function createFlakyDatabase(real: ReturnType<typeof createCacheDatabase>) {
-    let failed = false;
+function createFlakyDatabase(real: CacheDatabase) {
+    let failedOnce = false;
     const degrade = vi.fn();
-    const database: ReturnType<typeof createCacheDatabase> = {
-        ...real,
-        degrade,
-        open: async () => {
-            const handle = await real.open();
-            if (handle === null || failed) {
-                return handle;
-            }
-            failed = true;
-            return {
-                ...handle,
-                run: () => Promise.reject(new DOMException("closed", "InvalidStateError")),
-            };
-        },
+    const run: CacheDatabase["run"] = async (storeNames, mode, callback) => {
+        if (!failedOnce) {
+            failedOnce = true;
+            throw new DOMException("closed", "InvalidStateError");
+        }
+        return real.run(storeNames, mode, callback);
     };
-    return { database, degrade };
+    return { database: { ...real, degrade, run }, degrade };
 }
 
 function header(id: string): ReturnType<typeof makeSessionHeader> {
@@ -125,54 +118,33 @@ describe("createSessionCache", () => {
     });
 
     it("does not commit a write that reaches its transaction after close", async () => {
-        const factory = new IDBFactory();
-        const real = createCacheDatabase({ indexedDB: factory, keyRange: IDBKeyRange });
+        const real = createCacheDatabase();
         const seed = createSessionCache(real);
         await seed.replaceEntries(S1, V3, [header("s1")]);
 
         let open = true;
         let generation = 0;
-        let release: () => void = () => undefined;
-        const gate = new Promise<void>((resolve) => {
-            release = resolve;
-        });
-        const delayed: ReturnType<typeof createCacheDatabase> = {
-            ...real,
-            open: async () => {
-                const handle = await real.open();
-                if (handle === null) {
-                    return null;
-                }
-                return {
-                    ...handle,
-                    run: (async (...args: unknown[]) => {
-                        await gate;
-                        return (handle.run as (...rest: unknown[]) => Promise<unknown>)(...args);
-                    }) as typeof handle.run,
-                };
-            },
-        };
-        const cache = createSessionCache(delayed, {
+        const cache = createSessionCache(real, {
             lifecycle: {
                 generation: () => generation,
                 isOpen: () => open,
             },
         });
 
+        // `replaceEntries` captures the generation synchronously but starts the transaction after
+        // an await, so this mutation lands before the callback checks `writable(epoch)`.
         const write = cache.replaceEntries(S1, V3, [header("s1"), makeUserEntry("e1", null, "one")]);
-        await new Promise((resolve) => setTimeout(resolve, 0));
         open = false;
         generation += 1;
-        release();
 
         expect(await write).toEqual({ kind: "skipped-stale" });
 
-        const fresh = createSessionCache(createCacheDatabase({ indexedDB: factory, keyRange: IDBKeyRange }));
+        const fresh = createSessionCache(createCacheDatabase());
         expect((await fresh.get(S1))?.entries.map((entry) => entry.id)).toEqual(["s1"]);
     });
 
-    it("reopens and retries once when the connection closes during a read", async () => {
-        const real = createCacheDatabase({ indexedDB: new IDBFactory(), keyRange: IDBKeyRange });
+    it("retries once when a transaction reports a closed connection", async () => {
+        const real = createCacheDatabase();
         const seed = createSessionCache(real);
         const entries = [header("s1"), makeUserEntry("e1", null, "hello")];
         await seed.replaceEntries(S1, V3, entries);
@@ -217,7 +189,7 @@ describe("createSessionCache", () => {
     });
 
     it("falls back to memory after degrade and keeps appending", async () => {
-        const database = createCacheDatabase({ indexedDB: new IDBFactory(), keyRange: IDBKeyRange });
+        const database = createCacheDatabase();
         const cache = createSessionCache(database);
         const entries = [header("s1"), makeUserEntry("e1", null, "hello")];
         await cache.replaceEntries(S1, V3, entries);

@@ -1,4 +1,5 @@
 import type { FileEntry } from "@earendil-works/pi-coding-agent";
+import type { IDBPTransaction } from "idb";
 
 import {
     type EntriesVersion,
@@ -8,7 +9,7 @@ import {
     type SessionPrefixAnchor,
 } from "@pivia/protocol";
 
-import { type IndexedDb, isInvalidStateError, isQuotaExceededError, type TypedObjectStore } from "@/lib/indexeddb";
+import { type DatabaseTransactionOutcome, isInvalidStateError, isQuotaExceededError } from "@/lib/indexeddb";
 
 import type { CacheDatabase } from "../database";
 import type { CacheStores } from "../schema";
@@ -19,11 +20,10 @@ import type {
     SessionCacheBudgetOptions,
     SessionCacheMeta,
     SessionCacheWriteOutcome,
-    SessionEntryRow,
 } from "./types";
 
 import { Log } from "../../log";
-import { parseSessionCacheMeta, parseSessionEntryRows, SESSION_STORE } from "./schema";
+import { parseSessionCacheMeta, parseSessionEntryRows, SESSION_STORE, SESSION_STORES } from "./schema";
 
 /** Session cache with the lifecycle hooks the app cache owns. */
 export interface IndexedDbSessionCache extends SessionCache {
@@ -63,6 +63,8 @@ interface SessionState {
     readonly entries: FileEntry[];
     readonly meta: SessionCacheMeta;
 }
+
+type SessionTransaction = IDBPTransaction<CacheStores, typeof SESSION_STORES, "readwrite">;
 
 /** Creates the row-level session entries cache over the shared lazy database. */
 export function createSessionCache(database: CacheDatabase, options: SessionCacheOptions = {}): IndexedDbSessionCache {
@@ -252,21 +254,14 @@ export function createSessionCache(database: CacheDatabase, options: SessionCach
         return { kind: "memory-fallback", reason };
     };
 
-    const deleteSessionRecords = async (
-        metaStore: TypedObjectStore<SessionCacheMeta, SessionId>,
-        entriesStore: TypedObjectStore<SessionEntryRow, [SessionId, number]>,
-        sessionId: SessionId,
-        keyRange: typeof IDBKeyRange,
-    ): Promise<void> => {
-        await metaStore.delete(sessionId);
-        await entriesStore.delete(sessionEntryRange(keyRange, sessionId));
+    const deleteSessionRecords = async (transaction: SessionTransaction, sessionId: SessionId): Promise<void> => {
+        await transaction.objectStore(SESSION_STORE.sessionMeta).delete(sessionId);
+        await transaction.objectStore(SESSION_STORE.sessionEntries).delete(sessionEntryRange(sessionId));
     };
 
-    const readAllMetas = async (db: IndexedDb<CacheStores>): Promise<SessionCacheMeta[]> => {
-        return db.run([SESSION_STORE.sessionMeta, SESSION_STORE.sessionEntries], "readwrite", async (tx) => {
-            const metaStore = tx.store("session_meta");
-            const entriesStore = tx.store("session_entries");
-            const raw = await metaStore.getAll();
+    const readAllMetas = async (): Promise<DatabaseTransactionOutcome<SessionCacheMeta[]>> => {
+        return database.run(SESSION_STORES, "readwrite", async (tx) => {
+            const raw = await tx.objectStore(SESSION_STORE.sessionMeta).getAll();
             const valid: SessionCacheMeta[] = [];
             const corruptIds: SessionId[] = [];
             for (const item of raw) {
@@ -280,19 +275,22 @@ export function createSessionCache(database: CacheDatabase, options: SessionCach
                     }
                 }
             }
-            const keyRange = db.keyRange;
             for (const sessionId of corruptIds) {
-                await deleteSessionRecords(metaStore, entriesStore, sessionId, keyRange);
+                await deleteSessionRecords(tx, sessionId);
             }
             return valid;
         });
     };
 
-    const enforceLimits = async (db: IndexedDb<CacheStores>, keepSessionId: SessionId): Promise<void> => {
+    const enforceLimits = async (keepSessionId: SessionId): Promise<void> => {
         if (!isOpen()) {
             return;
         }
-        const valid = await readAllMetas(db);
+        const outcome = await readAllMetas();
+        if (outcome.kind === "memory") {
+            return;
+        }
+        const valid = outcome.result;
         const protectedSet = getProtectedIds();
         let totalBytes = 0;
         for (const meta of valid) {
@@ -302,7 +300,6 @@ export function createSessionCache(database: CacheDatabase, options: SessionCach
         if (count <= maxSessions && totalBytes <= maxBytes) {
             return;
         }
-        const keyRange = db.keyRange;
         const candidates = valid
             .filter((meta) => meta.sessionId !== keepSessionId && !protectedSet.has(meta.sessionId))
             .sort((a, b) => a.lastAccessedAtMs - b.lastAccessedAtMs);
@@ -318,11 +315,9 @@ export function createSessionCache(database: CacheDatabase, options: SessionCach
         if (evicted.length === 0) {
             return;
         }
-        await db.run([SESSION_STORE.sessionMeta, SESSION_STORE.sessionEntries], "readwrite", async (tx) => {
-            const metaStore = tx.store("session_meta");
-            const entriesStore = tx.store("session_entries");
+        await database.run(SESSION_STORES, "readwrite", async (tx) => {
             for (const meta of evicted) {
-                await deleteSessionRecords(metaStore, entriesStore, meta.sessionId, keyRange);
+                await deleteSessionRecords(tx, meta.sessionId);
             }
         });
         for (const meta of evicted) {
@@ -340,21 +335,18 @@ export function createSessionCache(database: CacheDatabase, options: SessionCach
                 memory.delete(id);
             }
         }
-        const db = await database.open();
-        if (db === null) {
+        const outcome = await readAllMetas();
+        if (outcome.kind === "memory") {
             return;
         }
-        const keyRange = db.keyRange;
-        const valid = await readAllMetas(db);
+        const valid = outcome.result;
         const toDelete = valid.filter((meta) => meta.sessionId !== keepSessionId && !protectedSet.has(meta.sessionId));
         if (toDelete.length === 0) {
             return;
         }
-        await db.run([SESSION_STORE.sessionMeta, SESSION_STORE.sessionEntries], "readwrite", async (tx) => {
-            const metaStore = tx.store("session_meta");
-            const entriesStore = tx.store("session_entries");
+        await database.run(SESSION_STORES, "readwrite", async (tx) => {
             for (const meta of toDelete) {
-                await deleteSessionRecords(metaStore, entriesStore, meta.sessionId, keyRange);
+                await deleteSessionRecords(tx, meta.sessionId);
             }
         });
         for (const meta of toDelete) {
@@ -367,8 +359,8 @@ export function createSessionCache(database: CacheDatabase, options: SessionCach
             return 0;
         }
         const protectedSet = getProtectedIds();
-        const db = await database.open();
-        if (db === null) {
+        const outcome = await readAllMetas();
+        if (outcome.kind === "memory") {
             const candidates = [...memory.entries()]
                 .filter(([id]) => !protectedSet.has(id))
                 .sort((a, b) => a[1].meta.lastAccessedAtMs - b[1].meta.lastAccessedAtMs)
@@ -378,8 +370,7 @@ export function createSessionCache(database: CacheDatabase, options: SessionCach
             }
             return candidates.length;
         }
-        const keyRange = db.keyRange;
-        const valid = await readAllMetas(db);
+        const valid = outcome.result;
         const candidates = valid
             .filter((meta) => !protectedSet.has(meta.sessionId))
             .sort((a, b) => a.lastAccessedAtMs - b.lastAccessedAtMs)
@@ -387,11 +378,9 @@ export function createSessionCache(database: CacheDatabase, options: SessionCach
         if (candidates.length === 0) {
             return 0;
         }
-        await db.run([SESSION_STORE.sessionMeta, SESSION_STORE.sessionEntries], "readwrite", async (tx) => {
-            const metaStore = tx.store("session_meta");
-            const entriesStore = tx.store("session_entries");
+        await database.run(SESSION_STORES, "readwrite", async (tx) => {
             for (const meta of candidates) {
-                await deleteSessionRecords(metaStore, entriesStore, meta.sessionId, keyRange);
+                await deleteSessionRecords(tx, meta.sessionId);
             }
         });
         for (const meta of candidates) {
@@ -401,23 +390,21 @@ export function createSessionCache(database: CacheDatabase, options: SessionCach
     };
 
     const readFromDb = async (
-        db: IndexedDb<CacheStores>,
         sessionId: SessionId,
-    ): Promise<CachedSessionSnapshot | null> => {
-        return db.run([SESSION_STORE.sessionMeta, SESSION_STORE.sessionEntries], "readwrite", async (tx) => {
-            const metaStore = tx.store("session_meta");
-            const entriesStore = tx.store("session_entries");
+    ): Promise<DatabaseTransactionOutcome<CachedSessionSnapshot | null>> => {
+        return database.run(SESSION_STORES, "readwrite", async (tx) => {
+            const metaStore = tx.objectStore(SESSION_STORE.sessionMeta);
+            const entriesStore = tx.objectStore(SESSION_STORE.sessionEntries);
             const metaRaw = await metaStore.get(sessionId);
             if (metaRaw === undefined) {
                 return null;
             }
             const meta = parseSessionCacheMeta(metaRaw);
-            const keyRange = db.keyRange;
             if (meta === null) {
-                await deleteSessionRecords(metaStore, entriesStore, sessionId, keyRange);
+                await deleteSessionRecords(tx, sessionId);
                 return null;
             }
-            const rowsRaw = await entriesStore.getAll(sessionEntryRange(keyRange, sessionId));
+            const rowsRaw = await entriesStore.getAll(sessionEntryRange(sessionId));
             const rows = parseSessionEntryRows(rowsRaw, sessionId);
             const last = rows?.at(-1)?.entry;
             if (
@@ -427,7 +414,7 @@ export function createSessionCache(database: CacheDatabase, options: SessionCach
                 rows[0].entry.id !== sessionId ||
                 last?.id !== meta.lastEntryId
             ) {
-                await deleteSessionRecords(metaStore, entriesStore, sessionId, keyRange);
+                await deleteSessionRecords(tx, sessionId);
                 return null;
             }
             const updatedMeta: SessionCacheMeta = { ...meta, lastAccessedAtMs: nowMs() };
@@ -441,10 +428,6 @@ export function createSessionCache(database: CacheDatabase, options: SessionCach
             return getMemory(sessionId);
         }
         const epoch = currentGeneration();
-        const db = await database.open();
-        if (db === null) {
-            return getMemory(sessionId);
-        }
 
         const apply = (snapshot: CachedSessionSnapshot | null): CachedSessionSnapshot | null => {
             if (!writable(epoch)) {
@@ -458,20 +441,24 @@ export function createSessionCache(database: CacheDatabase, options: SessionCach
             return snapshot;
         };
 
+        const read = async (): Promise<CachedSessionSnapshot | null> => {
+            const outcome = await readFromDb(sessionId);
+            if (outcome.kind === "memory") {
+                return getMemory(sessionId);
+            }
+            return apply(outcome.result);
+        };
+
         try {
-            return apply(await readFromDb(db, sessionId));
+            return await read();
         } catch (error) {
             if (isInvalidStateError(error)) {
-                const reopened = await database.open();
-                if (reopened !== null) {
-                    try {
-                        return apply(await readFromDb(reopened, sessionId));
-                    } catch (retryError) {
-                        logger.warn("IndexedDB session cache get retry failed", retryError);
-                        return getMemory(sessionId);
-                    }
+                try {
+                    return await read();
+                } catch (retryError) {
+                    logger.warn("IndexedDB session cache get retry failed", retryError);
+                    return getMemory(sessionId);
                 }
-                return getMemory(sessionId);
             }
             logger.warn("IndexedDB session cache get failed; using memory", error);
             database.degrade(fallbackReasonFor(error));
@@ -480,73 +467,72 @@ export function createSessionCache(database: CacheDatabase, options: SessionCach
     };
 
     const appendOnce = async (
-        db: IndexedDb<CacheStores>,
         sessionId: SessionId,
         anchor: SessionPrefixAnchor,
         entries: readonly FileEntry[],
         epoch: number,
-    ): Promise<AppendOnceResult> => {
-        const result = await db.run(
-            [SESSION_STORE.sessionMeta, SESSION_STORE.sessionEntries],
-            "readwrite",
-            async (tx): Promise<AppendOnceResult> => {
-                if (!writable(epoch)) {
-                    return {
-                        addedBytes: 0,
-                        baseMeta: null,
-                        nextMeta: null,
-                        outcome: { kind: "skipped-stale" },
-                    };
-                }
-                const metaStore = tx.store("session_meta");
-                const entriesStore = tx.store("session_entries");
-                const existing = parseSessionCacheMeta(await metaStore.get(sessionId));
-                if (
-                    existing === null ||
-                    existing.entriesVersion !== anchor.entriesVersion ||
-                    existing.entryCount !== anchor.afterCount ||
-                    existing.lastEntryId !== anchor.afterEntryId
-                ) {
-                    return {
-                        addedBytes: 0,
-                        baseMeta: null,
-                        nextMeta: null,
-                        outcome: { kind: "skipped-stale" },
-                    };
-                }
-                const lastEntry = entries.at(-1);
-                if (lastEntry?.id === undefined) {
-                    return {
-                        addedBytes: 0,
-                        baseMeta: null,
-                        nextMeta: null,
-                        outcome: { kind: "skipped-stale" },
-                    };
-                }
-                const nextCount = existing.entryCount + entries.length;
-                const writes: Promise<void>[] = [];
-                let addedBytes = 0;
-                for (let offset = 0; offset < entries.length; offset += 1) {
-                    const entry = entries[offset];
-                    if (entry === undefined) {
-                        continue;
-                    }
-                    addedBytes += entryBytes(entry);
-                    writes.push(entriesStore.put({ entry, index: existing.entryCount + offset, sessionId }));
-                }
-                await Promise.all(writes);
-                const nextMeta: SessionCacheMeta = {
-                    entriesVersion: existing.entriesVersion,
-                    entryCount: nextCount,
-                    estimatedBytes: existing.estimatedBytes + addedBytes,
-                    lastAccessedAtMs: nowMs(),
-                    lastEntryId: lastEntry.id,
-                    sessionId,
+    ): Promise<DatabaseTransactionOutcome<AppendOnceResult>> => {
+        const outcome = await database.run(SESSION_STORES, "readwrite", async (tx): Promise<AppendOnceResult> => {
+            if (!writable(epoch)) {
+                return {
+                    addedBytes: 0,
+                    baseMeta: null,
+                    nextMeta: null,
+                    outcome: { kind: "skipped-stale" },
                 };
-                await metaStore.put(nextMeta);
-                return { addedBytes, baseMeta: existing, nextMeta, outcome: { kind: "written" } };
-            },
-        );
+            }
+            const metaStore = tx.objectStore(SESSION_STORE.sessionMeta);
+            const entriesStore = tx.objectStore(SESSION_STORE.sessionEntries);
+            const existing = parseSessionCacheMeta(await metaStore.get(sessionId));
+            if (
+                existing === null ||
+                existing.entriesVersion !== anchor.entriesVersion ||
+                existing.entryCount !== anchor.afterCount ||
+                existing.lastEntryId !== anchor.afterEntryId
+            ) {
+                return {
+                    addedBytes: 0,
+                    baseMeta: null,
+                    nextMeta: null,
+                    outcome: { kind: "skipped-stale" },
+                };
+            }
+            const lastEntry = entries.at(-1);
+            if (lastEntry?.id === undefined) {
+                return {
+                    addedBytes: 0,
+                    baseMeta: null,
+                    nextMeta: null,
+                    outcome: { kind: "skipped-stale" },
+                };
+            }
+            const nextCount = existing.entryCount + entries.length;
+            const writes: Promise<unknown>[] = [];
+            let addedBytes = 0;
+            for (let offset = 0; offset < entries.length; offset += 1) {
+                const entry = entries[offset];
+                if (entry === undefined) {
+                    continue;
+                }
+                addedBytes += entryBytes(entry);
+                writes.push(entriesStore.put({ entry, index: existing.entryCount + offset, sessionId }));
+            }
+            await Promise.all(writes);
+            const nextMeta: SessionCacheMeta = {
+                entriesVersion: existing.entriesVersion,
+                entryCount: nextCount,
+                estimatedBytes: existing.estimatedBytes + addedBytes,
+                lastAccessedAtMs: nowMs(),
+                lastEntryId: lastEntry.id,
+                sessionId,
+            };
+            await metaStore.put(nextMeta);
+            return { addedBytes, baseMeta: existing, nextMeta, outcome: { kind: "written" } };
+        });
+        if (outcome.kind === "memory") {
+            return outcome;
+        }
+        const result = outcome.result;
         if (result.outcome.kind === "written") {
             if (result.baseMeta !== null && result.nextMeta !== null) {
                 rememberAppend(sessionId, result.baseMeta, result.nextMeta, entries);
@@ -554,10 +540,10 @@ export function createSessionCache(database: CacheDatabase, options: SessionCach
             const check = advanceEvictionCheck(evictionCheck, result.addedBytes);
             evictionCheck = check.state;
             if (check.enforce) {
-                await enforceLimits(db, sessionId);
+                await enforceLimits(sessionId);
             }
         }
-        return result;
+        return { kind: "completed", result };
     };
 
     const appendEntries = async (
@@ -569,29 +555,28 @@ export function createSessionCache(database: CacheDatabase, options: SessionCach
             return { kind: "skipped-stale" };
         }
         const epoch = currentGeneration();
-        const db = await database.open();
-        if (db === null) {
-            return appendMemory(sessionId, anchor, entries, await memoryFallbackReason());
-        }
+        const appendWithMemory = async (): Promise<SessionCacheWriteOutcome> => {
+            const outcome = await appendOnce(sessionId, anchor, entries, epoch);
+            if (outcome.kind === "memory") {
+                return appendMemory(sessionId, anchor, entries, await memoryFallbackReason());
+            }
+            return outcome.result.outcome;
+        };
         try {
-            return (await appendOnce(db, sessionId, anchor, entries, epoch)).outcome;
+            return await appendWithMemory();
         } catch (error) {
             if (isInvalidStateError(error)) {
-                const reopened = await database.open();
-                if (reopened !== null) {
-                    try {
-                        return (await appendOnce(reopened, sessionId, anchor, entries, epoch)).outcome;
-                    } catch (retryError) {
-                        logger.warn("IndexedDB session append retry failed", retryError);
-                        return appendMemory(sessionId, anchor, entries, await memoryFallbackReason());
-                    }
+                try {
+                    return await appendWithMemory();
+                } catch (retryError) {
+                    logger.warn("IndexedDB session append retry failed", retryError);
+                    return appendMemory(sessionId, anchor, entries, await memoryFallbackReason());
                 }
-                return appendMemory(sessionId, anchor, entries, await memoryFallbackReason());
             }
             if (isQuotaExceededError(error)) {
                 try {
                     await evictAllExcept(sessionId);
-                    return (await appendOnce(db, sessionId, anchor, entries, epoch)).outcome;
+                    return await appendWithMemory();
                 } catch (retryError) {
                     logger.warn("IndexedDB session append quota retry failed", retryError);
                 }
@@ -604,72 +589,70 @@ export function createSessionCache(database: CacheDatabase, options: SessionCach
     };
 
     const replaceOnce = async (
-        db: IndexedDb<CacheStores>,
         sessionId: SessionId,
         entriesVersion: EntriesVersion,
         entries: readonly FileEntry[],
         epoch: number,
-    ): Promise<ReplaceOnceResult> => {
+    ): Promise<DatabaseTransactionOutcome<ReplaceOnceResult>> => {
         const lastEntry = entries.at(-1);
         if (lastEntry?.id === undefined) {
-            return { meta: null, outcome: { kind: "skipped-stale" } };
+            return { kind: "completed", result: { meta: null, outcome: { kind: "skipped-stale" } } };
         }
-        const result = await db.run(
-            [SESSION_STORE.sessionMeta, SESSION_STORE.sessionEntries],
-            "readwrite",
-            async (tx): Promise<ReplaceOnceResult> => {
-                if (!writable(epoch)) {
+        const outcome = await database.run(SESSION_STORES, "readwrite", async (tx): Promise<ReplaceOnceResult> => {
+            if (!writable(epoch)) {
+                return { meta: null, outcome: { kind: "skipped-stale" } };
+            }
+            const metaStore = tx.objectStore(SESSION_STORE.sessionMeta);
+            const entriesStore = tx.objectStore(SESSION_STORE.sessionEntries);
+            const existing = parseSessionCacheMeta(await metaStore.get(sessionId));
+            if (
+                existing !== null &&
+                existing.entriesVersion === entriesVersion &&
+                entries.length <= existing.entryCount
+            ) {
+                const prefixRows = parseSessionEntryRows(
+                    await entriesStore.getAll(sessionPrefixRange(sessionId, entries.length)),
+                    sessionId,
+                );
+                if (
+                    prefixRows !== null &&
+                    prefixRows.length === entries.length &&
+                    prefixRows.every((row, index) => row.entry.id === entries[index]?.id)
+                ) {
                     return { meta: null, outcome: { kind: "skipped-stale" } };
                 }
-                const metaStore = tx.store("session_meta");
-                const entriesStore = tx.store("session_entries");
-                const keyRange = db.keyRange;
-                const existing = parseSessionCacheMeta(await metaStore.get(sessionId));
-                if (
-                    existing !== null &&
-                    existing.entriesVersion === entriesVersion &&
-                    entries.length <= existing.entryCount
-                ) {
-                    const prefixRows = parseSessionEntryRows(
-                        await entriesStore.getAll(sessionPrefixRange(keyRange, sessionId, entries.length)),
-                        sessionId,
-                    );
-                    if (
-                        prefixRows !== null &&
-                        prefixRows.length === entries.length &&
-                        prefixRows.every((row, index) => row.entry.id === entries[index]?.id)
-                    ) {
-                        return { meta: null, outcome: { kind: "skipped-stale" } };
-                    }
+            }
+            await entriesStore.delete(sessionEntryRange(sessionId));
+            const writes: Promise<unknown>[] = [];
+            for (let index = 0; index < entries.length; index += 1) {
+                const entry = entries[index];
+                if (entry === undefined) {
+                    continue;
                 }
-                await entriesStore.delete(sessionEntryRange(keyRange, sessionId));
-                const writes: Promise<void>[] = [];
-                for (let index = 0; index < entries.length; index += 1) {
-                    const entry = entries[index];
-                    if (entry === undefined) {
-                        continue;
-                    }
-                    writes.push(entriesStore.put({ entry, index, sessionId }));
-                }
-                await Promise.all(writes);
-                const meta: SessionCacheMeta = {
-                    entriesVersion,
-                    entryCount: entries.length,
-                    estimatedBytes: estimateEntriesBytes(entries),
-                    lastAccessedAtMs: nowMs(),
-                    lastEntryId: lastEntry.id,
-                    sessionId,
-                };
-                await metaStore.put(meta);
-                return { meta, outcome: { kind: "written" } };
-            },
-        );
+                writes.push(entriesStore.put({ entry, index, sessionId }));
+            }
+            await Promise.all(writes);
+            const meta: SessionCacheMeta = {
+                entriesVersion,
+                entryCount: entries.length,
+                estimatedBytes: estimateEntriesBytes(entries),
+                lastAccessedAtMs: nowMs(),
+                lastEntryId: lastEntry.id,
+                sessionId,
+            };
+            await metaStore.put(meta);
+            return { meta, outcome: { kind: "written" } };
+        });
+        if (outcome.kind === "memory") {
+            return outcome;
+        }
+        const result = outcome.result;
         if (result.outcome.kind === "written" && result.meta !== null) {
             rememberSession(sessionId, result.meta, entries);
             evictionCheck = { kind: "clean" };
-            await enforceLimits(db, sessionId);
+            await enforceLimits(sessionId);
         }
-        return result;
+        return { kind: "completed", result };
     };
 
     const replaceEntries = async (
@@ -688,29 +671,28 @@ export function createSessionCache(database: CacheDatabase, options: SessionCach
             return { kind: "skipped-stale" };
         }
         const epoch = currentGeneration();
-        const db = await database.open();
-        if (db === null) {
-            return replaceMemory(sessionId, entriesVersion, entries, await memoryFallbackReason());
-        }
+        const replaceWithMemory = async (): Promise<SessionCacheWriteOutcome> => {
+            const outcome = await replaceOnce(sessionId, entriesVersion, entries, epoch);
+            if (outcome.kind === "memory") {
+                return replaceMemory(sessionId, entriesVersion, entries, await memoryFallbackReason());
+            }
+            return outcome.result.outcome;
+        };
         try {
-            return (await replaceOnce(db, sessionId, entriesVersion, entries, epoch)).outcome;
+            return await replaceWithMemory();
         } catch (error) {
             if (isInvalidStateError(error)) {
-                const reopened = await database.open();
-                if (reopened !== null) {
-                    try {
-                        return (await replaceOnce(reopened, sessionId, entriesVersion, entries, epoch)).outcome;
-                    } catch (retryError) {
-                        logger.warn("IndexedDB session replace retry failed", retryError);
-                        return replaceMemory(sessionId, entriesVersion, entries, await memoryFallbackReason());
-                    }
+                try {
+                    return await replaceWithMemory();
+                } catch (retryError) {
+                    logger.warn("IndexedDB session replace retry failed", retryError);
+                    return replaceMemory(sessionId, entriesVersion, entries, await memoryFallbackReason());
                 }
-                return replaceMemory(sessionId, entriesVersion, entries, await memoryFallbackReason());
             }
             if (isQuotaExceededError(error)) {
                 try {
                     await evictAllExcept(sessionId);
-                    return (await replaceOnce(db, sessionId, entriesVersion, entries, epoch)).outcome;
+                    return await replaceWithMemory();
                 } catch (retryError) {
                     logger.warn("IndexedDB session replace quota retry failed", retryError);
                 }
@@ -727,31 +709,24 @@ export function createSessionCache(database: CacheDatabase, options: SessionCach
         if (!isOpen()) {
             return;
         }
-        const db = await database.open();
-        if (db === null) {
-            return;
-        }
-        const keyRange = db.keyRange;
-        const deleteFromDb = async (target: IndexedDb<CacheStores>): Promise<void> => {
-            await target.run([SESSION_STORE.sessionMeta, SESSION_STORE.sessionEntries], "readwrite", async (tx) => {
-                await deleteSessionRecords(tx.store("session_meta"), tx.store("session_entries"), sessionId, keyRange);
+        const deleteFromDb = (): Promise<DatabaseTransactionOutcome<void>> =>
+            database.run(SESSION_STORES, "readwrite", async (tx) => {
+                await deleteSessionRecords(tx, sessionId);
             });
-        };
         try {
-            await deleteFromDb(db);
+            const outcome = await deleteFromDb();
+            if (outcome.kind === "memory") {
+                return;
+            }
         } catch (error) {
             if (isInvalidStateError(error)) {
-                const reopened = await database.open();
-                if (reopened !== null) {
-                    try {
-                        await deleteFromDb(reopened);
-                        return;
-                    } catch (retryError) {
-                        logger.warn("IndexedDB session cache delete retry failed", retryError);
-                        return;
-                    }
+                try {
+                    await deleteFromDb();
+                    return;
+                } catch (retryError) {
+                    logger.warn("IndexedDB session cache delete retry failed", retryError);
+                    return;
                 }
-                return;
             }
             logger.warn("IndexedDB session cache delete failed", error);
             if (!isQuotaExceededError(error)) {
@@ -803,10 +778,10 @@ function estimateEntriesBytes(entries: readonly FileEntry[]): number {
     return bytes;
 }
 
-function sessionEntryRange(keyRange: typeof IDBKeyRange, sessionId: SessionId): IDBKeyRange {
-    return keyRange.bound([sessionId, 0], [sessionId, Number.MAX_SAFE_INTEGER]);
+function sessionEntryRange(sessionId: SessionId): IDBKeyRange {
+    return IDBKeyRange.bound([sessionId, 0], [sessionId, Number.MAX_SAFE_INTEGER]);
 }
 
-function sessionPrefixRange(keyRange: typeof IDBKeyRange, sessionId: SessionId, entryCount: number): IDBKeyRange {
-    return keyRange.bound([sessionId, 0], [sessionId, entryCount - 1]);
+function sessionPrefixRange(sessionId: SessionId, entryCount: number): IDBKeyRange {
+    return IDBKeyRange.bound([sessionId, 0], [sessionId, entryCount - 1]);
 }

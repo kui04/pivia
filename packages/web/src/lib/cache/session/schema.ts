@@ -1,4 +1,5 @@
 import type { FileEntry } from "@earendil-works/pi-coding-agent";
+import type { DBSchema, StoreNames } from "idb";
 
 import {
     isFiniteNumber,
@@ -9,27 +10,28 @@ import {
     type SessionId,
 } from "@pivia/protocol";
 
-import type { ObjectStoreDefinition, StoreRecord } from "@/lib/indexeddb";
-
 import type { SessionCacheMeta, SessionEntryRow } from "./types";
 
 /** Object stores owned by the session cache. */
-export type SessionStores = {
-    readonly session_entries: StoreRecord<SessionEntryRow, [SessionId, number]>;
-    readonly session_meta: StoreRecord<SessionCacheMeta, SessionId>;
-};
+export interface SessionStores extends DBSchema {
+    readonly session_entries: {
+        readonly key: [SessionId, number];
+        readonly value: SessionEntryRow;
+    };
+    readonly session_meta: {
+        readonly key: SessionId;
+        readonly value: SessionCacheMeta;
+    };
+}
 
 /** Store names used by the session cache. */
 export const SESSION_STORE = {
     sessionEntries: "session_entries",
     sessionMeta: "session_meta",
-} as const satisfies Record<string, keyof SessionStores>;
+} as const satisfies Record<string, StoreNames<SessionStores>>;
 
-/** Runtime store definitions merged into the app cache schema. */
-export const SESSION_STORE_DEFINITIONS = {
-    [SESSION_STORE.sessionEntries]: { keyPath: ["sessionId", "index"] },
-    [SESSION_STORE.sessionMeta]: { keyPath: "sessionId" },
-} as const satisfies { [K in keyof SessionStores]: ObjectStoreDefinition };
+/** Stores read and written together by one session transaction. */
+export const SESSION_STORES = [SESSION_STORE.sessionMeta, SESSION_STORE.sessionEntries] as const;
 
 /**
  * Parses one untrusted `session_meta` row.

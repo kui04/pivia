@@ -1,6 +1,7 @@
 import type { CatalogSnapshot } from "@pivia/protocol";
+import type { IDBPDatabase } from "idb";
 
-import { type IndexedDb, isInvalidStateError, isQuotaExceededError } from "@/lib/indexeddb";
+import { isInvalidStateError, isQuotaExceededError } from "@/lib/indexeddb";
 
 import type { CacheDatabase } from "../database";
 import type { CacheStores } from "../schema";
@@ -45,20 +46,17 @@ export function createCatalogCache(database: CacheDatabase, options: CatalogCach
 
     let memory: CatalogSnapshot | null = null;
 
-    const readFromDb = async (db: IndexedDb<CacheStores>): Promise<CatalogReadResult> => {
-        return db.run([CATALOG_STORE], "readwrite", async (tx) => {
-            const store = tx.store("workspace_catalog");
-            const raw = await store.get(CATALOG_RECORD_KEY);
-            if (raw === undefined) {
-                return { kind: "missing" };
-            }
-            const record = parseCatalogRecord(raw, CATALOG_RECORD_KEY);
-            if (record === null) {
-                await store.delete(CATALOG_RECORD_KEY);
-                return { kind: "corrupt" };
-            }
-            return { kind: "found", value: record.value };
-        });
+    const readFromDb = async (target: IDBPDatabase<CacheStores>): Promise<CatalogReadResult> => {
+        const raw = await target.get(CATALOG_STORE, CATALOG_RECORD_KEY);
+        if (raw === undefined) {
+            return { kind: "missing" };
+        }
+        const record = parseCatalogRecord(raw, CATALOG_RECORD_KEY);
+        if (record === null) {
+            await target.delete(CATALOG_STORE, CATALOG_RECORD_KEY);
+            return { kind: "corrupt" };
+        }
+        return { kind: "found", value: record.value };
     };
 
     const get = async (): Promise<CatalogSnapshot | null> => {
@@ -114,13 +112,11 @@ export function createCatalogCache(database: CacheDatabase, options: CatalogCach
         if (db === null) {
             return;
         }
-        const write = async (target: IndexedDb<CacheStores>): Promise<void> => {
-            await target.run([CATALOG_STORE], "readwrite", async (tx) => {
-                if (!writable(epoch)) {
-                    return;
-                }
-                await tx.store("workspace_catalog").put({ key: CATALOG_RECORD_KEY, value: snapshot });
-            });
+        const write = async (target: IDBPDatabase<CacheStores>): Promise<void> => {
+            if (!writable(epoch)) {
+                return;
+            }
+            await target.put(CATALOG_STORE, { key: CATALOG_RECORD_KEY, value: snapshot });
         };
         try {
             await write(db);

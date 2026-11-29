@@ -1,6 +1,6 @@
-import { type CatalogSnapshot, isRecord, parseCatalogSnapshot } from "@pivia/protocol";
+import type { DBSchema, StoreNames } from "idb";
 
-import type { ObjectStoreDefinition, StoreRecord } from "@/lib/indexeddb";
+import { type CatalogSnapshot, isRecord, parseCatalogSnapshot } from "@pivia/protocol";
 
 /** One persisted catalog row; the fixed key keeps a single record. */
 export interface CatalogRecord {
@@ -9,20 +9,18 @@ export interface CatalogRecord {
 }
 
 /** Object stores owned by the catalog cache. */
-export type CatalogStores = {
-    readonly workspace_catalog: StoreRecord<CatalogRecord, string>;
-};
+export interface CatalogStores extends DBSchema {
+    readonly workspace_catalog: {
+        readonly key: string;
+        readonly value: CatalogRecord;
+    };
+}
 
 /** Store name used by the catalog cache. */
-export const CATALOG_STORE = "workspace_catalog" as const satisfies keyof CatalogStores;
+export const CATALOG_STORE = "workspace_catalog" as const satisfies StoreNames<CatalogStores>;
 
 /** Fixed key of the single workspace catalog record. */
 export const CATALOG_RECORD_KEY = "default";
-
-/** Runtime store definition merged into the app cache schema. */
-export const CATALOG_STORE_DEFINITIONS = {
-    [CATALOG_STORE]: { keyPath: "key" },
-} as const satisfies { [K in keyof CatalogStores]: ObjectStoreDefinition };
 
 /**
  * Parses one untrusted `workspace_catalog` row.

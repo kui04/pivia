@@ -1,7 +1,4 @@
-import type { DatabaseBackend, DatabaseFallbackReason, DatabaseStatus, LazyDatabaseOptions } from "@/lib/indexeddb";
-
-/** How the cache persists records right now. */
-export type CacheBackend = DatabaseBackend;
+import type { DatabaseFallbackReason, DatabaseStatus, LazyDatabaseOptions } from "@/lib/indexeddb";
 
 /** Options for the lazy cache database. */
 export type CacheDatabaseOptions = LazyDatabaseOptions;

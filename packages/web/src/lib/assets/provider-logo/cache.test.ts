@@ -1,7 +1,8 @@
-import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
 import { describe, expect, it, vi } from "vitest";
 
 import type { FetchLike } from "@/lib/transport";
+
+import { installFakeIndexedDb } from "@/test/idb";
 
 import { createLazyDatabase } from "../../indexeddb/lazy";
 import { createProviderLogoCacheOverDatabase, type ProviderLogoRuntimeOptions } from "./cache";
@@ -16,9 +17,11 @@ const fetchByUrl: FetchLike = (input) => {
     return Promise.resolve(new Response(url.endsWith("/openai.svg") ? OPENAI_SVG : PLACEHOLDER_SVG, { status: 200 }));
 };
 
-function createCache(options: ProviderLogoRuntimeOptions = {}, factory = new IDBFactory()) {
-    const database = createLazyDatabase(PROVIDER_LOGO_SCHEMA, { indexedDB: factory, keyRange: IDBKeyRange });
-    return { cache: createProviderLogoCacheOverDatabase(database, options), database, factory };
+installFakeIndexedDb();
+
+function createCache(options: ProviderLogoRuntimeOptions = {}) {
+    const database = createLazyDatabase(PROVIDER_LOGO_SCHEMA);
+    return { cache: createProviderLogoCacheOverDatabase(database, options), database };
 }
 
 describe("createProviderLogoCache", () => {
@@ -55,26 +58,24 @@ describe("createProviderLogoCache", () => {
     });
 
     it("loads a persisted logo without a network fetch", async () => {
-        const factory = new IDBFactory();
-        const first = createCache({ fetch: vi.fn(fetchByUrl), nowMs: () => 1_000, ttlMs: 10_000 }, factory);
+        const first = createCache({ fetch: vi.fn(fetchByUrl), nowMs: () => 1_000, ttlMs: 10_000 });
         expect(await first.cache.load("openai")).toEqual({ kind: "svg", svg: OPENAI_SVG });
 
         const fetchMock = vi.fn(() => Promise.resolve(new Response("", { status: 500 })));
-        const second = createCache({ fetch: fetchMock, nowMs: () => 2_000, ttlMs: 10_000 }, factory);
+        const second = createCache({ fetch: fetchMock, nowMs: () => 2_000, ttlMs: 10_000 });
         expect(second.cache.getCached("openai")).toBeNull();
         expect(await second.cache.load("openai")).toEqual({ kind: "svg", svg: OPENAI_SVG });
         expect(fetchMock).not.toHaveBeenCalled();
     });
 
     it("clears one provider row", async () => {
-        const factory = new IDBFactory();
-        const first = createCache({ fetch: vi.fn(fetchByUrl), nowMs: () => 1_000, ttlMs: 10_000 }, factory);
+        const first = createCache({ fetch: vi.fn(fetchByUrl), nowMs: () => 1_000, ttlMs: 10_000 });
         await first.cache.load("openai");
         await first.cache.clear("openai");
         expect(first.cache.getCached("openai")).toBeNull();
 
         const fetchMock = vi.fn(fetchByUrl);
-        const second = createCache({ fetch: fetchMock, nowMs: () => 2_000, ttlMs: 10_000 }, factory);
+        const second = createCache({ fetch: fetchMock, nowMs: () => 2_000, ttlMs: 10_000 });
         expect(await second.cache.load("openai")).toEqual({ kind: "svg", svg: OPENAI_SVG });
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
@@ -84,8 +85,7 @@ describe("createProviderLogoCache", () => {
         const pending = new Promise<Response>((resolve) => {
             resolveFetch = resolve;
         });
-        const factory = new IDBFactory();
-        const first = createCache({ fetch: () => pending, nowMs: () => 1_000, ttlMs: 10_000 }, factory);
+        const first = createCache({ fetch: () => pending, nowMs: () => 1_000, ttlMs: 10_000 });
         const load = first.cache.load("openai");
         await new Promise((resolve) => setTimeout(resolve, 0));
         await first.cache.clear("openai");
@@ -93,20 +93,19 @@ describe("createProviderLogoCache", () => {
         await load;
 
         const fetchMock = vi.fn(fetchByUrl);
-        const second = createCache({ fetch: fetchMock, nowMs: () => 2_000, ttlMs: 10_000 }, factory);
+        const second = createCache({ fetch: fetchMock, nowMs: () => 2_000, ttlMs: 10_000 });
         expect(await second.cache.load("openai")).toEqual({ kind: "svg", svg: OPENAI_SVG });
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
     it("clears every provider row", async () => {
-        const factory = new IDBFactory();
-        const first = createCache({ fetch: vi.fn(fetchByUrl), nowMs: () => 1_000, ttlMs: 10_000 }, factory);
+        const first = createCache({ fetch: vi.fn(fetchByUrl), nowMs: () => 1_000, ttlMs: 10_000 });
         await first.cache.load("openai");
         await first.cache.clearAll();
         expect(first.cache.getCached("openai")).toBeNull();
 
         const fetchMock = vi.fn(fetchByUrl);
-        const second = createCache({ fetch: fetchMock, nowMs: () => 2_000, ttlMs: 10_000 }, factory);
+        const second = createCache({ fetch: fetchMock, nowMs: () => 2_000, ttlMs: 10_000 });
         expect(await second.cache.load("openai")).toEqual({ kind: "svg", svg: OPENAI_SVG });
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });

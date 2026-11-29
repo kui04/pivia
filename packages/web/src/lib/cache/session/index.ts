@@ -4,7 +4,7 @@ export {
     parseSessionEntryRow,
     parseSessionEntryRows,
     SESSION_STORE,
-    SESSION_STORE_DEFINITIONS,
+    SESSION_STORES,
     type SessionStores,
 } from "./schema";
 export type {

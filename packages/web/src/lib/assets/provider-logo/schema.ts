@@ -1,6 +1,8 @@
+import type { DBSchema, StoreNames } from "idb";
+
 import { isFiniteNumber, isRecord } from "@pivia/protocol";
 
-import type { DatabaseSchema, StoreRecord } from "@/lib/indexeddb";
+import type { DatabaseDefinition } from "@/lib/indexeddb";
 
 declare const ProviderIdBrand: unique symbol;
 
@@ -22,18 +24,23 @@ export type ProviderLogoRow =
       };
 
 /** Object stores owned by the provider logo asset database. */
-export type ProviderLogoStores = {
-    readonly provider_logo: StoreRecord<ProviderLogoRow, ProviderId>;
-};
+export interface ProviderLogoStores extends DBSchema {
+    readonly provider_logo: {
+        readonly key: ProviderId;
+        readonly value: ProviderLogoRow;
+    };
+}
 
 /** Store name used by the provider logo cache. */
-export const PROVIDER_LOGO_STORE = "provider_logo" as const satisfies keyof ProviderLogoStores;
+export const PROVIDER_LOGO_STORE = "provider_logo" as const satisfies StoreNames<ProviderLogoStores>;
 
-/** Database name and store layout for public provider assets. */
-export const PROVIDER_LOGO_SCHEMA: DatabaseSchema<ProviderLogoStores> = {
+/** Database name, version, and store layout for public provider assets. */
+export const PROVIDER_LOGO_SCHEMA: DatabaseDefinition<ProviderLogoStores> = {
     name: "pivia.assets.v1",
-    stores: {
-        [PROVIDER_LOGO_STORE]: { keyPath: "provider" },
+    upgrade(database) {
+        if (!database.objectStoreNames.contains(PROVIDER_LOGO_STORE)) {
+            database.createObjectStore(PROVIDER_LOGO_STORE, { keyPath: "provider" });
+        }
     },
     version: 1,
 };
