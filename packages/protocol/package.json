@@ -2,5 +2,31 @@
     "name": "@pivia/protocol",
     "private": true,
     "version": "0.1.0",
-    "type": "module"
+    "type": "module",
+    "exports": {
+        ".": {
+            "@pivia/source": "./src/index.ts",
+            "types": "./dist/index.d.ts",
+            "default": "./dist/index.js"
+        }
+    },
+    "scripts": {
+        "build": "tsc -p tsconfig.build.json",
+        "typecheck": "tsc -p tsconfig.json --noEmit",
+        "test": "vitest run"
+    },
+    "dependencies": {
+        "typebox": "1.3.27"
+    },
+    "peerDependencies": {
+        "@earendil-works/pi-agent-core": "1.7.0",
+        "@earendil-works/pi-ai": "1.7.0",
+        "@earendil-works/pi-coding-agent": "1.7.0"
+    },
+    "devDependencies": {
+        "@earendil-works/pi-agent-core": "1.7.0",
+        "@earendil-works/pi-ai": "1.7.0",
+        "@earendil-works/pi-coding-agent": "1.7.0",
+        "vitest": "^5.1.1"
+    }
 }
