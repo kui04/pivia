@@ -1,0 +1,41 @@
+:root {
+    font-synthesis: none;
+    font-size-adjust: from-font;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+}
+
+html,
+body,
+#root {
+    height: 100%;
+}
+
+body {
+    position: relative;
+    background: var(--color-surface);
+    color: var(--color-on-surface);
+    font-family: var(--font-sans);
+    font-size: var(--type-body-size);
+    font-weight: var(--type-body-weight);
+    letter-spacing: var(--type-body-tracking);
+    line-height: var(--type-body-line-height);
+    overscroll-behavior: none;
+}
+
+::placeholder {
+    color: var(--color-on-surface-variant);
+}
+
+::selection {
+    background: var(--color-primary-container);
+    color: var(--color-on-primary-container);
+}
+
+/*
+ * The app fills the screen; the safe-area insets keep its content clear of
+ * notches and the home indicator on phones and installed PWAs.
+ */
+#root {
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
