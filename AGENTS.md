@@ -5,6 +5,14 @@
 - Run project commands inside `devenv shell` or with direnv loaded (`node`, `pnpm`, Playwright browsers, and git hooks live there).
 - Pin `playwright` in `packages/web/package.json` to the exact `playwright-driver` version from nixpkgs so Chromium revisions match inside `devenv shell`.
 
+## Guides
+
+- Before changing `packages/protocol`, read `docs/protocol/index.md`.
+
+## Types
+
+- Derive Pi types from the Pi SDK first; import them from `@earendil-works/*` instead of restating SDK shapes in `packages/protocol`.
+
 ## Logging
 
 - `packages/web`: log through `Logger` (consola) in `packages/web/src/lib/logger.ts`.
