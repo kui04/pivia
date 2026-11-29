@@ -1,19 +1,68 @@
-import { type EntriesVersion, parseEntriesVersion, parseSessionId, type SessionId } from "@pivia/protocol";
+import {
+    type EntriesVersion,
+    parseEntriesVersion,
+    parseSessionId,
+    parseSyncEpoch,
+    parseSyncSeq,
+    type SessionId,
+    type SyncEpoch,
+    type SyncSeq,
+} from "@pivia/protocol";
 
-/** Parses an entries version literal; an invalid literal is a test bug. */
-export function ev(raw: string): EntriesVersion {
-    const parsed = parseEntriesVersion(raw);
+/** Parses a catalog sync epoch literal. */
+export function catalogEpoch(raw: string): SyncEpoch<"catalog"> {
+    const parsed = parseSyncEpoch<"catalog">(raw);
     if (parsed === null) {
-        throw new Error(`Invalid test entries version: ${raw}`);
+        throw invalid("catalog sync epoch", raw);
     }
     return parsed;
 }
 
-/** Parses a session id literal; an invalid literal is a test bug. */
+/** Parses a catalog sync sequence number. */
+export function catalogSeq(raw: number): SyncSeq<"catalog"> {
+    const parsed = parseSyncSeq<"catalog">(raw);
+    if (parsed === null) {
+        throw invalid("catalog sync seq", raw);
+    }
+    return parsed;
+}
+
+/** Parses an entries version literal; an unparsable literal is a test bug and fails at load. */
+export function ev(raw: string): EntriesVersion {
+    const parsed = parseEntriesVersion(raw);
+    if (parsed === null) {
+        throw invalid("entries version", raw);
+    }
+    return parsed;
+}
+
+/** Parses a session sync epoch literal. */
+export function sessionEpoch(raw: string): SyncEpoch<"session"> {
+    const parsed = parseSyncEpoch<"session">(raw);
+    if (parsed === null) {
+        throw invalid("session sync epoch", raw);
+    }
+    return parsed;
+}
+
+/** Parses a session sync sequence number. */
+export function sessionSeq(raw: number): SyncSeq<"session"> {
+    const parsed = parseSyncSeq<"session">(raw);
+    if (parsed === null) {
+        throw invalid("session sync seq", raw);
+    }
+    return parsed;
+}
+
+/** Parses a session id literal; an unparsable literal is a test bug and fails at load. */
 export function sid(raw: string): SessionId {
     const parsed = parseSessionId(raw);
     if (parsed === null) {
-        throw new Error(`Invalid test session id: ${raw}`);
+        throw invalid("session id", raw);
     }
     return parsed;
+}
+
+function invalid(what: string, raw: number | string): Error {
+    return new Error(`Invalid test ${what}: ${String(raw)}`);
 }
