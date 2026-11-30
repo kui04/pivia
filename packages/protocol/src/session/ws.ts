@@ -1,3 +1,5 @@
+import { type Static, Type } from "typebox";
+
 import { defineWsEndpoint } from "../endpoint.ts";
 import { WS_CLOSE_CODE } from "../errors.ts";
 import { SessionPathParamsSchema } from "./ids.ts";
@@ -20,13 +22,27 @@ export const SESSION_CLOSE_CODE = {
 /** One close code used by the session stream. */
 export type SessionCloseCode = (typeof SESSION_CLOSE_CODE)[keyof typeof SESSION_CLOSE_CODE];
 
+/** Handshake of the socket that creates a session. */
+export const NewSessionHandshakeQuerySchema = Type.Object(
+    {
+        /** Absolute directory the session runs in; it must exist. */
+        cwd: Type.String({ minLength: 1 }),
+    },
+    { additionalProperties: false },
+);
+
+/** Handshake of the socket that creates a session. */
+export type NewSessionHandshakeQuery = Static<typeof NewSessionHandshakeQuerySchema>;
+
 /**
- * One session stream: snapshot on connect, then live messages.
+ * Session streams.
  *
- * The socket owns the attachment. A socket that closes while the run is active detaches only this
- * client: the run continues in the background, and the runtime is released once it settles.
+ * A socket starts with one `session:snapshot` and receives live messages afterwards. The socket owns
+ * the attachment; one that closes while the run is active detaches only this client: the run
+ * continues in the background, and the runtime is released once it settles.
  */
 export const sessionStreamEndpoints = {
+    /** Attach to an existing session. */
     session: defineWsEndpoint({
         handshake: {
             params: SessionPathParamsSchema,
@@ -34,5 +50,22 @@ export const sessionStreamEndpoints = {
         },
         messages: SessionMessageSchema,
         path: "/ws/sessions/:id",
+    }),
+
+    /**
+     * Create a session and attach this socket to it.
+     *
+     * Creation belongs to the socket rather than to an HTTP request: a session created by a request
+     * no socket holds would exist only in server memory until the client connected. The session
+     * file appears with the first message, and a session that never receives one disappears with
+     * its socket.
+     *
+     * This path shadows `/ws/sessions/:id` for the literal id `new`; generated session ids are
+     * never `new`.
+     */
+    sessionNew: defineWsEndpoint({
+        handshake: { querystring: NewSessionHandshakeQuerySchema },
+        messages: SessionMessageSchema,
+        path: "/ws/sessions/new",
     }),
 };

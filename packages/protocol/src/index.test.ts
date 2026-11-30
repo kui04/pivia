@@ -24,14 +24,20 @@ describe("WS_ENDPOINTS", () => {
 
     it("exposes every session message by literal type", () => {
         expectTypeOf<SessionMessageType>().toEqualTypeOf<
+            | "session:error"
             | "session:event"
             | "session:extension-error"
+            | "session:replaced"
             | "session:snapshot"
             | "session:state"
             | "session:transcript"
             | "session:ui-request"
             | "session:ui-resolved"
         >();
+    });
+
+    it("gives the creating socket the same messages as an attached one", () => {
+        expect(WS_ENDPOINTS.sessionNew.messages).toBe(WS_ENDPOINTS.session.messages);
     });
 
     it("exposes every catalog message by literal type", () => {

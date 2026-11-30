@@ -3,6 +3,7 @@ import type { JsonAgentSessionEvent } from "@earendil-works/pi-coding-agent";
 
 import { type Static, Type } from "typebox";
 
+import { SessionIdSchema } from "./ids.ts";
 import { SessionStateSchema } from "./state.ts";
 import { SessionTranscriptSchema } from "./transcript.ts";
 import { SessionUiDialogRequestSchema, SessionUiRequestSchema, SessionUiStateSchema } from "./ui.ts";
@@ -58,6 +59,13 @@ export const SessionSnapshotSchema = Type.Object(
         liveMessage: Type.Union([SessionLiveMessageSchema, Type.Null()]),
         /** Extension dialogs that still wait for an answer. */
         pendingUiRequests: Type.Array(SessionUiDialogRequestSchema),
+        /**
+         * Session this socket currently shows.
+         *
+         * The socket that creates a session learns the id here, and an extension that replaces the
+         * session changes it; a client compares it with its own route and follows.
+         */
+        sessionId: SessionIdSchema,
         state: SessionStateSchema,
         transcript: SessionTranscriptSchema,
         /** Extension chrome needed by a late client; the same changes also arrive as `ui-request`. */
@@ -82,9 +90,11 @@ export type SessionSnapshot = Static<typeof SessionSnapshotSchema>;
  * | extension UI request                   | `session:ui-request`      |
  * | answered or cancelled extension dialog | `session:ui-resolved`     |
  * | extension failure                      | `session:extension-error` |
+ * | extension replaced the session         | `session:replaced`        |
+ * | the socket cannot continue             | `session:error`           |
  *
  * The session row itself, including its name and runtime state, belongs to `/ws/workspace`; this
- * stream never repeats it.
+ * stream repeats only the id it currently shows, because a replacement changes it.
  *
  * One Pi event can need two messages. `agent_end`, for example, clears `isStreaming` in
  * `session:state` and also reaches the client as a `session:event`.
@@ -100,6 +110,14 @@ export const SessionMessageSchema = Type.Union([
         {
             snapshot: SessionSnapshotSchema,
             type: Type.Literal("session:snapshot"),
+        },
+        { additionalProperties: false },
+    ),
+    Type.Object(
+        {
+            /** Session the runtime now holds; the client moves to this id and waits for a snapshot. */
+            sessionId: SessionIdSchema,
+            type: Type.Literal("session:replaced"),
         },
         { additionalProperties: false },
     ),
@@ -143,6 +161,14 @@ export const SessionMessageSchema = Type.Union([
         {
             error: SessionExtensionErrorSchema,
             type: Type.Literal("session:extension-error"),
+        },
+        { additionalProperties: false },
+    ),
+    Type.Object(
+        {
+            /** Human-readable failure; the server closes the socket right after this message. */
+            message: Type.String(),
+            type: Type.Literal("session:error"),
         },
         { additionalProperties: false },
     ),

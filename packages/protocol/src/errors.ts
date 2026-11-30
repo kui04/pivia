@@ -1,29 +1,13 @@
 import { type Static, Type } from "typebox";
 
 /**
- * Closed set of machine-readable error kinds returned by HTTP endpoints.
+ * Standard JSON error envelope returned by HTTP endpoints.
  *
- * A kind names the failure, not the HTTP status: `"not_found"` can arrive with 404 for one route
- * and with 200 for a lookup response. `message` carries the human-readable detail.
+ * The HTTP status carries the failure class, so the body only adds the human-readable detail. A
+ * machine-readable code would restate the status and could drift from it.
  */
-export const API_ERROR_KINDS = [
-    "conflict",
-    "invalid_request",
-    "unauthorized",
-    "invalid_credentials",
-    "rate_limited",
-    "not_found",
-    "directory_not_found",
-    "internal_error",
-] as const;
-
-/** One machine-readable error kind. */
-export type ApiErrorKind = (typeof API_ERROR_KINDS)[number];
-
-/** Standard JSON error envelope returned by HTTP endpoints. */
 export const ApiErrorResponseSchema = Type.Object(
     {
-        error: Type.Enum(API_ERROR_KINDS),
         message: Type.String(),
     },
     { additionalProperties: false },
