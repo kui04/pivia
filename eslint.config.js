@@ -42,6 +42,8 @@ export default defineConfig(
             "@typescript-eslint/no-unnecessary-condition": "error",
             "@typescript-eslint/no-unnecessary-type-parameters": "error",
             "@typescript-eslint/no-unsafe-class-instance-assignment": "error",
+            // `_name` marks a value that exists only to be dropped, as in a rest destructuring.
+            "@typescript-eslint/no-unused-vars": ["error", { varsIgnorePattern: "^_" }],
             "@typescript-eslint/return-await": ["error", "error-handling-correctness-only"],
             // A `default` clause already documents that every member of the union is handled.
             "@typescript-eslint/switch-exhaustiveness-check": ["error", { considerDefaultExhaustiveForUnions: true }],

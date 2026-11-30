@@ -8,6 +8,7 @@
 ## Guides
 
 - Before changing `packages/protocol`, read `docs/protocol/index.md`.
+- Before changing `packages/server`, read `docs/server/index.md`.
 
 ## Types
 
@@ -15,6 +16,7 @@
 
 ## Logging
 
+- `packages/server`: log through `createLogger` (pino) in `packages/server/src/logger.ts`; it writes to `stderr`, pretty-prints on a terminal, and leaves `stdout` free for a CLI.
 - `packages/web`: log through `Logger` (consola) in `packages/web/src/lib/logger.ts`.
 
 ## Checks
