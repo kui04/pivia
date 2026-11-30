@@ -1,7 +1,7 @@
 import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 
 import websocket from "@fastify/websocket";
-import { type HealthResponse, HTTP_ENDPOINTS } from "@pivia/protocol";
+import { type HealthResponse, HTTP_ENDPOINTS, WS_HEARTBEAT_INTERVAL_MS } from "@pivia/protocol";
 import Fastify, {
     type FastifyBaseLogger,
     type FastifyError,
@@ -28,8 +28,8 @@ import { registerWorkspaceSocket } from "./workspace/ws.ts";
 /**
  * Largest frame a client may send.
  *
- * Every WebSocket route in this server only pushes to the client, so a large inbound frame is a
- * mistake or an attack rather than a payload the protocol expects.
+ * A client only sends its heartbeat on a socket, so a large inbound frame is a mistake or an attack
+ * rather than a payload the protocol expects.
  */
 const MAX_WS_PAYLOAD_BYTES = 64 * 1024;
 
@@ -39,6 +39,8 @@ export interface BuildAppOptions {
     readonly auth: AuthService;
     /** Session catalog that backs `/ws/workspace`. */
     readonly catalog: SessionCatalog;
+    /** Heartbeat interval in milliseconds; defaults to the interval the protocol shares. */
+    readonly heartbeatIntervalMs?: number | undefined;
     /** Pre-configured logger; defaults to a Pino logger that writes to `stderr`. */
     readonly logger?: FastifyBaseLogger | undefined;
     /** Hosted session runtimes; released when the application closes. */
@@ -120,8 +122,10 @@ export function buildApp(options: BuildAppOptions): ServerApp {
     registerAuthRoutes(app, options.auth);
     registerFsRoutes(app, { rootDir: options.rootDir });
     registerSessionRoutes(app, options.registry);
-    registerWorkspaceSocket(app, options.catalog);
-    registerSessionSockets(app, options.registry);
+    // Both routes run a timer, so they read the interval from one place.
+    const heartbeatIntervalMs = options.heartbeatIntervalMs ?? WS_HEARTBEAT_INTERVAL_MS;
+    registerWorkspaceSocket(app, options.catalog, heartbeatIntervalMs);
+    registerSessionSockets(app, options.registry, heartbeatIntervalMs);
 
     return app;
 }

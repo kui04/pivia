@@ -3,6 +3,7 @@ import type { JsonAgentSessionEvent } from "@earendil-works/pi-coding-agent";
 
 import { type Static, Type } from "typebox";
 
+import { HeartbeatMessageSchema } from "../heartbeat.ts";
 import { SessionIdSchema } from "./ids.ts";
 import { SessionStateSchema } from "./state.ts";
 import { SessionTranscriptSchema } from "./transcript.ts";
@@ -104,6 +105,9 @@ export type SessionSnapshot = Static<typeof SessionSnapshotSchema>;
  * cannot honour the client cursor, which is the pair of `entriesVersion` and the last entry id.
  * A slice over the inline byte limit arrives with `entries.mode: "fetch"`, and the client reads it
  * from the transcript endpoint.
+ *
+ * A session that nobody is touching sends nothing, so the server also sends a `heartbeat` every
+ * interval; a client that receives nothing treats the socket as gone and reconnects with its cursor.
  */
 export const SessionMessageSchema = Type.Union([
     Type.Object(
@@ -172,7 +176,18 @@ export const SessionMessageSchema = Type.Union([
         },
         { additionalProperties: false },
     ),
+    HeartbeatMessageSchema,
 ]);
 
 /** One message of the session stream. */
 export type SessionMessage = Static<typeof SessionMessageSchema>;
+
+/**
+ * One message a client may send on a session stream.
+ *
+ * The socket carries no commands, so a client only reports that it is still connected.
+ */
+export const SessionClientMessageSchema = Type.Union([HeartbeatMessageSchema]);
+
+/** One message a client may send on a session stream. */
+export type SessionClientMessage = Static<typeof SessionClientMessageSchema>;

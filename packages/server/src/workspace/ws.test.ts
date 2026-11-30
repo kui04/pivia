@@ -1,3 +1,5 @@
+import type { CatalogMessage } from "@pivia/protocol";
+
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { WS_ENDPOINTS } from "@pivia/protocol";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -18,7 +20,7 @@ import { SessionCatalog } from "./catalog.ts";
 const silentLogger = createLogger({ level: "silent" });
 
 interface Connection {
-    readonly received: unknown[];
+    readonly received: CatalogMessage[];
     readonly socket: WebSocket;
 }
 
@@ -47,11 +49,11 @@ const roots: string[] = [];
 
 /** Open one upgrade request and record every message the server sends. */
 function connect(target: RunningApp, cookie?: string): Promise<Connection> {
-    const received: unknown[] = [];
+    const received: CatalogMessage[] = [];
     const socket = new WebSocket(target.wsUrl, cookie === undefined ? {} : { headers: { cookie } });
     target.sockets.push(socket);
     socket.on("message", (data) => {
-        received.push(JSON.parse(frameText(data)) as unknown);
+        received.push(JSON.parse(frameText(data)) as CatalogMessage);
     });
     return new Promise((resolve, reject) => {
         socket.once("open", () => {
@@ -80,8 +82,18 @@ function makeCatalog(): { catalog: SessionCatalog; dir: string } {
  * `remoteAddress`, and Fastify's request logger reads it to derive `request.ip` behind the
  * `trustProxy` setting.
  */
-async function startApp(catalog: SessionCatalog, auth = new AuthService({ kind: "disabled" })): Promise<RunningApp> {
-    const app = buildApp({ auth, catalog, logger: silentLogger, registry: createTestRegistry() });
+async function startApp(
+    catalog: SessionCatalog,
+    auth = new AuthService({ kind: "disabled" }),
+    heartbeatIntervalMs?: number,
+): Promise<RunningApp> {
+    const app = buildApp({
+        auth,
+        catalog,
+        ...(heartbeatIntervalMs === undefined ? {} : { heartbeatIntervalMs }),
+        logger: silentLogger,
+        registry: createTestRegistry(),
+    });
     const address = await app.listen({ host: "127.0.0.1", port: 0 });
     const entry: RunningApp = {
         app,
@@ -125,6 +137,15 @@ describe("workspace socket", () => {
         await waitFor(() => connection.received.length === 1);
         const [snapshot] = connection.received;
         expect(snapshot).toMatchObject({ snapshot: { sessions: [] }, type: "catalog:snapshot" });
+    });
+
+    it("sends the application heartbeat so a client can tell a quiet catalog from a dead one", async () => {
+        const { catalog } = makeCatalog();
+        const target = await startApp(catalog, undefined, 25);
+
+        const connection = await connect(target);
+
+        await waitFor(() => connection.received.filter((message) => message.type === "heartbeat").length >= 2);
     });
 
     it("relays a changed session to clients that are already attached", async () => {

@@ -94,7 +94,7 @@ function sessionPath(id: string): string {
 }
 
 /** Start one application on an ephemeral loopback port, with a registry over the fixture's files. */
-async function startApp(fixture: SessionFixture): Promise<RunningSessionApp> {
+async function startApp(fixture: SessionFixture, heartbeatIntervalMs?: number): Promise<RunningSessionApp> {
     const facts: Array<{ facts: SessionRuntimeFacts; id: string }> = [];
     const registry = new SessionRegistry({
         agentDir: fixture.agentDir,
@@ -107,6 +107,7 @@ async function startApp(fixture: SessionFixture): Promise<RunningSessionApp> {
     const app = buildApp({
         auth: new AuthService({ kind: "disabled" }),
         catalog: createTestCatalog(),
+        ...(heartbeatIntervalMs === undefined ? {} : { heartbeatIntervalMs }),
         logger: silentLogger,
         registry,
     });
@@ -163,6 +164,18 @@ describe("session socket", () => {
         if (entries.mode === "inline") {
             expect(entries.data[0]).toMatchObject({ type: "message" });
         }
+    });
+
+    it("sends the application heartbeat so a client can tell a quiet stream from a dead one", async () => {
+        const fixture = createSessionFixture();
+        const target = await startApp(fixture, 25);
+        const connection = await connect(target, sessionPath(fixture.id));
+
+        await waitFor(() => connection.received.filter((message) => message.type === "heartbeat").length >= 2);
+
+        // The client's own heartbeat is the only frame it sends; the socket stays attached across it.
+        connection.socket.send(JSON.stringify({ type: "heartbeat" }));
+        await waitFor(() => connection.received.filter((message) => message.type === "heartbeat").length >= 3);
     });
 
     it("relays a transcript the session appends", async () => {

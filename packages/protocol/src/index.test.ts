@@ -4,7 +4,9 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 
 import { HTTP_ENDPOINTS, WS_ENDPOINTS } from "./index.ts";
 
+type SessionClientMessageType = Static<typeof WS_ENDPOINTS.session.clientMessages>["type"];
 type SessionMessageType = Static<typeof WS_ENDPOINTS.session.messages>["type"];
+type WorkspaceClientMessageType = Static<typeof WS_ENDPOINTS.workspace.clientMessages>["type"];
 type WorkspaceMessageType = Static<typeof WS_ENDPOINTS.workspace.messages>["type"];
 
 describe("HTTP_ENDPOINTS", () => {
@@ -24,6 +26,7 @@ describe("WS_ENDPOINTS", () => {
 
     it("exposes every session message by literal type", () => {
         expectTypeOf<SessionMessageType>().toEqualTypeOf<
+            | "heartbeat"
             | "session:error"
             | "session:event"
             | "session:extension-error"
@@ -38,9 +41,17 @@ describe("WS_ENDPOINTS", () => {
 
     it("gives the creating socket the same messages as an attached one", () => {
         expect(WS_ENDPOINTS.sessionNew.messages).toBe(WS_ENDPOINTS.session.messages);
+        expect(WS_ENDPOINTS.sessionNew.clientMessages).toBe(WS_ENDPOINTS.session.clientMessages);
     });
 
     it("exposes every catalog message by literal type", () => {
-        expectTypeOf<WorkspaceMessageType>().toEqualTypeOf<"catalog:remove" | "catalog:snapshot" | "catalog:upsert">();
+        expectTypeOf<WorkspaceMessageType>().toEqualTypeOf<
+            "catalog:remove" | "catalog:snapshot" | "catalog:upsert" | "heartbeat"
+        >();
+    });
+
+    it("lets a client send the heartbeat on every stream", () => {
+        expectTypeOf<SessionClientMessageType>().toEqualTypeOf<"heartbeat">();
+        expectTypeOf<WorkspaceClientMessageType>().toEqualTypeOf<"heartbeat">();
     });
 });

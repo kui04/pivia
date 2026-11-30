@@ -50,8 +50,15 @@ export type PathParamSchema<TPattern extends string> = [PathParamName<TPattern>]
     ? TObject<TProperties>
     : TObject<{ readonly [TName in PathParamName<TPattern>]: TString }>;
 
-/** One WebSocket endpoint: path, upgrade-request schema, and the messages the server sends. */
+/** One WebSocket endpoint: path, upgrade-request schema, and the messages of both directions. */
 export interface WsEndpoint<TPattern extends string = string> {
+    /**
+     * Union of every message a client may send on this socket.
+     *
+     * The server reads no payload: any inbound frame proves that the client is still there, so the
+     * union can grow without a server change.
+     */
+    readonly clientMessages: TUnion;
     readonly handshake: WsHandshakeSchema<TPattern>;
     /** Union of every message the server may send on this socket, in any order. */
     readonly messages: TUnion;
