@@ -3,7 +3,7 @@ import { type Static, Type } from "typebox";
 import { defineWsEndpoint } from "../endpoint.ts";
 import { WS_CLOSE_CODE } from "../errors.ts";
 import { SessionPathParamsSchema } from "./ids.ts";
-import { SessionMessageSchema } from "./stream.ts";
+import { SessionClientMessageSchema, SessionMessageSchema } from "./stream.ts";
 import { SessionTranscriptQuerySchema } from "./transcript.ts";
 
 /**
@@ -44,6 +44,7 @@ export type NewSessionHandshakeQuery = Static<typeof NewSessionHandshakeQuerySch
 export const sessionStreamEndpoints = {
     /** Attach to an existing session. */
     session: defineWsEndpoint({
+        clientMessages: SessionClientMessageSchema,
         handshake: {
             params: SessionPathParamsSchema,
             querystring: SessionTranscriptQuerySchema,
@@ -64,6 +65,7 @@ export const sessionStreamEndpoints = {
      * never `new`.
      */
     sessionNew: defineWsEndpoint({
+        clientMessages: SessionClientMessageSchema,
         handshake: { querystring: NewSessionHandshakeQuerySchema },
         messages: SessionMessageSchema,
         path: "/ws/sessions/new",

@@ -1,5 +1,6 @@
 import { type Static, Type } from "typebox";
 
+import { HeartbeatMessageSchema } from "../heartbeat.ts";
 import { SessionIdSchema } from "../session/ids.ts";
 import { SessionSummarySchema } from "./summary.ts";
 
@@ -26,6 +27,9 @@ export type CatalogSnapshot = Static<typeof CatalogSnapshotSchema>;
  * A row travels whole: `catalog:upsert` repeats every summary field, so the client replaces the
  * row instead of merging a patch. A summary is small enough that patches would only add a second
  * place for the reducer to go wrong.
+ *
+ * A catalog that nobody touches sends nothing, so the server also sends a `heartbeat` every
+ * interval; a client that receives nothing reconnects for a fresh snapshot.
  */
 export const CatalogMessageSchema = Type.Union([
     Type.Object(
@@ -49,7 +53,18 @@ export const CatalogMessageSchema = Type.Union([
         },
         { additionalProperties: false },
     ),
+    HeartbeatMessageSchema,
 ]);
 
 /** One message of the live session catalog stream. */
 export type CatalogMessage = Static<typeof CatalogMessageSchema>;
+
+/**
+ * One message a client may send on the catalog stream.
+ *
+ * The stream carries no requests, so a client only reports that it is still connected.
+ */
+export const CatalogClientMessageSchema = Type.Union([HeartbeatMessageSchema]);
+
+/** One message a client may send on the catalog stream. */
+export type CatalogClientMessage = Static<typeof CatalogClientMessageSchema>;

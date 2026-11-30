@@ -9,6 +9,7 @@ import {
     SessionTranscriptQuerySchema,
     WS_CLOSE_CODE,
     WS_ENDPOINTS,
+    WS_HEARTBEAT_RELEASE_TIMEOUT_MS,
 } from "@pivia/protocol";
 import { Value } from "typebox/value";
 
@@ -16,7 +17,7 @@ import type { ServerApp } from "../app.ts";
 import type { SessionAttachment, SessionRegistry } from "./registry.ts";
 import type { SessionRuntime } from "./runtime.ts";
 
-import { createHeartbeat, DEFAULT_WS_HEARTBEAT_INTERVAL_MS } from "../ws/heartbeat.ts";
+import { createHeartbeat } from "../ws/heartbeat.ts";
 import { createSender, WS_READY_STATE_OPEN } from "../ws/socket.ts";
 import { SessionOutbox } from "./outbox.ts";
 import { toSessionMessage } from "./wire/index.ts";
@@ -48,18 +49,21 @@ interface SessionSink {
  *
  * Handshakes are validated here instead of through `schema`: the socket is already upgraded when
  * the handler runs, so a refusal has to be expressed as a close code anyway.
+ *
+ * `heartbeatIntervalMs` is passed in so a test can shorten it.
  */
-export function registerSessionSockets(app: ServerApp, registry: SessionRegistry): void {
+export function registerSessionSockets(app: ServerApp, registry: SessionRegistry, heartbeatIntervalMs: number): void {
     app.register((instance, _options, done) => {
         // A socket that stopped answering keeps its attachment counted, which would pin its runtime.
         const heartbeat = createHeartbeat({
-            intervalMs: DEFAULT_WS_HEARTBEAT_INTERVAL_MS,
+            intervalMs: heartbeatIntervalMs,
             onError: (error) => {
-                instance.log.warn({ err: error }, "failed to ping a session socket");
+                instance.log.warn({ err: error }, "failed to keep a session socket alive");
             },
             onStale: () => {
                 instance.log.debug("dropped a session socket that stopped answering");
             },
+            timeoutMs: WS_HEARTBEAT_RELEASE_TIMEOUT_MS,
         });
         instance.addHook("onClose", () => {
             heartbeat.dispose();
@@ -82,8 +86,12 @@ export function registerSessionSockets(app: ServerApp, registry: SessionRegistry
                         request.log.warn({ bufferedBytes }, "closing a slow session socket");
                     }),
                 };
-                heartbeat.track(socket);
-                socket.on("pong", () => {
+                // The heartbeat bypasses the outbox: it is transport work, not session data.
+                heartbeat.track(socket, () => {
+                    sink.send({ type: "heartbeat" });
+                });
+                // Any inbound frame proves that the client is still there; this route reads no payload.
+                socket.on("message", () => {
                     heartbeat.markAlive(socket);
                 });
                 socket.on("close", () => {

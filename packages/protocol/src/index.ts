@@ -9,6 +9,7 @@ export * from "./endpoint.ts";
 export * from "./errors.ts";
 export * from "./fs.ts";
 export * from "./health.ts";
+export * from "./heartbeat.ts";
 export * from "./session/index.ts";
 export * from "./workspace/index.ts";
 

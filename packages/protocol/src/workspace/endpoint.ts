@@ -1,5 +1,5 @@
 import { defineWsEndpoint } from "../endpoint.ts";
-import { CatalogMessageSchema } from "./stream.ts";
+import { CatalogClientMessageSchema, CatalogMessageSchema } from "./stream.ts";
 
 /**
  * Live session catalog.
@@ -9,6 +9,7 @@ import { CatalogMessageSchema } from "./stream.ts";
  */
 export const workspaceEndpoints = {
     workspace: defineWsEndpoint({
+        clientMessages: CatalogClientMessageSchema,
         handshake: {},
         messages: CatalogMessageSchema,
         path: "/ws/workspace",
