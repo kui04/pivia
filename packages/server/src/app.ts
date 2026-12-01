@@ -22,22 +22,23 @@ import { registerFsRoutes } from "./fs/routes.ts";
 import { sendApiError } from "./http/errors.ts";
 import { createLogger } from "./logger.ts";
 import { registerSessionRoutes } from "./session/routes.ts";
-import { registerSessionSockets } from "./session/ws.ts";
-import { registerWorkspaceSocket } from "./workspace/ws.ts";
+import { attachSessionChannel } from "./session/ws.ts";
+import { attachWorkspaceChannel } from "./workspace/ws.ts";
+import { registerClientSocket } from "./ws/route.ts";
 
 /**
  * Largest frame a client may send.
  *
- * A client only sends its heartbeat on a socket, so a large inbound frame is a mistake or an attack
- * rather than a payload the protocol expects.
+ * Prompts and queued follow-up messages travel over `/ws` and may carry base64 images, where one
+ * screenshot is easily a few megabytes.
  */
-const MAX_WS_PAYLOAD_BYTES = 64 * 1024;
+const MAX_WS_PAYLOAD_BYTES = 32 * 1024 * 1024;
 
 /** Options for {@link buildApp}. */
 export interface BuildAppOptions {
     /** Authentication rules applied to every non-public route. */
     readonly auth: AuthService;
-    /** Session catalog that backs `/ws/workspace`. */
+    /** Session catalog streamed over `/ws`. */
     readonly catalog: SessionCatalog;
     /** Heartbeat interval in milliseconds; defaults to the interval the protocol shares. */
     readonly heartbeatIntervalMs?: number | undefined;
@@ -122,10 +123,24 @@ export function buildApp(options: BuildAppOptions): ServerApp {
     registerAuthRoutes(app, options.auth);
     registerFsRoutes(app, { rootDir: options.rootDir });
     registerSessionRoutes(app, options.registry);
-    // Both routes run a timer, so they read the interval from one place.
+    // The client socket runs a heartbeat timer, so it reads the interval from one place.
     const heartbeatIntervalMs = options.heartbeatIntervalMs ?? WS_HEARTBEAT_INTERVAL_MS;
-    registerWorkspaceSocket(app, options.catalog, heartbeatIntervalMs);
-    registerSessionSockets(app, options.registry, heartbeatIntervalMs);
+    registerClientSocket(app, {
+        connect: (context) => {
+            const workspace = attachWorkspaceChannel(context, options.catalog);
+            const session = attachSessionChannel(context, options.registry);
+            return {
+                dispose: () => {
+                    workspace.dispose();
+                    session.dispose();
+                },
+                handlers: {
+                    ...session.handlers,
+                },
+            };
+        },
+        heartbeatIntervalMs,
+    });
 
     return app;
 }

@@ -3,7 +3,7 @@ import type { JsonAgentSessionEvent } from "@earendil-works/pi-coding-agent";
 
 import { type Static, Type } from "typebox";
 
-import { HeartbeatMessageSchema } from "../heartbeat.ts";
+import { SessionConfigSchema } from "./config.ts";
 import { SessionIdSchema } from "./ids.ts";
 import { SessionStateSchema } from "./state.ts";
 import { SessionTranscriptSchema } from "./transcript.ts";
@@ -48,11 +48,13 @@ export type SessionExtensionError = Static<typeof SessionExtensionErrorSchema>;
 /** Everything a connected client needs to render the session body. */
 export const SessionSnapshotSchema = Type.Object(
     {
+        /** Runtime models, skills, and slash commands offered by this session. */
+        config: SessionConfigSchema,
         /** Partial assistant reply of a run that is still streaming, or `null` when idle. */
         liveMessage: Type.Union([SessionLiveMessageSchema, Type.Null()]),
         /** Extension dialogs that still wait for an answer. */
         pendingUiRequests: Type.Array(SessionUiDialogRequestSchema),
-        /** Session this socket currently shows; a client follows it when an extension replaces the session. */
+        /** Session this snapshot describes; a client follows it when an extension replaces the session. */
         sessionId: SessionIdSchema,
         state: SessionStateSchema,
         transcript: SessionTranscriptSchema,
@@ -65,23 +67,22 @@ export const SessionSnapshotSchema = Type.Object(
 export type SessionSnapshot = Static<typeof SessionSnapshotSchema>;
 
 /**
- * One message of the session stream.
+ * One message pushed for an attached session over `/ws`.
  *
- * The session row, with its name and runtime state, belongs to `/ws/workspace`; this stream repeats
- * only the id it shows. One Pi event can need two messages: `agent_end` clears `isStreaming` in
+ * Every message carries `sessionId` so the client routes it to the matching session view on the
+ * multiplexed socket. One Pi event can need two messages: `agent_end` clears `isStreaming` in
  * `session:state` and also reaches the client as a `session:event`.
  *
- * A `session:snapshot` is not limited to the first message of a connection: a client that fell so
- * far behind that the server dropped its queue receives one instead. A client therefore applies
- * every snapshot the same way, with the state and UI fields replacing what it holds and the
- * transcript following its own `mode`.
- *
- * A quiet session sends nothing, so the server beats every interval; a client that receives nothing
- * treats the socket as gone and reconnects with its cursor.
+ * A `session:snapshot` is not limited to initial attach or create: a client that fell so far behind
+ * that the server dropped its queue receives one instead, and an extension replacement sends one for
+ * `nextSessionId` right after `session:replaced`. A client therefore applies every snapshot the
+ * same way, with config, state, and UI fields replacing what it holds and the transcript following
+ * its own `mode`.
  */
-export const SessionMessageSchema = Type.Union([
+export const SessionStreamMessageSchema = Type.Union([
     Type.Object(
         {
+            sessionId: SessionIdSchema,
             snapshot: SessionSnapshotSchema,
             type: Type.Literal("session:snapshot"),
         },
@@ -89,7 +90,8 @@ export const SessionMessageSchema = Type.Union([
     ),
     Type.Object(
         {
-            /** Session the runtime now holds; the client moves to this id and waits for a snapshot. */
+            /** Session the runtime now holds; the attachment moves to this id and receives a snapshot next. */
+            nextSessionId: SessionIdSchema,
             sessionId: SessionIdSchema,
             type: Type.Literal("session:replaced"),
         },
@@ -97,6 +99,7 @@ export const SessionMessageSchema = Type.Union([
     ),
     Type.Object(
         {
+            sessionId: SessionIdSchema,
             transcript: SessionTranscriptSchema,
             type: Type.Literal("session:transcript"),
         },
@@ -104,6 +107,7 @@ export const SessionMessageSchema = Type.Union([
     ),
     Type.Object(
         {
+            sessionId: SessionIdSchema,
             state: SessionStateSchema,
             type: Type.Literal("session:state"),
         },
@@ -112,6 +116,7 @@ export const SessionMessageSchema = Type.Union([
     Type.Object(
         {
             event: SessionEventSchema,
+            sessionId: SessionIdSchema,
             type: Type.Literal("session:event"),
         },
         { additionalProperties: false },
@@ -119,6 +124,7 @@ export const SessionMessageSchema = Type.Union([
     Type.Object(
         {
             request: SessionUiRequestSchema,
+            sessionId: SessionIdSchema,
             type: Type.Literal("session:ui-request"),
         },
         { additionalProperties: false },
@@ -127,6 +133,7 @@ export const SessionMessageSchema = Type.Union([
         {
             /** Id of the extension UI request that no longer waits for an answer. */
             id: Type.String({ minLength: 1 }),
+            sessionId: SessionIdSchema,
             type: Type.Literal("session:ui-resolved"),
         },
         { additionalProperties: false },
@@ -134,26 +141,21 @@ export const SessionMessageSchema = Type.Union([
     Type.Object(
         {
             error: SessionExtensionErrorSchema,
+            sessionId: SessionIdSchema,
             type: Type.Literal("session:extension-error"),
         },
         { additionalProperties: false },
     ),
     Type.Object(
         {
-            /** Human-readable failure; the server closes the socket right after this message. */
+            /** Human-readable reason; only this session attachment ends, while `/ws` stays open. */
             message: Type.String(),
-            type: Type.Literal("session:error"),
+            sessionId: SessionIdSchema,
+            type: Type.Literal("session:closed"),
         },
         { additionalProperties: false },
     ),
-    HeartbeatMessageSchema,
 ]);
 
-/** One message of the session stream. */
-export type SessionMessage = Static<typeof SessionMessageSchema>;
-
-/** One message a client may send on a session stream: it reports that it is still connected. */
-export const SessionClientMessageSchema = Type.Union([HeartbeatMessageSchema]);
-
-/** One message a client may send on a session stream. */
-export type SessionClientMessage = Static<typeof SessionClientMessageSchema>;
+/** One message pushed for an attached session. */
+export type SessionStreamMessage = Static<typeof SessionStreamMessageSchema>;

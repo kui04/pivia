@@ -1,6 +1,6 @@
 import { type Static, Type } from "typebox";
 
-import { defineHttpEndpoint } from "./endpoint.ts";
+import { defineHttpEndpoint } from "./http/index.ts";
 
 /** Response payload returned by `GET /api/auth/status`. */
 export const AuthStatusResponseSchema = Type.Object(
@@ -45,7 +45,7 @@ export const AuthLogoutResponseSchema = Type.Object(
 export type AuthLogoutResponse = Static<typeof AuthLogoutResponseSchema>;
 
 /** Authentication endpoints; all public so the login gate is reachable before a session exists. */
-export const authEndpoints = {
+export const authHttpEndpoints = {
     authLogin: defineHttpEndpoint({
         method: "POST",
         path: "/api/auth",

@@ -28,9 +28,9 @@ export const QueuedInputDispositionSchema = Type.Union([Type.Literal("handled"),
  * One client command for an open session.
  *
  * Derived from the SDK `RpcCommand` union without its JSONL correlation id, so a Pi change lands
- * here as a compile error. The endpoint acts on an open runtime; without one it answers 409
- * `conflict` and the client reconnects the socket. `get_state` is not a command, because the
- * snapshot and `session:state` already carry it.
+ * here as a compile error. A client sends it in a `session:command` frame on `/ws` for a session
+ * that this socket has attached; otherwise the server replies with `ws:error` (`not_attached`).
+ * `get_state` is not a command, because the snapshot and `session:state` already carry it.
  *
  * `prompt` starts a run, or queues one when `streamingBehavior` is set; `steer` and `follow_up` only
  * queue, and the SDK delivers them at the next turn boundary even on an idle session.
@@ -127,8 +127,8 @@ export const SessionCommandSchema = Type.Union([
 ]);
 
 /**
- * Result of one accepted command, tagged with the command type so the client narrows it. A rejected
- * command is an HTTP error with an `ApiErrorResponse` body.
+ * Result of one accepted `session:command`, tagged with the command type so the client narrows it.
+ * A rejected command answers with a `ws:error` message correlated by `requestId`.
  */
 export const SessionCommandResponseSchema = Type.Union([
     Type.Object(

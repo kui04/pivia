@@ -1,7 +1,7 @@
 import type {
     SessionEntriesVersion,
     SessionEntryId,
-    SessionMessage,
+    SessionStreamMessage,
     SessionTranscript,
     SessionTranscriptQuery,
 } from "@pivia/protocol";
@@ -30,7 +30,7 @@ export function parseSessionPosition(query: SessionTranscriptQuery): SessionPosi
 }
 
 /** Position after one message was handed to the socket. */
-export function positionAfter(position: SessionPosition, message: SessionMessage): SessionPosition {
+export function positionAfter(position: SessionPosition, message: SessionStreamMessage): SessionPosition {
     switch (message.type) {
         case "session:replaced":
             // The next snapshot describes a different log, so nothing carries over.

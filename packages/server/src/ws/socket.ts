@@ -24,7 +24,7 @@ export interface OutboundSocket {
 
 /** One socket as a producer of one kind of message sees it. */
 export interface Sender<TMessage> {
-    send(message: TMessage): void;
+    readonly send: (message: TMessage) => void;
     /** True while the client keeps up; a producer holds its queue while this is false. */
     readonly writable: boolean;
 }

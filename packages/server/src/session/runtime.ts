@@ -11,6 +11,7 @@ import type {
     SessionManager,
 } from "@earendil-works/pi-coding-agent";
 import type {
+    SessionConfig,
     SessionEntriesVersion,
     SessionExtensionError,
     SessionId,
@@ -33,7 +34,7 @@ import { SESSION_TRANSCRIPT_INLINE_MAX_BYTES } from "@pivia/protocol";
 
 import { observeSessionAppends } from "./appends.ts";
 import { SessionUiBridge } from "./ui.ts";
-import { toSessionEntries, toSessionState, toSessionTranscript } from "./wire/index.ts";
+import { toSessionConfig, toSessionEntries, toSessionState, toSessionTranscript } from "./wire/index.ts";
 
 /**
  * Version of the entry shapes this server produces.
@@ -229,6 +230,17 @@ export class SessionRuntime {
         await sessionRuntime.#bind(sessionRuntime.#session);
 
         return sessionRuntime;
+    }
+
+    /** Selectable models, skills, and slash commands offered by the current session. */
+    config(): SessionConfig {
+        const session = this.#session;
+        return toSessionConfig({
+            extensionCommands: session.extensionRunner.getRegisteredCommands(),
+            models: session.modelRuntime.getAvailableSnapshot(),
+            promptTemplates: session.promptTemplates,
+            skills: session.resourceLoader.getSkills().skills,
+        });
     }
 
     /**

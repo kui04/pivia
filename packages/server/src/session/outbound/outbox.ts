@@ -1,4 +1,4 @@
-import type { SessionMessage, SessionTranscriptQuery } from "@pivia/protocol";
+import type { SessionSnapshot, SessionStreamMessage, SessionTranscriptQuery } from "@pivia/protocol";
 
 import type { Sender } from "../../ws/socket.ts";
 
@@ -11,13 +11,13 @@ export const OUTBOX_MAX_QUEUED_MESSAGES = 1024;
 
 /** Options for {@link SessionOutbox}. */
 export interface SessionOutboxOptions {
-    readonly channel: Sender<SessionMessage>;
+    readonly channel: Sender<SessionStreamMessage>;
     /** Receives an error thrown while a message is written; the stream keeps going. */
     readonly onError?: ((error: unknown) => void) | undefined;
-    /** Resume position the client sent on the handshake. */
+    /** Resume position the client sent on the attach request. */
     readonly query: SessionTranscriptQuery;
     /** Builds the snapshot that replaces a dropped backlog, from where the client actually is. */
-    readonly snapshot: (query: SessionTranscriptQuery) => SessionMessage;
+    readonly snapshot: (query: SessionTranscriptQuery) => SessionStreamMessage;
 }
 
 /**
@@ -25,11 +25,11 @@ export interface SessionOutboxOptions {
  *
  * The queue decides when a message may be written; this class keeps the one piece of state that
  * outlives a single message, which is where the client got to. A client that falls too far behind
- * therefore receives a snapshot with only the entries it is missing, without reconnecting.
+ * therefore receives a snapshot with only the entries it is missing, without detaching.
  */
 export class SessionOutbox {
     #position: SessionPosition;
-    readonly #queue: OutboundQueue<SessionMessage>;
+    readonly #queue: OutboundQueue<SessionStreamMessage>;
 
     constructor(options: SessionOutboxOptions) {
         this.#position = parseSessionPosition(options.query);
@@ -47,7 +47,7 @@ export class SessionOutbox {
         });
     }
 
-    /** Deliver what still waits, then stop for good; a close frame must not overtake it. */
+    /** Deliver what still waits, then stop for good; a closed notification must not overtake it. */
     close(): void {
         this.#queue.close();
     }
@@ -58,12 +58,24 @@ export class SessionOutbox {
     }
 
     /** Queue one message for the next frame. */
-    push(message: SessionMessage): void {
+    push(message: SessionStreamMessage): void {
         this.#queue.push(message);
     }
 
-    /** Write one message now; a client that just attached must not wait for a frame. */
-    send(message: SessionMessage): void {
+    /**
+     * Advance the tracked cursor using a snapshot sent through an RPC reply (`session:attached` or
+     * `session:created`), so backlog recovery never resends entries the client already received.
+     */
+    recordSnapshot(snapshot: SessionSnapshot): void {
+        this.#position = positionAfter(this.#position, {
+            sessionId: snapshot.sessionId,
+            snapshot,
+            type: "session:snapshot",
+        });
+    }
+
+    /** Write one message now, bypassing the frame queue. */
+    send(message: SessionStreamMessage): void {
         this.#queue.write(message);
     }
 }

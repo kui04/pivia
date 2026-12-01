@@ -1,14 +1,15 @@
-import type { SessionMessage, SessionSnapshot, SessionTranscriptQuery } from "@pivia/protocol";
+import type { SessionSnapshot, SessionStreamMessage, SessionTranscriptQuery } from "@pivia/protocol";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { QUEUE_FRAME_MS } from "../../ws/queue.ts";
 import { OUTBOX_MAX_QUEUED_MESSAGES, SessionOutbox } from "./outbox.ts";
 
+const SESSION_ID = "session";
 const VERSION = "3:1.7.0";
 
 interface Harness {
-    readonly channel: { messages: SessionMessage[]; writable: boolean };
+    readonly channel: { messages: SessionStreamMessage[]; writable: boolean };
     readonly outbox: SessionOutbox;
     readonly queries: SessionTranscriptQuery[];
 }
@@ -16,8 +17,8 @@ interface Harness {
 /** One outbox whose replacement snapshots are recorded instead of built. */
 function createOutbox(query: SessionTranscriptQuery = {}): Harness {
     const channel = {
-        messages: [] as SessionMessage[],
-        send(message: SessionMessage): void {
+        messages: [] as SessionStreamMessage[],
+        send(message: SessionStreamMessage): void {
             channel.messages.push(message);
         },
         writable: true,
@@ -28,7 +29,7 @@ function createOutbox(query: SessionTranscriptQuery = {}): Harness {
         query,
         snapshot: (position) => {
             queries.push(position);
-            return { snapshot: snapshotBody(), type: "session:snapshot" };
+            return { sessionId: SESSION_ID, snapshot: snapshotBody(), type: "session:snapshot" };
         },
     });
     return { channel, outbox, queries };
@@ -45,16 +46,17 @@ function entry(id: string) {
 }
 
 /** One message the queue never merges away, so the pending list grows one per push. */
-function filler(): SessionMessage {
-    return { type: "heartbeat" };
+function filler(index: number): SessionStreamMessage {
+    return { id: `ui-${String(index)}`, sessionId: SESSION_ID, type: "session:ui-resolved" };
 }
 
 /** The smallest snapshot a replacement message can carry. */
-function snapshotBody(): SessionSnapshot {
+function snapshotBody(entryIds: readonly string[] = []): SessionSnapshot {
     return {
+        config: { models: [], skills: [], slashCommands: [] },
         liveMessage: null,
         pendingUiRequests: [],
-        sessionId: "session",
+        sessionId: SESSION_ID,
         state: {
             autoCompactionEnabled: true,
             contextUsage: null,
@@ -68,17 +70,18 @@ function snapshotBody(): SessionSnapshot {
             thinkingLevel: "off",
         },
         transcript: {
-            entries: { data: [], mode: "inline" as const },
+            entries: { data: entryIds.map(entry), mode: "inline" as const },
             entriesVersion: VERSION,
-            leafId: null,
+            leafId: entryIds.at(-1) ?? null,
             mode: "full" as const,
         },
         ui: { statuses: [], title: null, widgets: [] },
     };
 }
 
-function transcriptMessage(ids: readonly string[]): SessionMessage {
+function transcriptMessage(ids: readonly string[]): SessionStreamMessage {
     return {
+        sessionId: SESSION_ID,
         transcript: {
             entries: { data: ids.map(entry), mode: "inline" },
             entriesVersion: VERSION,
@@ -101,13 +104,13 @@ describe("SessionOutbox", () => {
     it("writes the first snapshot at once and resumes from its position", () => {
         const { channel, outbox, queries } = createOutbox();
 
-        outbox.send({ snapshot: snapshotBody(), type: "session:snapshot" });
+        outbox.send({ sessionId: SESSION_ID, snapshot: snapshotBody(), type: "session:snapshot" });
         // A client that falls behind must not be sent the entries it already has.
         outbox.push(transcriptMessage(["e1", "e2"]));
         vi.advanceTimersByTime(QUEUE_FRAME_MS);
         channel.writable = false;
         for (let index = 0; index <= OUTBOX_MAX_QUEUED_MESSAGES; index += 1) {
-            outbox.push(filler());
+            outbox.push(filler(index));
         }
         channel.writable = true;
         vi.advanceTimersByTime(QUEUE_FRAME_MS);
@@ -117,11 +120,26 @@ describe("SessionOutbox", () => {
         outbox.dispose();
     });
 
+    it("tracks the position of a snapshot sent via an RPC reply", () => {
+        const { channel, outbox, queries } = createOutbox();
+
+        outbox.recordSnapshot(snapshotBody(["e1", "e2"]));
+        channel.writable = false;
+        for (let index = 0; index <= OUTBOX_MAX_QUEUED_MESSAGES; index += 1) {
+            outbox.push(filler(index));
+        }
+        channel.writable = true;
+        vi.advanceTimersByTime(QUEUE_FRAME_MS);
+
+        expect(queries).toEqual([{ entriesVersion: VERSION, since: "e2" }]);
+        outbox.dispose();
+    });
+
     it("starts from the cursor the client sent, so a reconnect is not sent the whole log", () => {
         const { channel, outbox, queries } = createOutbox({ entriesVersion: VERSION, since: "e5" });
         channel.writable = false;
         for (let index = 0; index <= OUTBOX_MAX_QUEUED_MESSAGES; index += 1) {
-            outbox.push(filler());
+            outbox.push(filler(index));
         }
         channel.writable = true;
         vi.advanceTimersByTime(QUEUE_FRAME_MS);
@@ -134,7 +152,7 @@ describe("SessionOutbox", () => {
         const { channel, outbox, queries } = createOutbox({ since: "e5" });
         channel.writable = false;
         for (let index = 0; index <= OUTBOX_MAX_QUEUED_MESSAGES; index += 1) {
-            outbox.push(filler());
+            outbox.push(filler(index));
         }
         channel.writable = true;
         vi.advanceTimersByTime(QUEUE_FRAME_MS);

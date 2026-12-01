@@ -1,6 +1,6 @@
 import type { DirectoryListResponse } from "@pivia/protocol";
 
-import { buildEndpointUrl, fsEndpoints } from "@pivia/protocol";
+import { buildEndpointUrl, fsHttpEndpoints } from "@pivia/protocol";
 import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -52,7 +52,7 @@ describe("fs routes", () => {
         app.inject({
             method: "GET",
             url: buildEndpointUrl(
-                fsEndpoints.fsDirectories,
+                fsHttpEndpoints.fsDirectories,
                 {},
                 path === undefined ? undefined : new URLSearchParams({ path }),
             ),
@@ -111,7 +111,7 @@ describe("fs routes", () => {
         const root = createTree();
         const response = await makeApp(root).inject({
             method: "GET",
-            url: buildEndpointUrl(fsEndpoints.fsDirectories, {}, new URLSearchParams({ path: root, unknown: "1" })),
+            url: buildEndpointUrl(fsHttpEndpoints.fsDirectories, {}, new URLSearchParams({ path: root, unknown: "1" })),
         });
 
         expect(response.statusCode).toBe(400);
