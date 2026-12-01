@@ -1,11 +1,4 @@
-import type { UserMessage } from "@earendil-works/pi-ai";
-import type {
-    SessionBranchRequest,
-    SessionBranchResponse,
-    SessionId,
-    SessionRuntimeState,
-    SessionState,
-} from "@pivia/protocol";
+import type { SessionBranchRequest, SessionId, SessionRuntimeState, SessionState } from "@pivia/protocol";
 
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { resolve } from "node:path";
@@ -13,12 +6,16 @@ import { resolve } from "node:path";
 import type { Logger } from "../logger.ts";
 import type { SessionRuntimeFacts } from "../workspace/wire/index.ts";
 
+import { branchSession, type SessionBranchOutcome } from "./branch.ts";
 import {
     type OpenSessionRuntimeOptions,
     SessionRuntime,
     type SessionRuntimeEvent,
+    type SessionRuntimeHooks,
     type SessionSwitchHandler,
 } from "./runtime.ts";
+
+export type { SessionBranchOutcome } from "./branch.ts";
 
 /** One client's attachment to a hosted session. */
 export interface SessionAttachment {
@@ -26,13 +23,6 @@ export interface SessionAttachment {
     detach(): void;
     readonly runtime: SessionRuntime;
 }
-
-/** Result of one branch request, in the terms the route answers with. */
-export type SessionBranchOutcome =
-    | { readonly kind: "created"; readonly response: SessionBranchResponse }
-    | { readonly kind: "empty" }
-    | { readonly kind: "invalid"; readonly message: string }
-    | { readonly kind: "not-found" };
 
 /** Options for {@link SessionRegistry}. */
 export interface SessionRegistryOptions {
@@ -51,16 +41,20 @@ export interface SessionRegistryOptions {
     readonly sessionDir?: string | undefined;
 }
 
-/** One hosted session and the clients attached to it. */
-interface Slot {
+/** One live hosted session and the clients attached to it. */
+interface ActiveSlot {
     clients: number;
-    /** Disposal in progress; a client that attaches now waits for it and opens the file again. */
-    closing: null | Promise<void>;
     id: SessionId;
-    runtime: SessionRuntime;
+    readonly runtime: SessionRuntime;
     runtimeState: SessionRuntimeState;
     unsubscribe: () => void;
 }
+
+/** Lifecycle state of one session id inside {@link SessionRegistry}. */
+type SlotEntry =
+    | { readonly promise: Promise<ActiveSlot | null>; readonly state: "opening" }
+    | { readonly promise: Promise<void>; readonly slot: ActiveSlot; readonly state: "closing" }
+    | { readonly slot: ActiveSlot; readonly state: "active" };
 
 /**
  * Every hosted session runtime, keyed by the session it holds.
@@ -74,11 +68,10 @@ interface Slot {
  */
 export class SessionRegistry {
     #closed = false;
+    readonly #entries = new Map<SessionId, SlotEntry>();
     readonly #logger: Logger;
     readonly #open: (options: OpenSessionRuntimeOptions) => Promise<SessionRuntime>;
-    readonly #opening = new Map<SessionId, Promise<null | Slot>>();
     readonly #options: SessionRegistryOptions;
-    readonly #slots = new Map<SessionId, Slot>();
 
     constructor(options: SessionRegistryOptions) {
         this.#options = options;
@@ -107,61 +100,16 @@ export class SessionRegistry {
     /**
      * Write a new session file that holds one path of an existing session.
      *
-     * The source is read through a manager of its own, never through a live runtime:
-     * `createBranchedSession` moves the manager it is called on to the new file and would steal the
-     * running session. A run that is still streaming is copied as far as it has written, which is
-     * what Pi's own fork does.
-     *
-     * Fork and clone are this one operation with a different target, so the request names a
-     * position. A branch must hold a conversation: Pi writes a session file with the first user
-     * message, so a branch that ends before it would produce an id no client could open.
+     * @see {@link branchSession}
      */
     async branch(id: SessionId, request: SessionBranchRequest): Promise<SessionBranchOutcome> {
         this.#assertUsable();
-        const manager = this.#openFile(id);
-        if (manager === null) {
-            return { kind: "not-found" };
-        }
-
-        const selectedId = request.entryId ?? manager.getLeafId();
-        if (selectedId === null) {
-            return { kind: "empty" };
-        }
-
-        let selectedText: null | string = null;
-        let targetId: null | string;
-        if (request.entryId === undefined || request.position === "at") {
-            // A request without an entry duplicates the active branch at the leaf the server reads
-            // now; a client's copy of the leaf can lag a background run, so it never sends one.
-            if (manager.getEntry(selectedId) === undefined) {
-                return { kind: "invalid", message: "The session has no such entry." };
-            }
-            targetId = selectedId;
-        } else {
-            const entry = manager.getEntry(selectedId);
-            if (entry === undefined) {
-                return { kind: "invalid", message: "The session has no such entry." };
-            }
-            if (entry.type !== "message" || entry.message.role !== "user") {
-                return { kind: "invalid", message: "A branch before an entry needs a user message." };
-            }
-            // The branch ends before the message, so the client can put its text back in the editor.
-            targetId = entry.parentId;
-            selectedText = userMessageText(entry.message.content);
-        }
-        if (targetId === null || !holdsConversation(manager, targetId)) {
-            return { kind: "empty" };
-        }
-
-        const path = manager.createBranchedSession(targetId);
-        if (path === undefined) {
-            throw new Error(`The session manager did not persist the branch of ${id}.`);
-        }
-        const sessionId = manager.getSessionId();
-        // The client opens this session right after the answer, so its location must resolve now;
-        // the catalog's next scan builds the row itself.
-        await this.#options.rememberFile(sessionId, path);
-        return { kind: "created", response: { selectedText, sessionId } };
+        return await branchSession({
+            id,
+            openFile: (sessionId) => this.#openFile(sessionId),
+            rememberFile: this.#options.rememberFile,
+            request,
+        });
     }
 
     /**
@@ -184,17 +132,30 @@ export class SessionRegistry {
     /** Release every runtime; the registry takes no client afterwards. */
     async disposeAll(): Promise<void> {
         this.#closed = true;
-        await Promise.allSettled([...this.#opening.values()]);
-        // An open that was already in flight can register while the first pass runs, so drain.
-        while (this.#slots.size > 0) {
-            await Promise.all([...this.#slots.values()].map((slot) => this.#close(slot)));
+        // An open that was already in flight can register an active slot while earlier promises
+        // settle, so keep draining until no entry remains.
+        while (this.#entries.size > 0) {
+            const tasks = [...this.#entries.values()].map((entry) => {
+                switch (entry.state) {
+                    case "active":
+                        return this.#close(entry.slot);
+                    case "closing":
+                        return entry.promise;
+                    case "opening":
+                        return entry.promise.then(
+                            () => {},
+                            () => {},
+                        );
+                }
+            });
+            await Promise.all(tasks);
         }
     }
 
-    /** Runtime behind `id`, or `undefined` when no client holds it. */
+    /** Runtime behind `id`, or `undefined` when no client holds an active slot for it. */
     runtimeOf(id: SessionId): SessionRuntime | undefined {
-        const slot = this.#slots.get(id);
-        return slot === undefined || slot.closing !== null ? undefined : slot.runtime;
+        const entry = this.#entries.get(id);
+        return entry?.state === "active" ? entry.slot.runtime : undefined;
     }
 
     #assertUsable(): void {
@@ -203,7 +164,7 @@ export class SessionRegistry {
         }
     }
 
-    #attachment(slot: Slot): SessionAttachment {
+    #attachment(slot: ActiveSlot): SessionAttachment {
         let detached = false;
         return {
             detach: () => {
@@ -217,16 +178,50 @@ export class SessionRegistry {
         };
     }
 
-    #close(slot: Slot): Promise<void> {
-        if (slot.closing !== null) {
-            return slot.closing;
-        }
-        const closing = this.#dispose(slot);
-        slot.closing = closing;
-        return closing;
+    #buildHooks(getSlot: () => ActiveSlot | null): SessionRuntimeHooks {
+        return {
+            extensionError: (error) =>
+                this.#logger.warn(
+                    { err: error.error, event: error.event, extensionPath: error.extensionPath },
+                    "extension failed",
+                ),
+            listenerError: (error) => this.#logger.warn({ err: error }, "session listener failed"),
+            shutdownRequested: () => {
+                const slot = getSlot();
+                if (slot === null) {
+                    // A `session_start` handler runs before this slot exists, so there is nothing
+                    // held yet that a release could free.
+                    this.#logger.warn("a session asked to shut down while it was still opening");
+                    return;
+                }
+                // Release only this runtime: the server hosts many sessions and keeps serving.
+                void this.#close(slot);
+            },
+            switchRequest: async (path, options) => {
+                const slot = getSlot();
+                if (slot === null) {
+                    this.#logger.warn({ path }, "refused a switch while the session was still opening");
+                    return { cancelled: true };
+                }
+                return await this.#switchFile(slot, path, options);
+            },
+        };
     }
 
-    #detach(slot: Slot): void {
+    #close(slot: ActiveSlot): Promise<void> {
+        const entry = this.#entries.get(slot.id);
+        if (entry?.state === "closing" && entry.slot === slot) {
+            return entry.promise;
+        }
+        if (entry?.state !== "active" || entry.slot !== slot) {
+            return Promise.resolve();
+        }
+        const promise = this.#dispose(slot);
+        this.#entries.set(slot.id, { promise, slot, state: "closing" });
+        return promise;
+    }
+
+    #detach(slot: ActiveSlot): void {
         slot.clients = Math.max(0, slot.clients - 1);
         this.#logger.debug({ attachedClients: slot.clients, sessionId: slot.id }, "session runtime detached");
         if (slot.clients > 0) {
@@ -241,7 +236,7 @@ export class SessionRegistry {
         void this.#close(slot);
     }
 
-    async #dispose(slot: Slot): Promise<void> {
+    async #dispose(slot: ActiveSlot): Promise<void> {
         this.#options.publishFacts(slot.id, { attachedClients: 0, runtimeState: "closing" });
         try {
             await slot.runtime.dispose();
@@ -249,15 +244,16 @@ export class SessionRegistry {
             this.#logger.error({ err: error, sessionId: slot.id }, "failed to release a session runtime");
         } finally {
             slot.unsubscribe();
-            if (this.#slots.get(slot.id) === slot) {
-                this.#slots.delete(slot.id);
+            const current = this.#entries.get(slot.id);
+            if (current?.state === "closing" && current.slot === slot) {
+                this.#entries.delete(slot.id);
             }
             this.#options.publishFacts(slot.id, { attachedClients: 0, runtimeState: "idle" });
             this.#logger.debug({ sessionId: slot.id }, "session runtime released");
         }
     }
 
-    #onRuntimeEvent(slot: Slot, event: SessionRuntimeEvent): void {
+    #onRuntimeEvent(slot: ActiveSlot, event: SessionRuntimeEvent): void {
         switch (event.type) {
             case "agent":
                 // `agent_settled` is the SDK's own "nothing more will run" signal. Asking `isIdle`
@@ -292,7 +288,7 @@ export class SessionRegistry {
         return manager.getSessionId() === id ? manager : null;
     }
 
-    async #openFromDisk(id: SessionId): Promise<null | Slot> {
+    async #openFromDisk(id: SessionId): Promise<ActiveSlot | null> {
         const manager = this.#openFile(id);
         if (manager === null) {
             return null;
@@ -300,14 +296,14 @@ export class SessionRegistry {
         return await this.#start(manager);
     }
 
-    #publish(slot: Slot): void {
+    #publish(slot: ActiveSlot): void {
         this.#options.publishFacts(slot.id, {
             attachedClients: slot.clients,
             runtimeState: slot.runtimeState,
         });
     }
 
-    #publishState(slot: Slot, state: SessionState): void {
+    #publishState(slot: ActiveSlot, state: SessionState): void {
         const next = runtimeStateOf(state);
         if (next === slot.runtimeState) {
             return;
@@ -322,82 +318,70 @@ export class SessionRegistry {
      * An extension only replaces the conversation with a session it creates itself (`newSession`,
      * `fork`), so the new id is free. The session it left keeps its file and becomes an idle row.
      */
-    #rekey(slot: Slot, nextId: SessionId): void {
+    #rekey(slot: ActiveSlot, nextId: SessionId): void {
         const previousId = slot.id;
         if (previousId === nextId) {
             return;
         }
-        this.#slots.delete(previousId);
+        const current = this.#entries.get(previousId);
+        if (current?.state !== "active" || current.slot !== slot) {
+            return;
+        }
+        this.#entries.delete(previousId);
         slot.id = nextId;
-        this.#slots.set(nextId, slot);
+        this.#entries.set(nextId, current);
         this.#options.publishFacts(previousId, { attachedClients: 0, runtimeState: "idle" });
         slot.runtimeState = runtimeStateOf(slot.runtime.state());
         this.#publish(slot);
         this.#logger.debug({ from: previousId, to: nextId }, "session runtime moved to another session");
     }
 
-    #releaseIfUnattached(slot: Slot): void {
-        if (slot.clients > 0 || slot.closing !== null) {
+    #releaseIfUnattached(slot: ActiveSlot): void {
+        if (slot.clients > 0) {
             return;
         }
         void this.#close(slot);
     }
 
     /** Find the open runtime of `id`, opening its file once when nobody holds it. */
-    async #resolve(id: SessionId): Promise<null | Slot> {
-        const existing = this.#slots.get(id);
-        if (existing !== undefined) {
-            if (existing.closing === null) {
-                return existing;
+    async #resolve(id: SessionId): Promise<ActiveSlot | null> {
+        for (;;) {
+            this.#assertUsable();
+            const entry = this.#entries.get(id);
+            if (entry === undefined) {
+                const promise = this.#openFromDisk(id);
+                const opening: SlotEntry = { promise, state: "opening" };
+                this.#entries.set(id, opening);
+                try {
+                    return await promise;
+                } finally {
+                    // Only clear the opening marker if it was not already replaced by an active slot.
+                    if (this.#entries.get(id) === opening) {
+                        this.#entries.delete(id);
+                    }
+                }
             }
-            // A runtime that is disposing cannot take a client; wait until its file is free again.
-            await existing.closing;
-        }
-        const opening = this.#opening.get(id);
-        if (opening !== undefined) {
-            return await opening;
-        }
-        const started = this.#openFromDisk(id);
-        this.#opening.set(id, started);
-        try {
-            return await started;
-        } finally {
-            this.#opening.delete(id);
+            switch (entry.state) {
+                case "active":
+                    return entry.slot;
+                case "closing":
+                    // A runtime that is disposing cannot take a client; wait until its file is free again.
+                    await entry.promise;
+                    break;
+                case "opening":
+                    return await entry.promise;
+            }
         }
     }
 
-    async #start(manager: SessionManager): Promise<Slot> {
+    async #start(manager: SessionManager): Promise<ActiveSlot> {
         // The hooks need the slot, which exists only after `open` returns; an extension can already
         // call them while it binds.
-        const pending: { slot: null | Slot } = { slot: null };
+        const pending: { slot: ActiveSlot | null } = { slot: null };
         const runtime = await this.#open({
             agentDir: this.#options.agentDir,
             cwd: manager.getCwd(),
-            hooks: {
-                extensionError: (error) =>
-                    this.#logger.warn(
-                        { err: error.error, event: error.event, extensionPath: error.extensionPath },
-                        "extension failed",
-                    ),
-                listenerError: (error) => this.#logger.warn({ err: error }, "session listener failed"),
-                shutdownRequested: () => {
-                    if (pending.slot === null) {
-                        // A `session_start` handler runs before this slot exists, so there is nothing
-                        // held yet that a release could free.
-                        this.#logger.warn("a session asked to shut down while it was still opening");
-                        return;
-                    }
-                    // Release only this runtime: the server hosts many sessions and keeps serving.
-                    void this.#close(pending.slot);
-                },
-                switchRequest: async (path, options) => {
-                    if (pending.slot === null) {
-                        this.#logger.warn({ path }, "refused a switch while the session was still opening");
-                        return { cancelled: true };
-                    }
-                    return await this.#switchFile(pending.slot, path, options);
-                },
-            },
+            hooks: this.#buildHooks(() => pending.slot),
             manager,
         });
         if (this.#closed) {
@@ -405,9 +389,8 @@ export class SessionRegistry {
             await runtime.dispose();
             throw new Error("The session registry has been released.");
         }
-        const slot: Slot = {
+        const slot: ActiveSlot = {
             clients: 0,
-            closing: null,
             id: runtime.sessionId,
             runtime,
             // The subscription starts after `open` returns, so a flush that ran while the extensions
@@ -416,7 +399,7 @@ export class SessionRegistry {
             unsubscribe: () => {},
         };
         pending.slot = slot;
-        this.#slots.set(slot.id, slot);
+        this.#entries.set(slot.id, { slot, state: "active" });
         slot.unsubscribe = runtime.subscribe((event) => this.#onRuntimeEvent(slot, event));
 
         return slot;
@@ -429,16 +412,16 @@ export class SessionRegistry {
      * The runtime reports the new session through `replaced`, which re-keys this slot.
      */
     async #switchFile(
-        slot: Slot,
+        slot: ActiveSlot,
         path: string,
         options?: Parameters<SessionSwitchHandler>[1],
     ): Promise<{ cancelled: boolean }> {
         const target = resolve(path);
-        for (const other of this.#slots.values()) {
-            if (other === slot) {
+        for (const entry of this.#entries.values()) {
+            if (entry.state === "opening" || entry.slot === slot) {
                 continue;
             }
-            const file = other.runtime.session.sessionFile;
+            const file = entry.slot.runtime.session.sessionFile;
             if (file !== undefined && resolve(file) === target) {
                 this.#logger.warn({ from: slot.id, target }, "refused to switch to a session another runtime holds");
                 return { cancelled: true };
@@ -448,28 +431,10 @@ export class SessionRegistry {
     }
 }
 
-/** True when the path ending at `leafId` holds a user or assistant message, which is what makes Pi write a file. */
-function holdsConversation(manager: SessionManager, leafId: string): boolean {
-    return manager
-        .getBranch(leafId)
-        .some(
-            (entry) =>
-                entry.type === "message" && (entry.message.role === "user" || entry.message.role === "assistant"),
-        );
-}
-
 /** Runtime state a session row shows, derived from the state of its runtime. */
 function runtimeStateOf(state: SessionState): SessionRuntimeState {
     if (state.isCompacting) {
         return "compacting";
     }
     return state.isStreaming ? "streaming" : "idle";
-}
-
-/** Text Pi reports for a user message; image blocks carry none. */
-function userMessageText(content: UserMessage["content"]): string {
-    if (typeof content === "string") {
-        return content;
-    }
-    return content.map((part) => (part.type === "text" ? part.text : "")).join("");
 }

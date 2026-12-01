@@ -365,4 +365,57 @@ describe("SessionRegistry", () => {
         expect(harness.registry.runtimeOf(second.id)).toBe(other);
         expect(other?.disposeCount).toBe(0);
     });
+
+    it("deduplicates concurrent re-attaches waiting on a closing runtime", async () => {
+        const { fixture, harness } = harnessWithFixture();
+        const initial = await harness.registry.attach(fixture.id);
+        initial?.detach();
+
+        const firstReattach = harness.registry.attach(fixture.id);
+        const secondReattach = harness.registry.attach(fixture.id);
+        await settle();
+        expect(harness.runtimes).toHaveLength(1);
+
+        harness.runtimes[0]?.finishDispose();
+        const [first, second] = await Promise.all([firstReattach, secondReattach]);
+
+        expect(harness.runtimes).toHaveLength(2);
+        expect(first?.runtime).toBe(harness.runtimes[1]);
+        expect(second?.runtime).toBe(harness.runtimes[1]);
+        expect(lastFacts(harness)?.attachedClients).toBe(2);
+    });
+
+    it("waits for an opening runtime during disposeAll and disposes it without leaking", async () => {
+        const fixture = createSessionFixture();
+        let resolveOpen: ((runtime: SessionRuntime) => void) | undefined;
+        let createdRuntime: FakeRuntime | undefined;
+        const registry = new SessionRegistry({
+            agentDir: join(makeDir(), "agent"),
+            locate: (id) => (id === fixture.id ? fixture.path : undefined),
+            logger: SILENT_LOGGER,
+            openRuntime: async (options) => {
+                return await new Promise<SessionRuntime>((resolve) => {
+                    resolveOpen = (runtime) => resolve(runtime);
+                    createdRuntime = createFakeRuntime(options);
+                });
+            },
+            publishFacts: () => {},
+            rememberFile: () => Promise.resolve(),
+            sessionDir: makeDir(),
+        });
+
+        const attaching = registry.attach(fixture.id);
+        await settle();
+        const closing = registry.disposeAll();
+        if (createdRuntime === undefined) {
+            throw new Error("Expected openRuntime to have started.");
+        }
+        createdRuntime.finishDispose();
+        resolveOpen?.(createdRuntime as unknown as SessionRuntime);
+
+        await expect(attaching).rejects.toThrow("released");
+        await closing;
+        expect(createdRuntime.disposeCount).toBe(1);
+        expect(registry.runtimeOf(fixture.id)).toBeUndefined();
+    });
 });
