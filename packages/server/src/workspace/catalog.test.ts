@@ -1,7 +1,7 @@
-import type { CatalogMessage, CatalogSnapshot } from "@pivia/protocol";
+import type { CatalogSnapshot, CatalogStreamMessage } from "@pivia/protocol";
 
 import { SessionManager } from "@earendil-works/pi-coding-agent";
-import { CatalogMessageSchema } from "@pivia/protocol";
+import { CatalogStreamMessageSchema } from "@pivia/protocol";
 import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,7 +15,7 @@ import { createLogger, type Logger } from "../logger.ts";
 import { SessionCatalog } from "./catalog.ts";
 
 interface Recording {
-    readonly messages: CatalogMessage[];
+    readonly messages: CatalogStreamMessage[];
 }
 
 interface TestCatalog {
@@ -75,7 +75,7 @@ function makeRoot(): string {
     return dir;
 }
 
-function onlyRemove(message: CatalogMessage | undefined): { id: string } {
+function onlyRemove(message: CatalogStreamMessage | undefined): { id: string } {
     if (message === undefined || message.type !== "catalog:remove") {
         throw new Error("Expected a catalog remove.");
     }
@@ -90,7 +90,7 @@ function onlySnapshot(recording: Recording): CatalogSnapshot {
     return first.snapshot;
 }
 
-function onlyUpsert(message: CatalogMessage | undefined): { id: string } {
+function onlyUpsert(message: CatalogStreamMessage | undefined): { id: string } {
     if (message === undefined || message.type !== "catalog:upsert") {
         throw new Error("Expected a catalog upsert.");
     }
@@ -186,7 +186,7 @@ describe("SessionCatalog", () => {
         // Every pushed message must satisfy the protocol schema, so the browser can trust its
         // decoder instead of second-guessing the server.
         for (const message of [...first.messages, ...second.messages, ...third.messages, ...fourth.messages]) {
-            expect(Value.Check(CatalogMessageSchema, message)).toBe(true);
+            expect(Value.Check(CatalogStreamMessageSchema, message)).toBe(true);
         }
     });
 

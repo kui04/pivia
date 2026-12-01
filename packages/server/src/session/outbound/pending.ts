@@ -1,4 +1,4 @@
-import type { SessionMessage } from "@pivia/protocol";
+import type { SessionStreamMessage } from "@pivia/protocol";
 
 import type { PendingMessages } from "../../ws/queue.ts";
 
@@ -9,7 +9,7 @@ type Delta = Extract<
 >;
 
 /** One `session:event` message of the protocol. */
-type EventMessage = Extract<SessionMessage, { type: "session:event" }>;
+type EventMessage = Extract<SessionStreamMessage, { type: "session:event" }>;
 
 /** One streaming update inside a `session:event`. */
 type MessageUpdate = Extract<EventMessage["event"], { type: "message_update" }>;
@@ -22,14 +22,14 @@ type MessageUpdate = Extract<EventMessage["event"], { type: "message_update" }>;
  * only the last, because each one is complete. Every other message is appended in server order, and
  * merging only ever touches the tail.
  */
-export class SessionPending implements PendingMessages<SessionMessage> {
+export class SessionPending implements PendingMessages<SessionStreamMessage> {
     get size(): number {
         return this.#messages.length;
     }
 
-    #messages: SessionMessage[] = [];
+    #messages: SessionStreamMessage[] = [];
 
-    add(message: SessionMessage): void {
+    add(message: SessionStreamMessage): void {
         const last = this.#messages.at(-1);
         const merged = last === undefined ? null : mergeMessages(last, message);
         if (merged === null) {
@@ -43,7 +43,7 @@ export class SessionPending implements PendingMessages<SessionMessage> {
         this.#messages = [];
     }
 
-    take(): SessionMessage | undefined {
+    take(): SessionStreamMessage | undefined {
         return this.#messages.shift();
     }
 }
@@ -54,7 +54,10 @@ function isDelta(event: MessageUpdate["assistantMessageEvent"]): event is Delta 
 }
 
 /** Merge `next` into `previous`, or return `null` when the pair must stay separate. */
-function mergeMessages(previous: SessionMessage, next: SessionMessage): null | SessionMessage {
+function mergeMessages(previous: SessionStreamMessage, next: SessionStreamMessage): null | SessionStreamMessage {
+    if (previous.sessionId !== next.sessionId) {
+        return null;
+    }
     if (previous.type === "session:state" && next.type === "session:state") {
         return next;
     }
@@ -77,6 +80,7 @@ function mergeMessages(previous: SessionMessage, next: SessionMessage): null | S
     // `after` carries the newer cumulative usage, so only the delta text is joined.
     return {
         event: { ...after, assistantMessageEvent: { ...second, delta: first.delta + second.delta } },
+        sessionId: next.sessionId,
         type: "session:event",
     };
 }

@@ -1,6 +1,6 @@
 import { type Static, Type } from "typebox";
 
-import { defineHttpEndpoint } from "./endpoint.ts";
+import { defineHttpEndpoint } from "./http/index.ts";
 
 /**
  * Query parameters accepted by `GET /api/fs/directories`.
@@ -35,7 +35,7 @@ export const DirectoryListResponseSchema = Type.Object(
 export type DirectoryListResponse = Static<typeof DirectoryListResponseSchema>;
 
 /** Filesystem browsing endpoints used by the directory picker. */
-export const fsEndpoints = {
+export const fsHttpEndpoints = {
     fsDirectories: defineHttpEndpoint({
         method: "GET",
         path: "/api/fs/directories",

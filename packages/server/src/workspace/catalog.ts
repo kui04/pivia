@@ -1,5 +1,5 @@
 import type { SessionInfo } from "@earendil-works/pi-coding-agent";
-import type { CatalogMessage, CatalogSnapshot, SessionId, SessionSummary } from "@pivia/protocol";
+import type { CatalogSnapshot, CatalogStreamMessage, SessionId, SessionSummary } from "@pivia/protocol";
 
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 
@@ -8,8 +8,8 @@ import type { Logger } from "../logger.ts";
 
 import { type SessionRuntimeFacts, toSessionSummary } from "./wire/index.ts";
 
-/** One message the catalog itself produces; a heartbeat belongs to the transport, not to the catalog. */
-export type CatalogEvent = Exclude<CatalogMessage, { type: "heartbeat" }>;
+/** One message the catalog itself produces. */
+export type CatalogEvent = CatalogStreamMessage;
 
 /** Options for {@link SessionCatalog}. */
 export interface SessionCatalogOptions {

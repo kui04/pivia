@@ -1,4 +1,4 @@
-import type { ApiErrorResponse } from "@pivia/protocol";
+import type { HttpErrorResponse } from "@pivia/protocol";
 import type { FastifyReply } from "fastify";
 
 /**
@@ -14,7 +14,7 @@ export function sendApiError(reply: FastifyReply, status: number, message: strin
     if (!Number.isInteger(status) || status < 400 || status > 599) {
         throw new RangeError(`sendApiError expects an HTTP error status, received ${String(status)}.`);
     }
-    const payload: ApiErrorResponse = { message };
+    const payload: HttpErrorResponse = { message };
     return reply.code(status).send(payload);
 }
 

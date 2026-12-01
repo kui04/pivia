@@ -10,6 +10,7 @@ import type { SessionRuntimeEvent } from "../runtime.ts";
 import { toSessionMessage } from "./event.ts";
 
 const ASSISTANT = fauxAssistantMessage("Hello");
+const SESSION_ID = "session-1";
 
 function fakeState(overrides: Partial<SessionState> = {}): SessionState {
     return {
@@ -50,18 +51,29 @@ describe("toSessionMessage", () => {
             type: "extension_ui_request" as const,
         };
 
-        expect(toSessionMessage({ transcript, type: "transcript" })).toEqual({
+        expect(toSessionMessage(SESSION_ID, { transcript, type: "transcript" })).toEqual({
+            sessionId: SESSION_ID,
             transcript,
             type: "session:transcript",
         });
-        expect(toSessionMessage({ state, type: "state" })).toEqual({ state, type: "session:state" });
-        expect(toSessionMessage({ request, type: "ui-request" })).toEqual({ request, type: "session:ui-request" });
-        expect(toSessionMessage({ id: "ui-1", type: "ui-resolved" })).toEqual({
+        expect(toSessionMessage(SESSION_ID, { state, type: "state" })).toEqual({
+            sessionId: SESSION_ID,
+            state,
+            type: "session:state",
+        });
+        expect(toSessionMessage(SESSION_ID, { request, type: "ui-request" })).toEqual({
+            request,
+            sessionId: SESSION_ID,
+            type: "session:ui-request",
+        });
+        expect(toSessionMessage(SESSION_ID, { id: "ui-1", type: "ui-resolved" })).toEqual({
             id: "ui-1",
+            sessionId: SESSION_ID,
             type: "session:ui-resolved",
         });
-        expect(toSessionMessage({ sessionId: "next", type: "replaced" })).toEqual({
-            sessionId: "next",
+        expect(toSessionMessage(SESSION_ID, { sessionId: "next", type: "replaced" })).toEqual({
+            nextSessionId: "next",
+            sessionId: SESSION_ID,
             type: "session:replaced",
         });
     });
@@ -72,16 +84,18 @@ describe("toSessionMessage", () => {
             type: "extension-error",
         };
 
-        expect(toSessionMessage(event)).toEqual({
+        expect(toSessionMessage(SESSION_ID, event)).toEqual({
             error: { error: "boom", event: "tool_call", extensionPath: "/repo/ext.ts" },
+            sessionId: SESSION_ID,
             type: "session:extension-error",
         });
     });
 
-    it("turns a release into the last message a client receives", () => {
-        expect(toSessionMessage({ type: "closed" })).toEqual({
+    it("turns a release into a session:closed message", () => {
+        expect(toSessionMessage(SESSION_ID, { type: "closed" })).toEqual({
             message: "The session was closed.",
-            type: "session:error",
+            sessionId: SESSION_ID,
+            type: "session:closed",
         });
     });
 
@@ -91,7 +105,11 @@ describe("toSessionMessage", () => {
             type: "message_start" as const,
         };
 
-        expect(toSessionMessage({ event: start, type: "agent" })).toEqual({ event: start, type: "session:event" });
+        expect(toSessionMessage(SESSION_ID, { event: start, type: "agent" })).toEqual({
+            event: start,
+            sessionId: SESSION_ID,
+            type: "session:event",
+        });
     });
 
     it("drops the events that another message already describes", () => {
@@ -102,20 +120,24 @@ describe("toSessionMessage", () => {
             throw new Error("The fixture session has no entry.");
         }
 
-        expect(toSessionMessage({ event: { entry, type: "entry_appended" }, type: "agent" })).toBeNull();
+        expect(toSessionMessage(SESSION_ID, { event: { entry, type: "entry_appended" }, type: "agent" })).toBeNull();
         expect(
-            toSessionMessage({ event: { followUp: [], steering: [], type: "queue_update" }, type: "agent" }),
+            toSessionMessage(SESSION_ID, {
+                event: { followUp: [], steering: [], type: "queue_update" },
+                type: "agent",
+            }),
         ).toBeNull();
         expect(
-            toSessionMessage({ event: { level: "high", type: "thinking_level_changed" }, type: "agent" }),
+            toSessionMessage(SESSION_ID, { event: { level: "high", type: "thinking_level_changed" }, type: "agent" }),
         ).toBeNull();
         expect(
-            toSessionMessage({ event: { name: undefined, type: "session_info_changed" }, type: "agent" }),
+            toSessionMessage(SESSION_ID, { event: { name: undefined, type: "session_info_changed" }, type: "agent" }),
         ).toBeNull();
     });
 
     it("strips the partial message from a streaming update", () => {
         const message = toSessionMessage(
+            SESSION_ID,
             updateOf({ contentIndex: 0, delta: "lo", partial: ASSISTANT, type: "text_delta" }),
         );
 
@@ -125,6 +147,7 @@ describe("toSessionMessage", () => {
                 type: "message_update",
                 usage: ASSISTANT.usage,
             },
+            sessionId: SESSION_ID,
             type: "session:event",
         });
     });
@@ -132,7 +155,7 @@ describe("toSessionMessage", () => {
     it("keeps the tool call identity that the start of a call has no delta for", () => {
         const partial = fauxAssistantMessage([fauxToolCall("read", { path: "/repo/a.ts" }, { id: "call-1" })]);
 
-        const message = toSessionMessage(updateOf({ contentIndex: 0, partial, type: "toolcall_start" }));
+        const message = toSessionMessage(SESSION_ID, updateOf({ contentIndex: 0, partial, type: "toolcall_start" }));
 
         expect(message).toEqual({
             event: {
@@ -140,6 +163,7 @@ describe("toSessionMessage", () => {
                 type: "message_update",
                 usage: partial.usage,
             },
+            sessionId: SESSION_ID,
             type: "session:event",
         });
     });
@@ -147,8 +171,9 @@ describe("toSessionMessage", () => {
     it("passes an update that carries no partial message", () => {
         const done = { message: ASSISTANT, reason: "stop" as const, type: "done" as const };
 
-        expect(toSessionMessage(updateOf(done))).toEqual({
+        expect(toSessionMessage(SESSION_ID, updateOf(done))).toEqual({
             event: { assistantMessageEvent: done, type: "message_update", usage: ASSISTANT.usage },
+            sessionId: SESSION_ID,
             type: "session:event",
         });
     });

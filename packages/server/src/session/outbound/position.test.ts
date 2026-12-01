@@ -1,9 +1,10 @@
-import type { SessionMessage, SessionTranscript } from "@pivia/protocol";
+import type { SessionStreamMessage, SessionTranscript } from "@pivia/protocol";
 
 import { describe, expect, it } from "vitest";
 
 import { parseSessionPosition, positionAfter, sessionPositionQuery, UNKNOWN_SESSION_POSITION } from "./position.ts";
 
+const SESSION_ID = "session";
 const VERSION = "3:1.7.0";
 
 function entry(id: string) {
@@ -25,12 +26,12 @@ function transcript(mode: "appended" | "full", ids: readonly string[]): SessionT
     };
 }
 
-function transcriptMessage(value: SessionTranscript): SessionMessage {
-    return { transcript: value, type: "session:transcript" };
+function transcriptMessage(value: SessionTranscript): SessionStreamMessage {
+    return { sessionId: SESSION_ID, transcript: value, type: "session:transcript" };
 }
 
 describe("parseSessionPosition", () => {
-    it("reads a complete cursor from the handshake", () => {
+    it("reads a complete cursor from the attach query", () => {
         expect(parseSessionPosition({ entriesVersion: VERSION, since: "e1" })).toEqual({
             entriesVersion: VERSION,
             kind: "known",
@@ -79,15 +80,15 @@ describe("positionAfter", () => {
     it("forgets the position when the runtime replaced its session", () => {
         const known = { entriesVersion: VERSION, kind: "known", since: "e3" } as const;
 
-        expect(positionAfter(known, { sessionId: "other", type: "session:replaced" })).toEqual(
-            UNKNOWN_SESSION_POSITION,
-        );
+        expect(
+            positionAfter(known, { nextSessionId: "other", sessionId: SESSION_ID, type: "session:replaced" }),
+        ).toEqual(UNKNOWN_SESSION_POSITION);
     });
 
     it("ignores messages that cannot move the transcript", () => {
         const known = { entriesVersion: VERSION, kind: "known", since: "e3" } as const;
 
-        expect(positionAfter(known, { type: "heartbeat" })).toEqual(known);
+        expect(positionAfter(known, { id: "ui-1", sessionId: SESSION_ID, type: "session:ui-resolved" })).toEqual(known);
     });
 });
 

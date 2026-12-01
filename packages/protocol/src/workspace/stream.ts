@@ -1,6 +1,5 @@
 import { type Static, Type } from "typebox";
 
-import { HeartbeatMessageSchema } from "../heartbeat.ts";
 import { SessionIdSchema } from "../session/ids.ts";
 import { SessionSummarySchema } from "./summary.ts";
 
@@ -17,7 +16,7 @@ export const CatalogSnapshotSchema = Type.Object(
 export type CatalogSnapshot = Static<typeof CatalogSnapshotSchema>;
 
 /**
- * One message of the live session catalog stream.
+ * One message of the live session catalog stream on `/ws`.
  *
  * The server sends one snapshot after the upgrade, then one `catalog:upsert` per created or changed
  * session and one `catalog:remove` per deleted one. A reconnect starts with a fresh snapshot, so the
@@ -26,7 +25,7 @@ export type CatalogSnapshot = Static<typeof CatalogSnapshotSchema>;
  * A row travels whole: `catalog:upsert` repeats every summary field, so the client replaces the row
  * instead of merging a patch.
  */
-export const CatalogMessageSchema = Type.Union([
+export const CatalogStreamMessageSchema = Type.Union([
     Type.Object(
         {
             snapshot: CatalogSnapshotSchema,
@@ -48,14 +47,7 @@ export const CatalogMessageSchema = Type.Union([
         },
         { additionalProperties: false },
     ),
-    HeartbeatMessageSchema,
 ]);
 
 /** One message of the live session catalog stream. */
-export type CatalogMessage = Static<typeof CatalogMessageSchema>;
-
-/** One message a client may send on the catalog stream: it reports that it is still connected. */
-export const CatalogClientMessageSchema = Type.Union([HeartbeatMessageSchema]);
-
-/** One message a client may send on the catalog stream. */
-export type CatalogClientMessage = Static<typeof CatalogClientMessageSchema>;
+export type CatalogStreamMessage = Static<typeof CatalogStreamMessageSchema>;

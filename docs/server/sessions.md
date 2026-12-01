@@ -18,7 +18,7 @@ An extension may also ask to shut down. That releases its own runtime only: the 
 
 > A session id resolves if and only if an open runtime holds it or a file on disk holds it.
 
-New sessions are created by the socket that uses them, so there is no pending table and no grace timer; a session that never receives a message leaves no file and disappears with its socket. A branch stays an HTTP request and answers only after the registry has made its new file locatable, so the client can attach at once.
+New sessions are created by `session:create` on the client socket that uses them, so there is no pending table and no grace timer; a session that never receives a message leaves no file and disappears when that client detaches or disconnects. A branch stays an HTTP request and answers only after the registry has made its new file locatable, so the client can attach at once with `session:attach`.
 
 ## Differences from the Pi terminal
 

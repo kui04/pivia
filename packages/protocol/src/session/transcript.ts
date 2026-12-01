@@ -2,6 +2,9 @@ import type { SessionEntry } from "@earendil-works/pi-coding-agent";
 
 import { type Static, Type } from "typebox";
 
+import { defineHttpEndpoint } from "../http/index.ts";
+import { SessionPathParamsSchema } from "./ids.ts";
+
 /**
  * One append-only session entry, carried verbatim from the Pi SDK.
  *
@@ -104,3 +107,15 @@ export const SessionTranscriptSchema = Type.Object(
 
 /** Transcript carried by the session snapshot, every live transcript message, and the endpoint. */
 export type SessionTranscript = Static<typeof SessionTranscriptSchema>;
+
+/** HTTP endpoint for reading full or incremental transcripts when inline socket delivery is bypassed. */
+export const sessionTranscriptEndpoint = defineHttpEndpoint({
+    method: "GET",
+    path: "/api/sessions/:id/transcript",
+    public: false,
+    schema: {
+        params: SessionPathParamsSchema,
+        querystring: SessionTranscriptQuerySchema,
+        response: { 200: SessionTranscriptSchema },
+    },
+});

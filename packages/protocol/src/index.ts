@@ -1,24 +1,23 @@
-import { authEndpoints } from "./auth.ts";
-import { fsEndpoints } from "./fs.ts";
-import { healthEndpoints } from "./health.ts";
-import { sessionEndpoints, sessionStreamEndpoints } from "./session/index.ts";
-import { workspaceEndpoints } from "./workspace/index.ts";
+import { authHttpEndpoints } from "./auth.ts";
+import { fsHttpEndpoints } from "./fs.ts";
+import { healthHttpEndpoints } from "./health.ts";
+import { sessionHttpEndpoints } from "./session/index.ts";
+import { clientWsEndpoint } from "./ws/index.ts";
 
 export * from "./auth.ts";
-export * from "./endpoint.ts";
-export * from "./errors.ts";
 export * from "./fs.ts";
 export * from "./health.ts";
-export * from "./heartbeat.ts";
+export * from "./http/index.ts";
 export * from "./session/index.ts";
 export * from "./workspace/index.ts";
+export * from "./ws/index.ts";
 
 /** Single source of truth for every HTTP endpoint path, method, auth visibility, and schema. */
 export const HTTP_ENDPOINTS = {
-    ...authEndpoints,
-    ...fsEndpoints,
-    ...healthEndpoints,
-    ...sessionEndpoints,
+    ...authHttpEndpoints,
+    ...fsHttpEndpoints,
+    ...healthHttpEndpoints,
+    ...sessionHttpEndpoints,
 };
 
 /** Key union of all registered HTTP endpoints. */
@@ -29,8 +28,7 @@ export type KnownHttpEndpoint = (typeof HTTP_ENDPOINTS)[HttpEndpointKey];
 
 /** Single source of truth for every WebSocket endpoint path, handshake schema, and message union. */
 export const WS_ENDPOINTS = {
-    ...sessionStreamEndpoints,
-    ...workspaceEndpoints,
+    client: clientWsEndpoint,
 };
 
 /** Union of all registered WebSocket endpoint descriptors. */

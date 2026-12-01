@@ -1,6 +1,6 @@
 import type { AssistantMessageEvent } from "@earendil-works/pi-ai";
 import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
-import type { SessionEvent, SessionMessage } from "@pivia/protocol";
+import type { SessionEvent, SessionId, SessionStreamMessage } from "@pivia/protocol";
 
 import type { SessionRuntimeEvent } from "../runtime.ts";
 
@@ -14,27 +14,26 @@ type MessageUpdate = Extract<SessionEvent, { type: "message_update" }>;
  * `entry_appended`, the state carries `queue_update` and `thinking_level_changed`, and the catalog
  * carries `session_info_changed`.
  */
-export function toSessionMessage(event: SessionRuntimeEvent): null | SessionMessage {
+export function toSessionMessage(sessionId: SessionId, event: SessionRuntimeEvent): null | SessionStreamMessage {
     switch (event.type) {
         case "agent": {
             const payload = toSessionEvent(event.event);
-            return payload === null ? null : { event: payload, type: "session:event" };
+            return payload === null ? null : { event: payload, sessionId, type: "session:event" };
         }
         case "closed":
-            // The next frame is the last one; the socket closes right after it.
-            return { message: "The session was closed.", type: "session:error" };
+            return { message: "The session was closed.", sessionId, type: "session:closed" };
         case "extension-error":
-            return { error: event.error, type: "session:extension-error" };
+            return { error: event.error, sessionId, type: "session:extension-error" };
         case "replaced":
-            return { sessionId: event.sessionId, type: "session:replaced" };
+            return { nextSessionId: event.sessionId, sessionId, type: "session:replaced" };
         case "state":
-            return { state: event.state, type: "session:state" };
+            return { sessionId, state: event.state, type: "session:state" };
         case "transcript":
-            return { transcript: event.transcript, type: "session:transcript" };
+            return { sessionId, transcript: event.transcript, type: "session:transcript" };
         case "ui-request":
-            return { request: event.request, type: "session:ui-request" };
+            return { request: event.request, sessionId, type: "session:ui-request" };
         case "ui-resolved":
-            return { id: event.id, type: "session:ui-resolved" };
+            return { id: event.id, sessionId, type: "session:ui-resolved" };
         default:
             return null;
     }

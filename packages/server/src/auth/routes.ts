@@ -1,7 +1,7 @@
 import type { FastifyRequest } from "fastify";
 
 import {
-    authEndpoints,
+    authHttpEndpoints,
     type AuthLoginResponse,
     type AuthLogoutResponse,
     type AuthStatusResponse,
@@ -24,8 +24,8 @@ import { readSessionToken, serializeClearedSessionCookie, serializeSessionCookie
  */
 export function registerAuthRoutes(app: ServerApp, auth: AuthService): void {
     app.get(
-        authEndpoints.authStatus.path,
-        { schema: authEndpoints.authStatus.schema },
+        authHttpEndpoints.authStatus.path,
+        { schema: authHttpEndpoints.authStatus.schema },
         (request): AuthStatusResponse => {
             return {
                 authenticated: !auth.required || auth.isSessionValid(readSessionToken(request.headers.cookie)),
@@ -35,8 +35,8 @@ export function registerAuthRoutes(app: ServerApp, auth: AuthService): void {
     );
 
     app.post(
-        authEndpoints.authLogin.path,
-        { schema: authEndpoints.authLogin.schema },
+        authHttpEndpoints.authLogin.path,
+        { schema: authHttpEndpoints.authLogin.schema },
         (request, reply): AuthLoginResponse | undefined => {
             const result = auth.login(request.body.password, request.ip);
 
@@ -69,8 +69,8 @@ export function registerAuthRoutes(app: ServerApp, auth: AuthService): void {
     );
 
     app.post(
-        authEndpoints.authLogout.path,
-        { schema: authEndpoints.authLogout.schema },
+        authHttpEndpoints.authLogout.path,
+        { schema: authHttpEndpoints.authLogout.schema },
         (request, reply): AuthLogoutResponse => {
             auth.logout(readSessionToken(request.headers.cookie));
             reply.header("Set-Cookie", serializeClearedSessionCookie(isSecureRequest(request)));

@@ -1,8 +1,7 @@
-import type { SessionBranchResponse, SessionConfig, SessionTranscript } from "@pivia/protocol";
+import type { SessionBranchResponse, SessionTranscript } from "@pivia/protocol";
 
 import { SessionManager } from "@earendil-works/pi-coding-agent";
-import { buildEndpointUrl, SessionConfigSchema, sessionEndpoints } from "@pivia/protocol";
-import { Value } from "typebox/value";
+import { buildEndpointUrl, sessionHttpEndpoints } from "@pivia/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { ServerApp } from "../app.ts";
@@ -59,7 +58,7 @@ describe("session routes", () => {
         return await app.inject({
             method: "GET",
             url: buildEndpointUrl(
-                sessionEndpoints.sessionTranscript,
+                sessionHttpEndpoints.sessionTranscript,
                 { id },
                 query === undefined ? undefined : new URLSearchParams(query),
             ),
@@ -71,7 +70,7 @@ describe("session routes", () => {
         return await app.inject({
             method: "POST",
             payload,
-            url: buildEndpointUrl(sessionEndpoints.sessionBranch, { id }),
+            url: buildEndpointUrl(sessionHttpEndpoints.sessionBranch, { id }),
         });
     };
 
@@ -172,102 +171,6 @@ describe("session routes", () => {
         const response = await read(app, fixture.id, { unknown: "1" });
 
         expect(response.statusCode).toBe(400);
-    });
-
-    it("answers 409 for a command while the session has no attached runtime", async () => {
-        const fixture = createSessionFixture();
-        const { app } = start(fixture);
-
-        const response = await app.inject({
-            method: "POST",
-            payload: { type: "abort" },
-            url: buildEndpointUrl(sessionEndpoints.sessionCommand, { id: fixture.id }),
-        });
-
-        expect(response.statusCode).toBe(409);
-        expect(response.json()).toEqual({ message: "The session is not attached." });
-    });
-
-    it("answers 400 with the SDK message when the SDK refuses a command", async () => {
-        const fixture = createSessionFixture();
-        const { app, registry } = start(fixture);
-        await registry.attach(fixture.id);
-
-        const response = await app.inject({
-            method: "POST",
-            payload: { modelId: "nope", provider: "nope", type: "set_model" },
-            url: buildEndpointUrl(sessionEndpoints.sessionCommand, { id: fixture.id }),
-        });
-
-        expect(response.statusCode).toBe(400);
-        expect(response.json()).toEqual({ message: "Model not found: nope/nope" });
-    });
-
-    it("rejects a command the protocol does not declare", async () => {
-        const fixture = createSessionFixture();
-        const { app, registry } = start(fixture);
-        await registry.attach(fixture.id);
-
-        const response = await app.inject({
-            method: "POST",
-            payload: { type: "cycle_model" },
-            url: buildEndpointUrl(sessionEndpoints.sessionCommand, { id: fixture.id }),
-        });
-
-        expect(response.statusCode).toBe(400);
-    });
-
-    it("answers 409 for a dialog answer while the session has no attached runtime", async () => {
-        const fixture = createSessionFixture();
-        const { app } = start(fixture);
-
-        const response = await app.inject({
-            method: "POST",
-            payload: { id: "missing", type: "extension_ui_response", value: "x" },
-            url: buildEndpointUrl(sessionEndpoints.sessionUiResponse, { id: fixture.id }),
-        });
-
-        expect(response.statusCode).toBe(409);
-        expect(response.json()).toEqual({ message: "The session is not attached." });
-    });
-
-    it("answers 204 for a pending dialog and resolves it", async () => {
-        const fixture = createSessionFixture();
-        const { app, registry } = start(fixture);
-        await registry.attach(fixture.id);
-        const runtime = registry.runtimeOf(fixture.id);
-        if (runtime === undefined) {
-            throw new Error("The fixture session is not attached.");
-        }
-        const answer = runtime.ui.uiContext.confirm("Delete?", "This cannot be undone.");
-        const request = runtime.ui.pendingDialogs()[0];
-        if (request === undefined) {
-            throw new Error("The bridge registered no dialog.");
-        }
-
-        const response = await app.inject({
-            method: "POST",
-            payload: { confirmed: true, id: request.id, type: "extension_ui_response" },
-            url: buildEndpointUrl(sessionEndpoints.sessionUiResponse, { id: fixture.id }),
-        });
-
-        expect(response.statusCode).toBe(204);
-        await expect(answer).resolves.toBe(true);
-    });
-
-    it("answers 409 for a dialog that is no longer waiting", async () => {
-        const fixture = createSessionFixture();
-        const { app, registry } = start(fixture);
-        await registry.attach(fixture.id);
-
-        const response = await app.inject({
-            method: "POST",
-            payload: { id: "missing", type: "extension_ui_response", value: "x" },
-            url: buildEndpointUrl(sessionEndpoints.sessionUiResponse, { id: fixture.id }),
-        });
-
-        expect(response.statusCode).toBe(409);
-        expect(response.json()).toEqual({ message: "The dialog is not waiting for an answer." });
     });
 
     it("clones a session at its leaf and makes the branch locatable", async () => {
@@ -380,49 +283,5 @@ describe("session routes", () => {
 
         expect(response.statusCode).toBe(409);
         expect(response.json()).toEqual({ message: "The branch would hold no conversation." });
-    });
-
-    it("answers 409 for the config while the session has no attached runtime", async () => {
-        const fixture = createSessionFixture();
-        const { app } = start(fixture);
-
-        const response = await app.inject({
-            method: "GET",
-            url: buildEndpointUrl(sessionEndpoints.sessionConfig, { id: fixture.id }),
-        });
-
-        expect(response.statusCode).toBe(409);
-        expect(response.json()).toEqual({ message: "The session is not attached." });
-    });
-
-    it("answers the config of an attached session", async () => {
-        const fixture = createSessionFixture();
-        const { app, registry } = start(fixture);
-        await registry.attach(fixture.id);
-
-        const response = await app.inject({
-            method: "GET",
-            url: buildEndpointUrl(sessionEndpoints.sessionConfig, { id: fixture.id }),
-        });
-
-        expect(response.statusCode).toBe(200);
-        const body = response.json<SessionConfig>();
-        expect(Value.Check(SessionConfigSchema, body)).toBe(true);
-        expect(Array.isArray(body.models)).toBe(true);
-    });
-
-    it("accepts a command body above the default limit", async () => {
-        const fixture = createSessionFixture();
-        const { app, registry } = start(fixture);
-        await registry.attach(fixture.id);
-
-        const response = await app.inject({
-            method: "POST",
-            payload: { message: "x".repeat(2 * 1024 * 1024), type: "prompt" },
-            url: buildEndpointUrl(sessionEndpoints.sessionCommand, { id: fixture.id }),
-        });
-
-        // The body passed the route limit; the runtime refuses the prompt because it has no model.
-        expect(response.statusCode).toBe(400);
     });
 });

@@ -1,4 +1,4 @@
-import type { TObject, TProperties, TSchema, TString, TUnion } from "typebox";
+import type { TObject, TProperties, TSchema, TString } from "typebox";
 
 /** One HTTP endpoint: method, path, auth visibility, and JSON schema. */
 export interface HttpEndpoint<TPattern extends string = string> {
@@ -50,27 +50,6 @@ export type PathParamSchema<TPattern extends string> = [PathParamName<TPattern>]
     ? TObject<TProperties>
     : TObject<{ readonly [TName in PathParamName<TPattern>]: TString }>;
 
-/** One WebSocket endpoint: path, upgrade-request schema, and the messages of both directions. */
-export interface WsEndpoint<TPattern extends string = string> {
-    /**
-     * Union of every message a client may send on this socket.
-     *
-     * The server reads no payload: any inbound frame proves that the client is still there, so the
-     * union can grow without a server change.
-     */
-    readonly clientMessages: TUnion;
-    readonly handshake: WsHandshakeSchema<TPattern>;
-    /** Union of every message the server may send on this socket, in any order. */
-    readonly messages: TUnion;
-    readonly path: TPattern;
-}
-
-/** Upgrade-request schema of one WebSocket endpoint. */
-export interface WsHandshakeSchema<TPattern extends string> {
-    readonly params?: PathParamSchema<TPattern> | undefined;
-    readonly querystring?: TObject | undefined;
-}
-
 /**
  * Build a concrete URL from a route pattern, its path parameters, and optional query parameters.
  *
@@ -100,13 +79,6 @@ export function buildEndpointUrl<TPattern extends string>(
  * types and the web client check path parameters at the call site.
  */
 export function defineHttpEndpoint<const TPattern extends string, const TEndpoint extends HttpEndpoint<TPattern>>(
-    endpoint: { readonly path: TPattern } & TEndpoint,
-): TEndpoint {
-    return endpoint;
-}
-
-/** Type-check a WebSocket descriptor and keep its literal path type, so the client can check parameters. */
-export function defineWsEndpoint<const TPattern extends string, const TEndpoint extends WsEndpoint<TPattern>>(
     endpoint: { readonly path: TPattern } & TEndpoint,
 ): TEndpoint {
     return endpoint;

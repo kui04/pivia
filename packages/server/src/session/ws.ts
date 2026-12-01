@@ -1,219 +1,281 @@
-import type { SessionMessage, SessionSnapshot, SessionTranscriptQuery } from "@pivia/protocol";
-import type { FastifyRequest } from "fastify";
-
-import {
-    NewSessionHandshakeQuerySchema,
-    SESSION_CLOSE_CODE,
-    SESSION_TRANSCRIPT_INLINE_MAX_BYTES,
-    SessionPathParamsSchema,
-    SessionTranscriptQuerySchema,
-    WS_CLOSE_CODE,
-    WS_ENDPOINTS,
-    WS_HEARTBEAT_RELEASE_TIMEOUT_MS,
+import type {
+    SessionId,
+    SessionRequestMessage,
+    SessionResponseMessage,
+    SessionSnapshot,
+    SessionStreamMessage,
+    SessionTranscriptQuery,
 } from "@pivia/protocol";
-import { Value } from "typebox/value";
 
-import type { ServerApp } from "../app.ts";
-import type { Sender } from "../ws/socket.ts";
+import { SESSION_TRANSCRIPT_INLINE_MAX_BYTES } from "@pivia/protocol";
+
+import type { WsChannelContext } from "../ws/route.ts";
 import type { SessionAttachment, SessionRegistry } from "./registry.ts";
 import type { SessionRuntime } from "./runtime.ts";
 
-import { createHeartbeat } from "../ws/heartbeat.ts";
-import { createSender, WS_READY_STATE_OPEN } from "../ws/socket.ts";
+import { executeSessionCommand } from "./commands.ts";
 import { SessionOutbox } from "./outbound/index.ts";
 import { toSessionMessage } from "./wire/index.ts";
 
-/**
- * What a stream needs from its socket.
- *
- * No helper takes a `WebSocket` parameter: `no-unsafe-class-instance-assignment` rejects a value its
- * class constructor did not create, and the socket handed to a route comes from the plugin.
- */
-interface SessionSink extends Sender<SessionMessage> {
-    close(code: number): void;
-    readonly isOpen: boolean;
-    /** Listen for a close and a transport error; either one ends the attachment. */
-    onClose(listener: () => void): void;
+/** Mounted session request handlers and attachments on one client WebSocket. */
+export interface SessionChannel {
+    dispose(): void;
+    readonly handlers: SessionRequestHandlers;
 }
 
-/**
- * Register `/ws/sessions/new` and `/ws/sessions/:id`.
- *
- * The socket owns the attachment: opening it attaches one client, and closing it detaches that one
- * and leaves a running session working in the background.
- *
- * The routes live inside their own plugin because `@fastify/websocket` installs the `onRoute` hook
- * that recognizes `websocket: true` only when the plugin loads; a route added synchronously on the
- * root instance is queued before that hook.
- *
- * Handshakes are validated in the handler, not through `schema`: the socket is already upgraded, so
- * a refusal has to be a close code anyway. `heartbeatIntervalMs` is a parameter so a test can
- * shorten it.
- */
-export function registerSessionSockets(app: ServerApp, registry: SessionRegistry, heartbeatIntervalMs: number): void {
-    app.register((instance, _options, done) => {
-        // A socket that stopped answering keeps its attachment counted, which would pin its runtime.
-        const heartbeat = createHeartbeat({
-            intervalMs: heartbeatIntervalMs,
+/** Outbound session messages allowed on a session-scoped {@link WsChannelContext}. */
+export type SessionOutboundMessage = SessionResponseMessage | SessionStreamMessage;
+
+/** Request handler map covering every `session:*` client request. */
+export type SessionRequestHandlers = {
+    readonly [TType in SessionRequestMessage["type"]]: (
+        message: Extract<SessionRequestMessage, { type: TType }>,
+    ) => void;
+};
+
+/** Lifecycle state of one session ID within a client WebSocket connection. */
+export type SessionSlot =
+    | {
+          readonly attachment: SessionAttachment;
+          readonly outbox: SessionOutbox;
+          readonly state: "attached";
+          readonly unsubscribe: () => void;
+      }
+    | { readonly state: "attaching" };
+
+type AttachRequest = Extract<SessionRequestMessage, { type: "session:attach" }>;
+type CommandRequest = Extract<SessionRequestMessage, { type: "session:command" }>;
+type CreateRequest = Extract<SessionRequestMessage, { type: "session:create" }>;
+type DetachRequest = Extract<SessionRequestMessage, { type: "session:detach" }>;
+type UiResponseRequest = Extract<SessionRequestMessage, { type: "session:ui-response" }>;
+
+/** Attach session lifecycle and command handling to a client WebSocket channel. */
+export function attachSessionChannel(
+    context: WsChannelContext<SessionOutboundMessage>,
+    registry: SessionRegistry,
+): SessionChannel {
+    const slots = new Map<SessionId, SessionSlot>();
+    let disposed = false;
+
+    const bindAttachment = (attachment: SessionAttachment, query: SessionTranscriptQuery): null | SessionSnapshot => {
+        // A client can disconnect while the runtime opens; detach immediately so nothing leaks.
+        if (disposed || !context.isOpen) {
+            attachment.detach();
+            return null;
+        }
+
+        const { runtime } = attachment;
+        let currentId = runtime.sessionId;
+        const outbox = new SessionOutbox({
+            channel: context,
             onError: (error) => {
-                instance.log.warn({ err: error }, "failed to keep a session socket alive");
+                context.logger.warn({ err: error, sessionId: currentId }, "failed to write a session message");
             },
-            onStale: () => {
-                instance.log.debug("dropped a session socket that stopped answering");
-            },
-            timeoutMs: WS_HEARTBEAT_RELEASE_TIMEOUT_MS,
-        });
-        instance.addHook("onClose", () => {
-            heartbeat.dispose();
+            query,
+            snapshot: (position) => ({
+                sessionId: currentId,
+                snapshot: toSessionSnapshot(runtime, position),
+                type: "session:snapshot",
+            }),
         });
 
-        const register = (path: string, open: (sink: SessionSink, request: FastifyRequest) => Promise<void>): void => {
-            instance.get(path, { websocket: true }, (socket, request) => {
-                const sender = createSender<SessionMessage>(socket, (bufferedBytes) => {
-                    request.log.warn({ bufferedBytes }, "closing a slow session socket");
+        // Subscribe before reading the snapshot so events landing during snapshot construction arrive
+        // afterwards rather than slipping between the two steps.
+        const unsubscribe = runtime.subscribe((event) => {
+            if (event.type === "replaced") {
+                const previousId = currentId;
+                const nextId = event.sessionId;
+                const existing = slots.get(previousId);
+                if (existing?.state === "attached") {
+                    slots.delete(previousId);
+                    slots.set(nextId, existing);
+                }
+                currentId = nextId;
+                outbox.push({ nextSessionId: nextId, sessionId: previousId, type: "session:replaced" });
+                outbox.push({
+                    sessionId: nextId,
+                    snapshot: toSessionSnapshot(runtime, {}),
+                    type: "session:snapshot",
                 });
-                const sink: SessionSink = {
-                    close: (code) => {
-                        socket.close(code);
-                    },
-                    get isOpen() {
-                        return socket.readyState === WS_READY_STATE_OPEN;
-                    },
-                    onClose: (listener) => {
-                        socket.on("close", listener);
-                        socket.on("error", listener);
-                    },
-                    send: (message) => {
-                        sender.send(message);
-                    },
-                    get writable() {
-                        return sender.writable;
-                    },
-                };
-                // The heartbeat bypasses the outbox: it is transport work, not session data.
-                heartbeat.track(socket, () => {
-                    sink.send({ type: "heartbeat" });
+                return;
+            }
+
+            if (event.type === "closed") {
+                outbox.push({
+                    message: "The session was closed.",
+                    sessionId: currentId,
+                    type: "session:closed",
                 });
-                // Any inbound frame proves that the client is still there; this route reads no payload.
-                socket.on("message", () => {
-                    heartbeat.markAlive(socket);
-                });
-                socket.on("close", () => {
-                    heartbeat.untrack(socket);
-                });
-                void open(sink, request);
-            });
+                // Flush pending messages before dropping only this attachment; `/ws` stays open.
+                outbox.close();
+                slots.delete(currentId);
+                unsubscribe();
+                attachment.detach();
+                return;
+            }
+
+            const message = toSessionMessage(currentId, event);
+            if (message !== null) {
+                outbox.push(message);
+            }
+        });
+
+        slots.set(currentId, { attachment, outbox, state: "attached", unsubscribe });
+
+        const snapshot = toSessionSnapshot(runtime, query);
+        outbox.recordSnapshot(snapshot);
+        return snapshot;
+    };
+
+    const attachSession = async (request: AttachRequest): Promise<void> => {
+        const { requestId, sessionId } = request;
+        if (slots.has(sessionId)) {
+            context.sendError("already_attached", "The session is already attached.", requestId);
+            return;
+        }
+
+        slots.set(sessionId, { state: "attaching" });
+        let attachment: null | SessionAttachment;
+        try {
+            attachment = await registry.attach(sessionId);
+        } catch (error) {
+            slots.delete(sessionId);
+            context.logger.error({ err: error, sessionId }, "failed to attach a session");
+            context.sendError("internal_error", "The session could not be opened.", requestId);
+            return;
+        }
+
+        if (attachment === null) {
+            slots.delete(sessionId);
+            context.sendError("not_found", "Session not found.", requestId);
+            return;
+        }
+
+        const query: SessionTranscriptQuery = {
+            ...(request.entriesVersion === undefined ? {} : { entriesVersion: request.entriesVersion }),
+            ...(request.since === undefined ? {} : { since: request.since }),
         };
-
-        register(WS_ENDPOINTS.sessionNew.path, (sink, request) => createSession(sink, request, registry));
-        register(WS_ENDPOINTS.session.path, (sink, request) => openSession(sink, request, registry));
-        done();
-    });
-}
-
-/** Send one failure and close; a browser cannot read the body of a refused upgrade. */
-function closeWithError(sink: SessionSink, message: string, code: number): void {
-    if (!sink.isOpen) {
-        return;
-    }
-    sink.send({ message, type: "session:error" });
-    sink.close(code);
-}
-
-/** Create a session for a new socket and stream it to that client. */
-async function createSession(sink: SessionSink, request: FastifyRequest, registry: SessionRegistry): Promise<void> {
-    if (!Value.Check(NewSessionHandshakeQuerySchema, request.query)) {
-        closeWithError(sink, "A session needs a working directory.", WS_CLOSE_CODE.normal);
-        return;
-    }
-    let attachment: SessionAttachment;
-    try {
-        attachment = await registry.create(request.query.cwd);
-    } catch (error) {
-        request.log.error({ err: error }, "failed to create a session");
-        closeWithError(sink, "The session could not be created.", WS_CLOSE_CODE.internalError);
-        return;
-    }
-    stream(sink, attachment, {}, request);
-}
-
-/** Attach one socket to an open or on-disk session. */
-async function openSession(sink: SessionSink, request: FastifyRequest, registry: SessionRegistry): Promise<void> {
-    if (!Value.Check(SessionPathParamsSchema, request.params)) {
-        sink.close(SESSION_CLOSE_CODE.sessionNotFound);
-        return;
-    }
-    // A cursor that does not decode is not worth closing the socket for: the snapshot falls back to
-    // the full transcript, which is what a client without a cursor needs anyway.
-    const query = Value.Check(SessionTranscriptQuerySchema, request.query) ? request.query : {};
-    let attachment: null | SessionAttachment;
-    try {
-        attachment = await registry.attach(request.params.id);
-    } catch (error) {
-        request.log.error({ err: error }, "failed to open a session");
-        closeWithError(sink, "The session could not be opened.", WS_CLOSE_CODE.internalError);
-        return;
-    }
-    if (attachment === null) {
-        sink.close(SESSION_CLOSE_CODE.sessionNotFound);
-        return;
-    }
-    stream(sink, attachment, query, request);
-}
-
-/** Stream the session to one client, starting with the snapshot it renders from. */
-function stream(
-    sink: SessionSink,
-    attachment: SessionAttachment,
-    query: SessionTranscriptQuery,
-    request: FastifyRequest,
-): void {
-    // A client can leave while the runtime opens. Nothing would ever detach that attachment: the
-    // socket's close event has already fired, and a listener registered now never runs.
-    if (!sink.isOpen) {
-        attachment.detach();
-        return;
-    }
-    const { runtime } = attachment;
-    // A token is one event, and a display shows at most one update per frame. The outbox merges one
-    // frame of deltas and keeps only its newest state, so the socket carries display work only. A
-    // client that fell too far behind receives one snapshot with only the entries it misses, so it
-    // converges without a reconnect.
-    const outbox = new SessionOutbox({
-        channel: sink,
-        onError: (error) => {
-            request.log.warn({ err: error }, "failed to write a session message");
-        },
-        query,
-        snapshot: (position) => ({ snapshot: toSnapshot(runtime, position), type: "session:snapshot" }),
-    });
-    // Subscribe before the snapshot is read: an event that lands while it is built must arrive after
-    // it, not slip between the two steps.
-    const unsubscribe = runtime.subscribe((event) => {
-        const message = toSessionMessage(event);
-        if (message !== null) {
-            outbox.push(message);
+        const snapshot = bindAttachment(attachment, query);
+        if (snapshot === null) {
+            slots.delete(sessionId);
+            return;
         }
-        if (event.type === "closed") {
-            // The runtime is gone: deliver whatever the client has not received, so the close frame
-            // stays behind it. A client that was already behind gets the close code alone.
-            outbox.close();
-            sink.close(SESSION_CLOSE_CODE.sessionClosed);
-        }
-    });
-    sink.onClose(() => {
-        outbox.dispose();
-        unsubscribe();
-        attachment.detach();
-    });
-    // The snapshot goes out at once: a delta means nothing before the state it belongs to, and a
-    // client that just opened the page must not wait for a frame.
-    outbox.send({ snapshot: toSnapshot(runtime, query), type: "session:snapshot" });
-}
+        context.send({ requestId, snapshot, type: "session:attached" });
+    };
 
-/** Everything a client needs to render the session body. */
-function toSnapshot(runtime: SessionRuntime, query: SessionTranscriptQuery): SessionSnapshot {
+    const createSession = async (request: CreateRequest): Promise<void> => {
+        let attachment: SessionAttachment;
+        try {
+            attachment = await registry.create(request.cwd);
+        } catch (error) {
+            context.logger.error({ err: error }, "failed to create a session");
+            context.sendError("internal_error", "The session could not be created.", request.requestId);
+            return;
+        }
+
+        const snapshot = bindAttachment(attachment, {});
+        if (snapshot === null) {
+            return;
+        }
+        context.send({ requestId: request.requestId, snapshot, type: "session:created" });
+    };
+
+    const detachSession = (request: DetachRequest): void => {
+        const slot = slots.get(request.sessionId);
+        if (slot?.state !== "attached") {
+            context.sendError("not_attached", "The session is not attached.", request.requestId);
+            return;
+        }
+        slots.delete(request.sessionId);
+        slot.outbox.dispose();
+        slot.unsubscribe();
+        slot.attachment.detach();
+        context.send({ requestId: request.requestId, sessionId: request.sessionId, type: "session:detached" });
+    };
+
+    const respondUi = (request: UiResponseRequest): void => {
+        const slot = slots.get(request.sessionId);
+        if (slot?.state !== "attached") {
+            context.sendError("not_attached", "The session is not attached.", request.requestId);
+            return;
+        }
+        // The bridge cannot tell an id that never existed from one that already timed out, and
+        // either way the dialog is gone.
+        if (!slot.attachment.runtime.ui.respond(request.response)) {
+            context.sendError("rejected", "The dialog is not waiting for an answer.", request.requestId);
+            return;
+        }
+        context.send({
+            requestId: request.requestId,
+            sessionId: request.sessionId,
+            type: "session:ui-response-result",
+        });
+    };
+
+    const runCommand = async (request: CommandRequest): Promise<void> => {
+        const slot = slots.get(request.sessionId);
+        if (slot?.state !== "attached") {
+            context.sendError("not_attached", "The session is not attached.", request.requestId);
+            return;
+        }
+        try {
+            const result = await executeSessionCommand(slot.attachment.runtime.session, request.command);
+            context.send({
+                requestId: request.requestId,
+                result,
+                sessionId: request.sessionId,
+                type: "session:command-result",
+            });
+        } catch (error) {
+            // The SDK refuses a command before accepting anything, for example for an unknown
+            // model or a prompt during a run without `streamingBehavior`.
+            context.logger.warn(
+                { command: request.command.type, err: error, sessionId: request.sessionId },
+                "session command rejected",
+            );
+            context.sendError(
+                "rejected",
+                error instanceof Error ? error.message : "The command was rejected.",
+                request.requestId,
+            );
+        }
+    };
+
     return {
+        dispose() {
+            if (disposed) {
+                return;
+            }
+            disposed = true;
+            for (const slot of slots.values()) {
+                if (slot.state === "attached") {
+                    slot.outbox.dispose();
+                    slot.unsubscribe();
+                    slot.attachment.detach();
+                }
+            }
+            slots.clear();
+        },
+        handlers: {
+            "session:attach": (request) => {
+                void attachSession(request);
+            },
+            "session:command": (request) => {
+                void runCommand(request);
+            },
+            "session:create": (request) => {
+                void createSession(request);
+            },
+            "session:detach": detachSession,
+            "session:ui-response": respondUi,
+        },
+    };
+}
+
+/** Build a complete snapshot for an attached session. */
+function toSessionSnapshot(runtime: SessionRuntime, query: SessionTranscriptQuery): SessionSnapshot {
+    return {
+        config: runtime.config(),
         liveMessage: runtime.liveMessage,
         pendingUiRequests: runtime.ui.pendingDialogs(),
         sessionId: runtime.sessionId,

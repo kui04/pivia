@@ -1,6 +1,6 @@
 import type { DirectoryListResponse } from "@pivia/protocol";
 
-import { fsEndpoints } from "@pivia/protocol";
+import { fsHttpEndpoints } from "@pivia/protocol";
 import { readdir, realpath, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
@@ -35,8 +35,8 @@ export function registerFsRoutes(app: ServerApp, options: FsRoutesOptions = {}):
     const rootDir = options.rootDir ?? process.cwd();
 
     app.get(
-        fsEndpoints.fsDirectories.path,
-        { schema: fsEndpoints.fsDirectories.schema },
+        fsHttpEndpoints.fsDirectories.path,
+        { schema: fsHttpEndpoints.fsDirectories.schema },
         async (request, reply): Promise<DirectoryListResponse | undefined> => {
             const requested = request.query.path?.trim() ?? "";
             const target = requested === "" ? rootDir : normalizePath(requested);
