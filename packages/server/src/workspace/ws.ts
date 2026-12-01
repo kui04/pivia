@@ -1,10 +1,15 @@
+import type { CatalogMessage } from "@pivia/protocol";
+
 import { WS_ENDPOINTS, WS_HEARTBEAT_RELEASE_TIMEOUT_MS } from "@pivia/protocol";
 
 import type { ServerApp } from "../app.ts";
 import type { SessionCatalog } from "./catalog.ts";
+import type { CatalogRow } from "./pending.ts";
 
 import { createHeartbeat } from "../ws/heartbeat.ts";
+import { OutboundQueue } from "../ws/queue.ts";
 import { createSender } from "../ws/socket.ts";
+import { CatalogPending } from "./pending.ts";
 
 /**
  * Register `/ws/workspace`.
@@ -41,12 +46,29 @@ export function registerWorkspaceSocket(app: ServerApp, catalog: SessionCatalog,
         });
 
         instance.get(WS_ENDPOINTS.workspace.path, { websocket: true }, (socket, request) => {
-            const send = createSender(socket, (bufferedBytes) => {
+            const sender = createSender<CatalogMessage>(socket, (bufferedBytes) => {
                 request.log.warn({ bufferedBytes }, "closing a slow catalog socket");
             });
-            const detach = catalog.attach(send);
+            // A row carries the whole summary and one row per session is enough, so this stream can
+            // never fall behind: no queue size limit and no replacement snapshot are configured.
+            const queue = new OutboundQueue<CatalogRow>({
+                channel: sender,
+                onError: (error) => {
+                    request.log.warn({ err: error }, "failed to write a catalog message");
+                },
+                pending: new CatalogPending(),
+            });
+            const detach = catalog.attach((message) => {
+                if (message.type === "catalog:snapshot") {
+                    // The first message of every attachment: nothing precedes it, and a socket that
+                    // just opened has no backlog, so it never waits behind a queue.
+                    sender.send(message);
+                    return;
+                }
+                queue.push(message);
+            });
             heartbeat.track(socket, () => {
-                send({ type: "heartbeat" });
+                sender.send({ type: "heartbeat" });
             });
             // Any inbound frame proves that the client is still there; this route reads no payload.
             socket.on("message", () => {
@@ -54,9 +76,11 @@ export function registerWorkspaceSocket(app: ServerApp, catalog: SessionCatalog,
             });
             socket.on("close", () => {
                 heartbeat.untrack(socket);
+                queue.dispose();
                 detach();
             });
             socket.on("error", () => {
+                queue.dispose();
                 detach();
             });
         });
