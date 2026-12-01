@@ -32,9 +32,9 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { SESSION_TRANSCRIPT_INLINE_MAX_BYTES } from "@pivia/protocol";
 
+import { toSessionConfig, toSessionEntries, toSessionState, toSessionTranscript } from "../wire/index.ts";
 import { observeSessionAppends } from "./appends.ts";
 import { SessionUiBridge } from "./ui.ts";
-import { toSessionConfig, toSessionEntries, toSessionState, toSessionTranscript } from "./wire/index.ts";
 
 /**
  * Version of the entry shapes this server produces.
@@ -43,17 +43,6 @@ import { toSessionConfig, toSessionEntries, toSessionState, toSessionTranscript 
  * happens when a Pi upgrade changes entry shapes even though the file format version did not.
  */
 export const SESSION_ENTRIES_VERSION: SessionEntriesVersion = `${CURRENT_SESSION_VERSION}:${VERSION}`;
-
-/** Options for {@link SessionRuntime.open}. */
-export interface OpenSessionRuntimeOptions {
-    /** Global config directory the session reads settings, credentials, and extensions from. */
-    readonly agentDir: string;
-    /** Working directory of the session. */
-    readonly cwd: string;
-    readonly hooks?: SessionRuntimeHooks | undefined;
-    /** Session storage the runtime owns from here. */
-    readonly manager: SessionManager;
-}
 
 /** What a {@link SessionRuntime} reports to its subscribers. */
 export type SessionRuntimeEvent =
@@ -65,6 +54,17 @@ export type SessionRuntimeEvent =
     | { readonly state: SessionState; readonly type: "state" }
     | { readonly transcript: SessionTranscript; readonly type: "transcript" }
     | { readonly type: "closed" };
+
+/** Options for {@link SessionRuntime.open}. */
+export interface SessionRuntimeOptions {
+    /** Global config directory the session reads settings, credentials, and extensions from. */
+    readonly agentDir: string;
+    /** Working directory of the session. */
+    readonly cwd: string;
+    readonly hooks?: SessionRuntimeHooks | undefined;
+    /** Session storage the runtime owns from here. */
+    readonly manager: SessionManager;
+}
 
 /**
  * Events that carry one piece of an update already announced, such as a text delta.
@@ -162,7 +162,7 @@ export class SessionRuntime {
     #usage: ContextUsage | undefined;
     #usageKey = "";
 
-    private constructor(runtime: AgentSessionRuntime, options: OpenSessionRuntimeOptions) {
+    private constructor(runtime: AgentSessionRuntime, options: SessionRuntimeOptions) {
         this.#runtime = runtime;
         this.#hooks = options.hooks ?? {};
         this.#ui = new SessionUiBridge({
@@ -199,7 +199,7 @@ export class SessionRuntime {
      *
      * @throws when the SDK cannot build the services, create the session, or bind extensions.
      */
-    static async open(options: OpenSessionRuntimeOptions): Promise<SessionRuntime> {
+    static async open(options: SessionRuntimeOptions): Promise<SessionRuntime> {
         const createRuntime: CreateAgentSessionRuntimeFactory = async ({
             agentDir,
             cwd,
@@ -354,7 +354,7 @@ export class SessionRuntime {
                 this.#hooks.extensionError?.(error);
             },
             ...(this.#hooks.shutdownRequested === undefined ? {} : { shutdownHandler: this.#hooks.shutdownRequested }),
-            uiContext: this.#ui.uiContext,
+            uiContext: this.#ui.context,
         });
     }
 

@@ -1,15 +1,18 @@
 import type { SessionInfo } from "@earendil-works/pi-coding-agent";
-import type { CatalogSnapshot, CatalogStreamMessage, SessionId, SessionSummary } from "@pivia/protocol";
+import type {
+    CatalogSnapshot,
+    CatalogStreamMessage,
+    SessionId,
+    SessionRuntimeFacts,
+    SessionSummary,
+} from "@pivia/protocol";
 
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 
 import type { FileWatcher } from "../fs/watcher.ts";
 import type { Logger } from "../logger.ts";
 
-import { type SessionRuntimeFacts, toSessionSummary } from "./wire/index.ts";
-
-/** One message the catalog itself produces. */
-export type CatalogEvent = CatalogStreamMessage;
+import { toSessionSummary } from "./wire/index.ts";
 
 /** Options for {@link SessionCatalog}. */
 export interface SessionCatalogOptions {
@@ -28,7 +31,7 @@ export interface SessionCatalogOptions {
 }
 
 interface Attachment {
-    readonly listener: (message: CatalogEvent) => void;
+    readonly listener: (message: CatalogStreamMessage) => void;
     ready: boolean;
 }
 
@@ -74,7 +77,7 @@ export class SessionCatalog {
      * `catalog:remove` messages. The returned function detaches the client; it is safe to call
      * twice and before the snapshot arrived.
      */
-    attach(listener: (message: CatalogEvent) => void): () => void {
+    attach(listener: (message: CatalogStreamMessage) => void): () => void {
         const attachment: Attachment = { listener, ready: false };
         this.#attachments.add(attachment);
         this.#logger.debug({ clients: this.#attachments.size }, "session catalog client attached");
@@ -184,7 +187,7 @@ export class SessionCatalog {
             );
         }
 
-        const messages: CatalogEvent[] = [];
+        const messages: CatalogStreamMessage[] = [];
         for (const [id, row] of rows) {
             const previous = this.#rows.get(id);
             if (previous === undefined || !summariesEqual(previous, row)) {
@@ -217,7 +220,7 @@ export class SessionCatalog {
         this.#publish(messages);
     }
 
-    #deliver(attachment: Attachment, message: CatalogEvent): void {
+    #deliver(attachment: Attachment, message: CatalogStreamMessage): void {
         try {
             attachment.listener(message);
         } catch (error) {
@@ -226,7 +229,7 @@ export class SessionCatalog {
     }
 
     /** Send messages to every client that already received its snapshot. */
-    #publish(messages: readonly CatalogEvent[]): void {
+    #publish(messages: readonly CatalogStreamMessage[]): void {
         for (const attachment of this.#attachments) {
             if (!attachment.ready) {
                 continue;

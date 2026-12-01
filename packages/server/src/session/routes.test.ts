@@ -4,7 +4,7 @@ import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { buildEndpointUrl, sessionHttpEndpoints } from "@pivia/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { ServerApp } from "../app.ts";
+import type { ServerApp } from "../http/app.ts";
 import type { SessionCatalog } from "../workspace/catalog.ts";
 
 import { buildApp } from "../app.ts";
@@ -13,7 +13,7 @@ import { createLogger } from "../logger.ts";
 import { createTestCatalog } from "../testing/catalog.ts";
 import { createSessionFixture, type SessionFixture } from "../testing/session.ts";
 import { SessionRegistry } from "./registry.ts";
-import { SESSION_ENTRIES_VERSION } from "./runtime.ts";
+import { SESSION_ENTRIES_VERSION } from "./runtime/index.ts";
 
 const silentLogger = createLogger({ level: "silent" });
 

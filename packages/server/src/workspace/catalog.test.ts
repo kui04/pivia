@@ -124,7 +124,7 @@ afterEach(() => {
 
 afterAll(async () => {
     for (const watcher of watcherInstances.splice(0)) {
-        await watcher.close();
+        await watcher.dispose();
     }
     for (const dir of roots.splice(0)) {
         rmSync(dir, { force: true, recursive: true });

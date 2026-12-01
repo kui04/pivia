@@ -3,18 +3,12 @@ import type { WsClientMessage, WsErrorCode, WsRequestId, WsServerMessage } from 
 import { WS_ENDPOINTS, WS_HEARTBEAT_RELEASE_TIMEOUT_MS, WsClientMessageSchema } from "@pivia/protocol";
 import { Value } from "typebox/value";
 
-import type { ServerApp } from "../app.ts";
+import type { ServerApp } from "../http/app.ts";
 import type { Logger } from "../logger.ts";
 import type { Sender } from "./socket.ts";
 
 import { createHeartbeat } from "./heartbeat.ts";
 import { createSender, WS_READY_STATE_OPEN } from "./socket.ts";
-
-/** Options for {@link registerClientSocket}. */
-export interface RegisterClientSocketOptions {
-    readonly connect: (context: WsChannelContext) => WsClientSession;
-    readonly heartbeatIntervalMs: number;
-}
 
 /** Narrow capability handed to one domain channel mounted on `/ws`. */
 export interface WsChannelContext<TOutbound extends WsServerMessage = WsServerMessage> extends Sender<TOutbound> {
@@ -23,14 +17,14 @@ export interface WsChannelContext<TOutbound extends WsServerMessage = WsServerMe
     readonly sendError: (code: WsErrorCode, message: string, requestId?: WsRequestId) => void;
 }
 
-/** Every non-heartbeat client WebSocket message that domain channels handle. */
-export type WsClientRequest = Exclude<WsClientMessage, { type: "heartbeat" }>;
-
 /** Mounted domain channels and teardown hook for one connected client socket. */
-export interface WsClientSession {
+export interface WsClientChannels {
     dispose(): void;
     readonly handlers: WsRequestHandlers;
 }
+
+/** Every non-heartbeat client WebSocket message that domain channels handle. */
+export type WsClientRequest = Exclude<WsClientMessage, { type: "heartbeat" }>;
 
 /** Minimal structured logger contract required by WebSocket channels. */
 export type WsLogger = Pick<Logger, "error" | "warn">;
@@ -39,6 +33,12 @@ export type WsLogger = Pick<Logger, "error" | "warn">;
 export type WsRequestHandlers = {
     readonly [TType in WsClientRequest["type"]]: (message: Extract<WsClientRequest, { type: TType }>) => void;
 };
+
+/** Options for {@link registerWsRoute}. */
+export interface WsRouteOptions {
+    readonly connect: (context: WsChannelContext) => WsClientChannels;
+    readonly heartbeatIntervalMs: number;
+}
 
 /**
  * Register the multiplexed `/ws` client endpoint.
@@ -50,7 +50,7 @@ export type WsRequestHandlers = {
  * root instance is queued before that hook, and Fastify would call the handler with `(request,
  * reply)` instead of the socket.
  */
-export function registerClientSocket(app: ServerApp, options: RegisterClientSocketOptions): void {
+export function registerWsRoute(app: ServerApp, options: WsRouteOptions): void {
     app.register((instance, _options, done) => {
         // A silent socket keeps its catalog and session attachments counted, so drop it after the
         // release timeout.

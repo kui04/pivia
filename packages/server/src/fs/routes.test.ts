@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { ServerApp } from "../app.ts";
+import type { ServerApp } from "../http/app.ts";
 
 import { buildApp } from "../app.ts";
 import { AuthService } from "../auth/service.ts";

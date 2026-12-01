@@ -9,8 +9,8 @@ import { Value } from "typebox/value";
 import { afterEach, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
 
-import type { ServerApp } from "../app.ts";
-import type { SessionRuntime } from "../session/runtime.ts";
+import type { ServerApp } from "../http/app.ts";
+import type { SessionRuntime } from "../session/runtime/index.ts";
 
 import { buildApp } from "../app.ts";
 import { SESSION_COOKIE_NAME } from "../auth/cookie.ts";
@@ -379,7 +379,7 @@ describe("multiplexed client socket (/ws)", () => {
         await nextMessage(connection, "session:attached", (msg) => msg.requestId === "att-1");
 
         const runtime = runtimeOf(target, fixture.id);
-        const answer = runtime.ui.uiContext.confirm("Delete?", "This cannot be undone.");
+        const answer = runtime.ui.context.confirm("Delete?", "This cannot be undone.");
         const uiReq = await nextMessage(connection, "session:ui-request", (msg) => msg.sessionId === fixture.id);
         expect(uiReq.request).toMatchObject({ method: "confirm", title: "Delete?" });
 

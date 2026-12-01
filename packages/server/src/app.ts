@@ -2,17 +2,11 @@ import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 
 import websocket from "@fastify/websocket";
 import { type HealthResponse, HTTP_ENDPOINTS, WS_HEARTBEAT_INTERVAL_MS } from "@pivia/protocol";
-import Fastify, {
-    type FastifyBaseLogger,
-    type FastifyError,
-    type FastifyInstance,
-    type RawReplyDefaultExpression,
-    type RawRequestDefaultExpression,
-    type RawServerDefault,
-} from "fastify";
+import Fastify, { type FastifyBaseLogger, type FastifyError } from "fastify";
 
 import type { AuthService } from "./auth/service.ts";
 import type { FileWatcher } from "./fs/watcher.ts";
+import type { ServerApp } from "./http/app.ts";
 import type { SessionRegistry } from "./session/registry.ts";
 import type { SessionCatalog } from "./workspace/catalog.ts";
 
@@ -24,7 +18,9 @@ import { createLogger } from "./logger.ts";
 import { registerSessionRoutes } from "./session/routes.ts";
 import { attachSessionChannel } from "./session/ws.ts";
 import { attachWorkspaceChannel } from "./workspace/ws.ts";
-import { registerClientSocket } from "./ws/route.ts";
+import { registerWsRoute } from "./ws/route.ts";
+
+export type { ServerApp } from "./http/app.ts";
 
 /**
  * Largest frame a client may send.
@@ -53,15 +49,6 @@ export interface BuildAppOptions {
     /** Shared file watcher owned by the caller; closed with the application. */
     readonly watcher?: FileWatcher | undefined;
 }
-
-/** Fastify instance typed with the TypeBox schema provider. */
-export type ServerApp = FastifyInstance<
-    RawServerDefault,
-    RawRequestDefaultExpression,
-    RawReplyDefaultExpression,
-    FastifyBaseLogger,
-    TypeBoxTypeProvider
->;
 
 /**
  * Build and configure the application without binding a network port.
@@ -111,21 +98,21 @@ export function buildApp(options: BuildAppOptions): ServerApp {
 
     app.addHook("onClose", async () => {
         // Release every runtime first: a release publishes the last facts of its session row.
-        await options.registry.disposeAll();
+        await options.registry.dispose();
         options.catalog.dispose();
-        await options.watcher?.close();
+        await options.watcher?.dispose();
     });
 
     app.get(HTTP_ENDPOINTS.health.path, { schema: HTTP_ENDPOINTS.health.schema }, (): HealthResponse => {
         return { status: "ok", version };
     });
 
-    registerAuthRoutes(app, options.auth);
+    registerAuthRoutes(app, { auth: options.auth });
     registerFsRoutes(app, { rootDir: options.rootDir });
-    registerSessionRoutes(app, options.registry);
+    registerSessionRoutes(app, { registry: options.registry });
     // The client socket runs a heartbeat timer, so it reads the interval from one place.
     const heartbeatIntervalMs = options.heartbeatIntervalMs ?? WS_HEARTBEAT_INTERVAL_MS;
-    registerClientSocket(app, {
+    registerWsRoute(app, {
         connect: (context) => {
             const workspace = attachWorkspaceChannel(context, options.catalog);
             const session = attachSessionChannel(context, options.registry);

@@ -11,11 +11,11 @@ import { SESSION_TRANSCRIPT_INLINE_MAX_BYTES } from "@pivia/protocol";
 
 import type { WsChannelContext } from "../ws/route.ts";
 import type { SessionAttachment, SessionRegistry } from "./registry.ts";
-import type { SessionRuntime } from "./runtime.ts";
+import type { SessionRuntime, SessionRuntimeEvent } from "./runtime/index.ts";
 
 import { executeSessionCommand } from "./commands.ts";
 import { SessionOutbox } from "./outbound/index.ts";
-import { toSessionMessage } from "./wire/index.ts";
+import { toSessionEvent } from "./wire/index.ts";
 
 /** Mounted session request handlers and attachments on one client WebSocket. */
 export interface SessionChannel {
@@ -114,7 +114,7 @@ export function attachSessionChannel(
                 return;
             }
 
-            const message = toSessionMessage(currentId, event);
+            const message = toSessionStreamMessage(currentId, event);
             if (message !== null) {
                 outbox.push(message);
             }
@@ -272,6 +272,30 @@ export function attachSessionChannel(
     };
 }
 
+/** Project one runtime event onto the WebSocket stream message a client receives, or `null` when dropped. */
+export function toSessionStreamMessage(sessionId: SessionId, event: SessionRuntimeEvent): null | SessionStreamMessage {
+    switch (event.type) {
+        case "agent": {
+            const payload = toSessionEvent(event.event);
+            return payload === null ? null : { event: payload, sessionId, type: "session:event" };
+        }
+        case "closed":
+            return { message: "The session was closed.", sessionId, type: "session:closed" };
+        case "extension-error":
+            return { error: event.error, sessionId, type: "session:extension-error" };
+        case "replaced":
+            return { nextSessionId: event.sessionId, sessionId, type: "session:replaced" };
+        case "state":
+            return { sessionId, state: event.state, type: "session:state" };
+        case "transcript":
+            return { sessionId, transcript: event.transcript, type: "session:transcript" };
+        case "ui-request":
+            return { request: event.request, sessionId, type: "session:ui-request" };
+        case "ui-resolved":
+            return { id: event.id, sessionId, type: "session:ui-resolved" };
+    }
+}
+
 /** Build a complete snapshot for an attached session. */
 function toSessionSnapshot(runtime: SessionRuntime, query: SessionTranscriptQuery): SessionSnapshot {
     return {
@@ -281,6 +305,6 @@ function toSessionSnapshot(runtime: SessionRuntime, query: SessionTranscriptQuer
         sessionId: runtime.sessionId,
         state: runtime.state(),
         transcript: runtime.transcript(query, SESSION_TRANSCRIPT_INLINE_MAX_BYTES),
-        ui: runtime.ui.uiState(),
+        ui: runtime.ui.state(),
     };
 }

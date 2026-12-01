@@ -2,8 +2,8 @@ import type { SessionSnapshot, SessionStreamMessage, SessionTranscriptQuery } fr
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { QUEUE_FRAME_MS } from "../../ws/queue.ts";
-import { OUTBOX_MAX_QUEUED_MESSAGES, SessionOutbox } from "./outbox.ts";
+import { DEFAULT_QUEUE_FRAME_MS } from "../../ws/queue.ts";
+import { MAX_OUTBOX_QUEUED_MESSAGES, SessionOutbox } from "./outbox.ts";
 
 const SESSION_ID = "session";
 const VERSION = "3:1.7.0";
@@ -104,16 +104,16 @@ describe("SessionOutbox", () => {
     it("writes the first snapshot at once and resumes from its position", () => {
         const { channel, outbox, queries } = createOutbox();
 
-        outbox.send({ sessionId: SESSION_ID, snapshot: snapshotBody(), type: "session:snapshot" });
+        outbox.write({ sessionId: SESSION_ID, snapshot: snapshotBody(), type: "session:snapshot" });
         // A client that falls behind must not be sent the entries it already has.
         outbox.push(transcriptMessage(["e1", "e2"]));
-        vi.advanceTimersByTime(QUEUE_FRAME_MS);
+        vi.advanceTimersByTime(DEFAULT_QUEUE_FRAME_MS);
         channel.writable = false;
-        for (let index = 0; index <= OUTBOX_MAX_QUEUED_MESSAGES; index += 1) {
+        for (let index = 0; index <= MAX_OUTBOX_QUEUED_MESSAGES; index += 1) {
             outbox.push(filler(index));
         }
         channel.writable = true;
-        vi.advanceTimersByTime(QUEUE_FRAME_MS);
+        vi.advanceTimersByTime(DEFAULT_QUEUE_FRAME_MS);
 
         expect(channel.messages.at(-1)?.type).toBe("session:snapshot");
         expect(queries).toEqual([{ entriesVersion: VERSION, since: "e2" }]);
@@ -125,11 +125,11 @@ describe("SessionOutbox", () => {
 
         outbox.recordSnapshot(snapshotBody(["e1", "e2"]));
         channel.writable = false;
-        for (let index = 0; index <= OUTBOX_MAX_QUEUED_MESSAGES; index += 1) {
+        for (let index = 0; index <= MAX_OUTBOX_QUEUED_MESSAGES; index += 1) {
             outbox.push(filler(index));
         }
         channel.writable = true;
-        vi.advanceTimersByTime(QUEUE_FRAME_MS);
+        vi.advanceTimersByTime(DEFAULT_QUEUE_FRAME_MS);
 
         expect(queries).toEqual([{ entriesVersion: VERSION, since: "e2" }]);
         outbox.dispose();
@@ -138,11 +138,11 @@ describe("SessionOutbox", () => {
     it("starts from the cursor the client sent, so a reconnect is not sent the whole log", () => {
         const { channel, outbox, queries } = createOutbox({ entriesVersion: VERSION, since: "e5" });
         channel.writable = false;
-        for (let index = 0; index <= OUTBOX_MAX_QUEUED_MESSAGES; index += 1) {
+        for (let index = 0; index <= MAX_OUTBOX_QUEUED_MESSAGES; index += 1) {
             outbox.push(filler(index));
         }
         channel.writable = true;
-        vi.advanceTimersByTime(QUEUE_FRAME_MS);
+        vi.advanceTimersByTime(DEFAULT_QUEUE_FRAME_MS);
 
         expect(queries).toEqual([{ entriesVersion: VERSION, since: "e5" }]);
         outbox.dispose();
@@ -151,11 +151,11 @@ describe("SessionOutbox", () => {
     it("asks for the whole log when the client cursor was a half pair", () => {
         const { channel, outbox, queries } = createOutbox({ since: "e5" });
         channel.writable = false;
-        for (let index = 0; index <= OUTBOX_MAX_QUEUED_MESSAGES; index += 1) {
+        for (let index = 0; index <= MAX_OUTBOX_QUEUED_MESSAGES; index += 1) {
             outbox.push(filler(index));
         }
         channel.writable = true;
-        vi.advanceTimersByTime(QUEUE_FRAME_MS);
+        vi.advanceTimersByTime(DEFAULT_QUEUE_FRAME_MS);
 
         expect(queries).toEqual([{}]);
         outbox.dispose();
@@ -167,7 +167,7 @@ describe("SessionOutbox", () => {
         outbox.push(transcriptMessage(["e1"]));
         outbox.close();
         outbox.push(transcriptMessage(["e2"]));
-        vi.advanceTimersByTime(QUEUE_FRAME_MS);
+        vi.advanceTimersByTime(DEFAULT_QUEUE_FRAME_MS);
 
         expect(channel.messages).toHaveLength(1);
     });
@@ -177,7 +177,7 @@ describe("SessionOutbox", () => {
 
         outbox.push(transcriptMessage(["e1"]));
         outbox.dispose();
-        vi.advanceTimersByTime(QUEUE_FRAME_MS);
+        vi.advanceTimersByTime(DEFAULT_QUEUE_FRAME_MS);
 
         expect(channel.messages).toEqual([]);
     });

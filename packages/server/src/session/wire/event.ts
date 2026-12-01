@@ -1,41 +1,26 @@
 import type { AssistantMessageEvent } from "@earendil-works/pi-ai";
 import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
-import type { SessionEvent, SessionId, SessionStreamMessage } from "@pivia/protocol";
-
-import type { SessionRuntimeEvent } from "../runtime.ts";
+import type { SessionEvent } from "@pivia/protocol";
 
 /** One `session:event` payload, whose shape is the Pi JSON event. */
 type MessageUpdate = Extract<SessionEvent, { type: "message_update" }>;
 
 /**
- * Project one runtime event onto the message a client receives.
- *
- * Returns `null` for the events that another message already carries: the transcript carries
- * `entry_appended`, the state carries `queue_update` and `thinking_level_changed`, and the catalog
- * carries `session_info_changed`.
+ * Project one SDK session event onto the wire event, or return `null` when another message already
+ * carries it: the transcript carries `entry_appended`, the state carries `queue_update` and
+ * `thinking_level_changed`, and the catalog carries `session_info_changed`.
  */
-export function toSessionMessage(sessionId: SessionId, event: SessionRuntimeEvent): null | SessionStreamMessage {
+export function toSessionEvent(event: AgentSessionEvent): null | SessionEvent {
     switch (event.type) {
-        case "agent": {
-            const payload = toSessionEvent(event.event);
-            return payload === null ? null : { event: payload, sessionId, type: "session:event" };
-        }
-        case "closed":
-            return { message: "The session was closed.", sessionId, type: "session:closed" };
-        case "extension-error":
-            return { error: event.error, sessionId, type: "session:extension-error" };
-        case "replaced":
-            return { nextSessionId: event.sessionId, sessionId, type: "session:replaced" };
-        case "state":
-            return { sessionId, state: event.state, type: "session:state" };
-        case "transcript":
-            return { sessionId, transcript: event.transcript, type: "session:transcript" };
-        case "ui-request":
-            return { request: event.request, sessionId, type: "session:ui-request" };
-        case "ui-resolved":
-            return { id: event.id, sessionId, type: "session:ui-resolved" };
-        default:
+        case "entry_appended":
+        case "queue_update":
+        case "session_info_changed":
+        case "thinking_level_changed":
             return null;
+        case "message_update":
+            return toMessageUpdate(event);
+        default:
+            return event;
     }
 }
 
@@ -75,19 +60,4 @@ function toMessageUpdate(event: Extract<AgentSessionEvent, { type: "message_upda
         type: "message_update",
         usage: event.message.usage,
     };
-}
-
-/** One session event, or `null` when the state or the transcript already describes it. */
-function toSessionEvent(event: AgentSessionEvent): null | SessionEvent {
-    switch (event.type) {
-        case "entry_appended":
-        case "queue_update":
-        case "session_info_changed":
-        case "thinking_level_changed":
-            return null;
-        case "message_update":
-            return toMessageUpdate(event);
-        default:
-            return event;
-    }
 }

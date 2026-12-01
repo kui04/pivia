@@ -7,11 +7,16 @@ import {
     type AuthStatusResponse,
 } from "@pivia/protocol";
 
-import type { ServerApp } from "../app.ts";
+import type { ServerApp } from "../http/app.ts";
 import type { AuthService } from "./service.ts";
 
 import { sendApiError } from "../http/errors.ts";
 import { readSessionToken, serializeClearedSessionCookie, serializeSessionCookie } from "./cookie.ts";
+
+/** Options for {@link registerAuthRoutes}. */
+export interface AuthRoutesOptions {
+    readonly auth: AuthService;
+}
 
 /**
  * Register the auth endpoints.
@@ -22,7 +27,8 @@ import { readSessionToken, serializeClearedSessionCookie, serializeSessionCookie
  * Handler return types are annotated because a bare object literal would widen `authenticated` to
  * `boolean` and stop matching the protocol's literal schemas.
  */
-export function registerAuthRoutes(app: ServerApp, auth: AuthService): void {
+export function registerAuthRoutes(app: ServerApp, options: AuthRoutesOptions): void {
+    const { auth } = options;
     app.get(
         authHttpEndpoints.authStatus.path,
         { schema: authHttpEndpoints.authStatus.schema },

@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 
 import type { SessionRuntimeEvent, SessionRuntimeHooks } from "./runtime.ts";
 
-import { createSessionFixture } from "../testing/session.ts";
+import { createSessionFixture } from "../../testing/session.ts";
 import { SESSION_ENTRIES_VERSION, SessionRuntime } from "./runtime.ts";
 
 /** The last extension UI request of one method that the runtime published. */
@@ -64,7 +64,7 @@ describe("SessionRuntime", () => {
         });
 
         try {
-            const answer = runtime.ui.uiContext.confirm("Delete?", "This cannot be undone.");
+            const answer = runtime.ui.context.confirm("Delete?", "This cannot be undone.");
             const request = lastUiRequest(events, "confirm");
 
             expect(runtime.ui.pendingDialogs().map((dialog) => dialog.id)).toEqual([request.id]);
@@ -82,13 +82,13 @@ describe("SessionRuntime", () => {
         const { runtime } = await openFixture();
 
         try {
-            runtime.ui.uiContext.setStatus("build", "running");
-            expect(runtime.ui.uiState().statuses).toContainEqual({ key: "build", text: "running" });
+            runtime.ui.context.setStatus("build", "running");
+            expect(runtime.ui.state().statuses).toContainEqual({ key: "build", text: "running" });
 
             const result = await runtime.newSession();
 
             expect(result.cancelled).toBe(false);
-            expect(runtime.ui.uiState()).toEqual({ statuses: [], title: null, widgets: [] });
+            expect(runtime.ui.state()).toEqual({ statuses: [], title: null, widgets: [] });
         } finally {
             await runtime.dispose();
         }
@@ -97,7 +97,7 @@ describe("SessionRuntime", () => {
     it("cancels a pending dialog when it releases the session", async () => {
         const { runtime } = await openFixture();
 
-        const answer = runtime.ui.uiContext.confirm("Delete?", "This cannot be undone.");
+        const answer = runtime.ui.context.confirm("Delete?", "This cannot be undone.");
         await runtime.dispose();
 
         await expect(answer).resolves.toBe(false);

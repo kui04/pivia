@@ -60,6 +60,13 @@ export const SessionSummarySchema = Type.Object(
 );
 
 /**
+ * Runtime facts of one session that no session file can describe.
+ *
+ * The server's session registry reports them and the workspace catalog merges them into disk rows.
+ */
+export type SessionRuntimeFacts = Pick<SessionSummary, "attachedClients" | "runtimeState">;
+
+/**
  * Summary of one session, merged from disk discovery and any live runtime.
  *
  * The SDK-derived fields live on {@link SessionSummaryInfo}; this type adds the id and the

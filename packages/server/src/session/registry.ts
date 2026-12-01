@@ -1,19 +1,24 @@
-import type { SessionBranchRequest, SessionId, SessionRuntimeState, SessionState } from "@pivia/protocol";
+import type {
+    SessionBranchRequest,
+    SessionId,
+    SessionRuntimeFacts,
+    SessionRuntimeState,
+    SessionState,
+} from "@pivia/protocol";
 
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { resolve } from "node:path";
 
 import type { Logger } from "../logger.ts";
-import type { SessionRuntimeFacts } from "../workspace/wire/index.ts";
 
 import { branchSession, type SessionBranchOutcome } from "./branch.ts";
 import {
-    type OpenSessionRuntimeOptions,
     SessionRuntime,
     type SessionRuntimeEvent,
     type SessionRuntimeHooks,
+    type SessionRuntimeOptions,
     type SessionSwitchHandler,
-} from "./runtime.ts";
+} from "./runtime/index.ts";
 
 export type { SessionBranchOutcome } from "./branch.ts";
 
@@ -32,7 +37,7 @@ export interface SessionRegistryOptions {
     readonly locate: (id: SessionId) => string | undefined;
     readonly logger: Logger;
     /** Opens one runtime; tests replace it to drive the lifecycle without the Pi SDK. */
-    readonly openRuntime?: ((options: OpenSessionRuntimeOptions) => Promise<SessionRuntime>) | undefined;
+    readonly openRuntime?: ((options: SessionRuntimeOptions) => Promise<SessionRuntime>) | undefined;
     /** Reports the fields of a session row that no file can describe. */
     readonly publishFacts: (id: SessionId, facts: SessionRuntimeFacts) => void;
     /** Records where a session file this registry wrote lives, before any scan has seen it. */
@@ -70,7 +75,7 @@ export class SessionRegistry {
     #closed = false;
     readonly #entries = new Map<SessionId, SlotEntry>();
     readonly #logger: Logger;
-    readonly #open: (options: OpenSessionRuntimeOptions) => Promise<SessionRuntime>;
+    readonly #open: (options: SessionRuntimeOptions) => Promise<SessionRuntime>;
     readonly #options: SessionRegistryOptions;
 
     constructor(options: SessionRegistryOptions) {
@@ -130,7 +135,7 @@ export class SessionRegistry {
     }
 
     /** Release every runtime; the registry takes no client afterwards. */
-    async disposeAll(): Promise<void> {
+    async dispose(): Promise<void> {
         this.#closed = true;
         // An open that was already in flight can register an active slot while earlier promises
         // settle, so keep draining until no entry remains.

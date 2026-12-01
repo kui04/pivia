@@ -1,12 +1,11 @@
-import type { SessionState } from "@pivia/protocol";
+import type { SessionRuntimeFacts, SessionState } from "@pivia/protocol";
 
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 
-import type { SessionRuntimeFacts } from "../workspace/wire/index.ts";
-import type { OpenSessionRuntimeOptions, SessionRuntime, SessionRuntimeEvent } from "./runtime.ts";
+import type { SessionRuntime, SessionRuntimeEvent, SessionRuntimeOptions } from "./runtime/index.ts";
 
 import { createLogger } from "../logger.ts";
 import { createSessionFixture } from "../testing/session.ts";
@@ -22,7 +21,7 @@ interface FakeRuntime {
     emit(event: SessionRuntimeEvent): void;
     finishDispose(): void;
     isIdle: boolean;
-    readonly options: OpenSessionRuntimeOptions;
+    readonly options: SessionRuntimeOptions;
     session: { readonly sessionFile: string | undefined };
     sessionId: string;
     state(): SessionState;
@@ -38,7 +37,7 @@ interface Harness {
 }
 
 /** A runtime that the test drives directly instead of running a real Pi session. */
-function createFakeRuntime(options: OpenSessionRuntimeOptions): FakeRuntime {
+function createFakeRuntime(options: SessionRuntimeOptions): FakeRuntime {
     const listeners = new Set<(event: SessionRuntimeEvent) => void>();
     let finishDispose = false;
     let settleDispose: (() => void) | undefined;
@@ -285,7 +284,7 @@ describe("SessionRegistry", () => {
         const { fixture, harness } = harnessWithFixture();
         await harness.registry.attach(fixture.id);
 
-        const closing = harness.registry.disposeAll();
+        const closing = harness.registry.dispose();
         await settle();
         harness.runtimes[0]?.finishDispose();
         await closing;
@@ -385,7 +384,7 @@ describe("SessionRegistry", () => {
         expect(lastFacts(harness)?.attachedClients).toBe(2);
     });
 
-    it("waits for an opening runtime during disposeAll and disposes it without leaking", async () => {
+    it("waits for an opening runtime during dispose and disposes it without leaking", async () => {
         const fixture = createSessionFixture();
         let resolveOpen: ((runtime: SessionRuntime) => void) | undefined;
         let createdRuntime: FakeRuntime | undefined;
@@ -406,7 +405,7 @@ describe("SessionRegistry", () => {
 
         const attaching = registry.attach(fixture.id);
         await settle();
-        const closing = registry.disposeAll();
+        const closing = registry.dispose();
         if (createdRuntime === undefined) {
             throw new Error("Expected openRuntime to have started.");
         }

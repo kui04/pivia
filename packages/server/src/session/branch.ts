@@ -2,8 +2,8 @@ import type { UserMessage } from "@earendil-works/pi-ai";
 import type { SessionManager } from "@earendil-works/pi-coding-agent";
 import type { SessionBranchRequest, SessionBranchResponse, SessionId } from "@pivia/protocol";
 
-/** Input for {@link branchSession}. */
-export interface BranchSessionInput {
+/** Options for {@link branchSession}. */
+export interface SessionBranchOptions {
     readonly id: SessionId;
     /** Open an isolated `SessionManager` for `id`, or `null` when no file holds it. */
     readonly openFile: (id: SessionId) => null | SessionManager;
@@ -31,8 +31,8 @@ export type SessionBranchOutcome =
  * branch must hold a conversation: Pi writes a session file with the first user message, so a
  * branch that ends before it would produce an id no client could open.
  */
-export async function branchSession(input: BranchSessionInput): Promise<SessionBranchOutcome> {
-    const { id, openFile, rememberFile, request } = input;
+export async function branchSession(options: SessionBranchOptions): Promise<SessionBranchOutcome> {
+    const { id, openFile, rememberFile, request } = options;
     const manager = openFile(id);
     if (manager === null) {
         return { kind: "not-found" };
