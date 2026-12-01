@@ -7,7 +7,7 @@ import { SessionPending } from "./pending.ts";
 import { parseSessionPosition, positionAfter, type SessionPosition, sessionPositionQuery } from "./position.ts";
 
 /** Pending messages above which one client is considered unable to catch up. */
-export const OUTBOX_MAX_QUEUED_MESSAGES = 1024;
+export const MAX_OUTBOX_QUEUED_MESSAGES = 1024;
 
 /** Options for {@link SessionOutbox}. */
 export interface SessionOutboxOptions {
@@ -38,7 +38,7 @@ export class SessionOutbox {
             onError: options.onError,
             pending: new SessionPending(),
             recovery: {
-                maxQueuedMessages: OUTBOX_MAX_QUEUED_MESSAGES,
+                maxQueuedMessages: MAX_OUTBOX_QUEUED_MESSAGES,
                 resync: () => options.snapshot(sessionPositionQuery(this.#position)),
                 written: (message) => {
                     this.#position = positionAfter(this.#position, message);
@@ -75,7 +75,7 @@ export class SessionOutbox {
     }
 
     /** Write one message now, bypassing the frame queue. */
-    send(message: SessionStreamMessage): void {
+    write(message: SessionStreamMessage): void {
         this.#queue.write(message);
     }
 }

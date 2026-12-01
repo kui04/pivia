@@ -1,12 +1,12 @@
 import type { Sender } from "./socket.ts";
 
 /** Window that groups queued messages into one frame, matching a 60 Hz display. */
-export const QUEUE_FRAME_MS = 16;
+export const DEFAULT_QUEUE_FRAME_MS = 16;
 
 /** Options for {@link OutboundQueue}. */
 export interface OutboundQueueOptions<TMessage> {
     readonly channel: Sender<TMessage>;
-    /** Frame length in milliseconds; defaults to {@link QUEUE_FRAME_MS}. */
+    /** Frame length in milliseconds; defaults to {@link DEFAULT_QUEUE_FRAME_MS}. */
     readonly frameMs?: number | undefined;
     /** Receives an error thrown by a callback; the queue keeps going either way. */
     readonly onError?: ((error: unknown) => void) | undefined;
@@ -69,7 +69,7 @@ export class OutboundQueue<TMessage> {
     #timer: NodeJS.Timeout | undefined;
 
     constructor(options: OutboundQueueOptions<TMessage>) {
-        const frameMs = options.frameMs ?? QUEUE_FRAME_MS;
+        const frameMs = options.frameMs ?? DEFAULT_QUEUE_FRAME_MS;
         if (!Number.isFinite(frameMs) || frameMs < 0) {
             throw new RangeError("frameMs must be a non-negative finite number.");
         }

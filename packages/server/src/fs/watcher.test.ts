@@ -43,7 +43,7 @@ async function waitFor(condition: () => boolean, timeoutMs = 3000): Promise<void
 
 afterEach(async () => {
     for (const watcher of watchers.splice(0)) {
-        await watcher.close();
+        await watcher.dispose();
     }
     for (const dir of roots.splice(0)) {
         rmSync(dir, { force: true, recursive: true });
@@ -119,7 +119,7 @@ describe("FileWatcher", () => {
         await waitFor(() => batches.some((batch) => batch.includes(file)));
     });
 
-    it("closes without reporting and rejects further subscriptions", async () => {
+    it("disposes without reporting and rejects further subscriptions", async () => {
         const root = makeRoot();
         const watcher = makeWatcher();
         const batches: (readonly string[])[] = [];
@@ -128,13 +128,13 @@ describe("FileWatcher", () => {
         });
         await armWatcher();
 
-        await watcher.close();
-        await watcher.close();
+        await watcher.dispose();
+        await watcher.dispose();
 
         writeFileSync(join(root, "session.jsonl"), "{}\n");
         await new Promise((resolve) => setTimeout(resolve, 300));
 
         expect(batches).toEqual([]);
-        expect(() => watcher.watch(root, () => {})).toThrow("FileWatcher is closed.");
+        expect(() => watcher.watch(root, () => {})).toThrow("FileWatcher is disposed.");
     });
 });

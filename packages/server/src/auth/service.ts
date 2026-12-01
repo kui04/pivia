@@ -79,59 +79,57 @@ interface FailureBucket {
 export class AuthService {
     /** True when requests must present a valid session token. */
     get required(): boolean {
-        return this.passwordDigest !== null;
+        return this.#passwordDigest !== null;
     }
     /** Session lifetime handed to the session cookie. */
     get sessionTtlMs(): number {
-        return this.sessionTtlMsValue;
+        return this.#sessionTtlMs;
     }
-    private readonly failures = new Map<string, FailureBucket>();
-    private readonly maxFailures: number;
-    private readonly nowMs: () => number;
-    private readonly passwordDigest: Buffer | null;
-    private readonly rateWindowMs: number;
-
-    private readonly sessionTtlMsValue: number;
-
-    private readonly tokens = new Map<string, number>();
+    readonly #failures = new Map<string, FailureBucket>();
+    readonly #maxFailures: number;
+    readonly #nowMs: () => number;
+    readonly #passwordDigest: Buffer | null;
+    readonly #rateWindowMs: number;
+    readonly #sessionTtlMs: number;
+    readonly #tokens = new Map<string, number>();
 
     /** @throws RangeError when a timing option is out of range. */
     constructor(options: AuthServiceOptions) {
-        this.passwordDigest = options.kind === "password" ? parsePassword(options.password) : null;
-        if (options.kind === "password" && this.passwordDigest === null) {
+        this.#passwordDigest = options.kind === "password" ? parsePassword(options.password) : null;
+        if (options.kind === "password" && this.#passwordDigest === null) {
             throw new RangeError("Auth password must not be empty.");
         }
 
-        this.sessionTtlMsValue = readNumber(
+        this.#sessionTtlMs = readNumber(
             options.sessionTtlMs,
             DEFAULT_SESSION_TTL_MS,
             MIN_SESSION_TTL_MS,
             "sessionTtlMs",
         );
-        this.rateWindowMs = readNumber(options.rateWindowMs, DEFAULT_RATE_WINDOW_MS, 1, "rateWindowMs");
+        this.#rateWindowMs = readNumber(options.rateWindowMs, DEFAULT_RATE_WINDOW_MS, 1, "rateWindowMs");
 
         const maxFailures = options.maxFailures ?? DEFAULT_MAX_FAILURES;
         if (!Number.isSafeInteger(maxFailures) || maxFailures < 1) {
             throw new RangeError("maxFailures must be a positive integer.");
         }
-        this.maxFailures = maxFailures;
-        this.nowMs = options.nowMs ?? (() => Date.now());
+        this.#maxFailures = maxFailures;
+        this.#nowMs = options.nowMs ?? (() => Date.now());
     }
 
     /** True when `token` names a session that is still valid. */
     isSessionValid(token: string | undefined): boolean {
-        if (this.passwordDigest === null) {
+        if (this.#passwordDigest === null) {
             return true;
         }
         if (token === undefined || token.length === 0) {
             return false;
         }
-        const expiresAt = this.tokens.get(token);
+        const expiresAt = this.#tokens.get(token);
         if (expiresAt === undefined) {
             return false;
         }
-        if (expiresAt <= this.nowMs()) {
-            this.tokens.delete(token);
+        if (expiresAt <= this.#nowMs()) {
+            this.#tokens.delete(token);
             return false;
         }
         return true;
@@ -144,21 +142,21 @@ export class AuthService {
      * concurrent attempts cannot race past the limit; a successful attempt clears the budget.
      */
     login(password: string, clientKey: string): LoginResult {
-        if (this.passwordDigest === null) {
-            return { kind: "accepted", token: this.issueToken() };
+        if (this.#passwordDigest === null) {
+            return { kind: "accepted", token: this.#issueToken() };
         }
 
-        const reservation = this.reserveAttempt(clientKey);
+        const reservation = this.#reserveAttempt(clientKey);
         if (reservation.limited) {
             return { kind: "rate-limited", retryAfterSeconds: reservation.retryAfterSeconds };
         }
 
-        if (!matchesDigest(this.passwordDigest, password)) {
+        if (!matchesDigest(this.#passwordDigest, password)) {
             return { kind: "invalid-credentials" };
         }
 
-        this.failures.delete(clientKey);
-        return { kind: "accepted", token: this.issueToken() };
+        this.#failures.delete(clientKey);
+        return { kind: "accepted", token: this.#issueToken() };
     }
 
     /** Revoke an issued session token; unknown or expired tokens are ignored. */
@@ -166,73 +164,73 @@ export class AuthService {
         if (token === undefined || token.length === 0) {
             return;
         }
-        this.tokens.delete(token);
+        this.#tokens.delete(token);
     }
 
     /** Issue a fresh opaque token, dropping expired ones and evicting the oldest above the cap. */
-    private issueToken(): string {
-        const now = this.nowMs();
-        for (const [token, expiresAt] of this.tokens) {
+    #issueToken(): string {
+        const now = this.#nowMs();
+        for (const [token, expiresAt] of this.#tokens) {
             if (expiresAt <= now) {
-                this.tokens.delete(token);
+                this.#tokens.delete(token);
             }
         }
-        while (this.tokens.size >= MAX_ACTIVE_SESSIONS) {
-            const oldestToken = this.tokens.keys().next().value;
+        while (this.#tokens.size >= MAX_ACTIVE_SESSIONS) {
+            const oldestToken = this.#tokens.keys().next().value;
             if (oldestToken === undefined) {
                 break;
             }
-            this.tokens.delete(oldestToken);
+            this.#tokens.delete(oldestToken);
         }
 
         // 32 random bytes cannot be guessed by a client or correlated with a previous session.
         const token = randomBytes(32).toString("base64url");
-        this.tokens.set(token, now + this.sessionTtlMsValue);
+        this.#tokens.set(token, now + this.#sessionTtlMs);
         return token;
     }
 
     /** Spend one slot of `clientKey`'s failure budget, or report how long the client must wait. */
-    private reserveAttempt(clientKey: string): AttemptReservation {
-        const now = this.nowMs();
-        const existing = this.failures.get(clientKey);
+    #reserveAttempt(clientKey: string): AttemptReservation {
+        const now = this.#nowMs();
+        const existing = this.#failures.get(clientKey);
 
         if (existing !== undefined) {
             const elapsedMs = now - existing.windowStartMs;
-            if (elapsedMs < this.rateWindowMs) {
-                if (existing.count >= this.maxFailures) {
+            if (elapsedMs < this.#rateWindowMs) {
+                if (existing.count >= this.#maxFailures) {
                     return {
                         limited: true,
-                        retryAfterSeconds: Math.max(1, Math.ceil((this.rateWindowMs - elapsedMs) / 1000)),
+                        retryAfterSeconds: Math.max(1, Math.ceil((this.#rateWindowMs - elapsedMs) / 1000)),
                     };
                 }
                 existing.count += 1;
                 return { limited: false };
             }
             // The window ended, so the previous failures no longer count against this client.
-            this.failures.delete(clientKey);
+            this.#failures.delete(clientKey);
         }
 
-        this.sweepFailures(now);
-        this.failures.set(clientKey, { count: 1, windowStartMs: now });
+        this.#sweepFailures(now);
+        this.#failures.set(clientKey, { count: 1, windowStartMs: now });
         return { limited: false };
     }
 
     /** Drop expired buckets and, when the cap is reached, the oldest ones. */
-    private sweepFailures(now: number): void {
-        if (this.failures.size < MAX_FAILURE_BUCKETS) {
+    #sweepFailures(now: number): void {
+        if (this.#failures.size < MAX_FAILURE_BUCKETS) {
             return;
         }
-        for (const [key, bucket] of this.failures) {
-            if (now - bucket.windowStartMs >= this.rateWindowMs) {
-                this.failures.delete(key);
+        for (const [key, bucket] of this.#failures) {
+            if (now - bucket.windowStartMs >= this.#rateWindowMs) {
+                this.#failures.delete(key);
             }
         }
-        while (this.failures.size >= MAX_FAILURE_BUCKETS) {
-            const oldestKey = this.failures.keys().next().value;
+        while (this.#failures.size >= MAX_FAILURE_BUCKETS) {
+            const oldestKey = this.#failures.keys().next().value;
             if (oldestKey === undefined) {
                 return;
             }
-            this.failures.delete(oldestKey);
+            this.#failures.delete(oldestKey);
         }
     }
 }

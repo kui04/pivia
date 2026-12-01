@@ -2,7 +2,8 @@ import { HTTP_ENDPOINTS } from "@pivia/protocol";
 import { Type } from "typebox";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { BuildAppOptions, ServerApp } from "./app.ts";
+import type { BuildAppOptions } from "./app.ts";
+import type { ServerApp } from "./http/app.ts";
 
 import { buildApp } from "./app.ts";
 import { AuthService } from "./auth/service.ts";

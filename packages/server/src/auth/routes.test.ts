@@ -3,7 +3,7 @@ import type { LightMyRequestResponse } from "fastify";
 import { HTTP_ENDPOINTS } from "@pivia/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { ServerApp } from "../app.ts";
+import type { ServerApp } from "../http/app.ts";
 
 import { buildApp } from "../app.ts";
 import { createLogger } from "../logger.ts";

@@ -4,7 +4,7 @@ import { fsHttpEndpoints } from "@pivia/protocol";
 import { readdir, realpath, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
-import type { ServerApp } from "../app.ts";
+import type { ServerApp } from "../http/app.ts";
 
 import { sendApiError } from "../http/errors.ts";
 import { normalizePath } from "./paths.ts";

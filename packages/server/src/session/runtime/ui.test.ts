@@ -35,14 +35,14 @@ describe("SessionUiBridge", () => {
 
     it("keeps the chrome an extension set and publishes every call", () => {
         const { bridge, events } = createBridge();
-        const ui = bridge.uiContext;
+        const ui = bridge.context;
 
         ui.setStatus("build", "running");
         ui.setWidget("notes", ["line 1", "line 2"], { placement: "belowEditor" });
         ui.setTitle("pivia");
         ui.notify("saved", "info");
 
-        expect(bridge.uiState()).toEqual({
+        expect(bridge.state()).toEqual({
             statuses: [{ key: "build", text: "running" }],
             title: "pivia",
             widgets: [{ key: "notes", lines: ["line 1", "line 2"], placement: "belowEditor" }],
@@ -65,38 +65,38 @@ describe("SessionUiBridge", () => {
     it("defaults a widget to the placement the SDK uses", () => {
         const { bridge, events } = createBridge();
 
-        bridge.uiContext.setWidget("notes", ["line 1"]);
+        bridge.context.setWidget("notes", ["line 1"]);
 
-        expect(bridge.uiState().widgets).toEqual([{ key: "notes", lines: ["line 1"], placement: "aboveEditor" }]);
+        expect(bridge.state().widgets).toEqual([{ key: "notes", lines: ["line 1"], placement: "aboveEditor" }]);
         expect(requestEvents(events)[0]).not.toHaveProperty("widgetPlacement");
     });
 
     it("removes a status and a widget that the extension clears", () => {
         const { bridge } = createBridge();
-        const ui = bridge.uiContext;
+        const ui = bridge.context;
 
         ui.setStatus("build", "running");
         ui.setWidget("notes", ["line 1"]);
         ui.setStatus("build", undefined);
         ui.setWidget("notes", undefined);
 
-        expect(bridge.uiState()).toEqual({ statuses: [], title: null, widgets: [] });
+        expect(bridge.state()).toEqual({ statuses: [], title: null, widgets: [] });
     });
 
     it("ignores a widget component factory, which needs a terminal", () => {
         const { bridge, events } = createBridge();
         const factory = (() => ({ dispose() {} })) as unknown as Parameters<ExtensionUIContext["setWidget"]>[1];
 
-        bridge.uiContext.setWidget("notes", factory);
+        bridge.context.setWidget("notes", factory);
 
-        expect(bridge.uiState().widgets).toEqual([]);
+        expect(bridge.state().widgets).toEqual([]);
         expect(events).toEqual([]);
     });
 
     it("holds a select dialog until a client answers it", async () => {
         const { bridge, events } = createBridge();
 
-        const answer = bridge.uiContext.select("Pick one", ["a", "b"]);
+        const answer = bridge.context.select("Pick one", ["a", "b"]);
         const request = onlyRequest(events);
 
         expect(request).toEqual(expect.objectContaining({ method: "select", options: ["a", "b"], title: "Pick one" }));
@@ -112,8 +112,8 @@ describe("SessionUiBridge", () => {
     it("gives every dialog its own id", () => {
         const { bridge, events } = createBridge();
 
-        void bridge.uiContext.select("Pick one", ["a"]);
-        void bridge.uiContext.input("Name");
+        void bridge.context.select("Pick one", ["a"]);
+        void bridge.context.input("Name");
 
         const ids = requestEvents(events).map((request) => request.id);
         expect(new Set(ids).size).toBe(2);
@@ -123,7 +123,7 @@ describe("SessionUiBridge", () => {
     it("reads a cancelled confirm dialog as false", async () => {
         const { bridge, events } = createBridge();
 
-        const answer = bridge.uiContext.confirm("Delete?", "This cannot be undone.");
+        const answer = bridge.context.confirm("Delete?", "This cannot be undone.");
         const request = onlyRequest(events);
         expect(request).toEqual(
             expect.objectContaining({ message: "This cannot be undone.", method: "confirm", title: "Delete?" }),
@@ -145,9 +145,7 @@ describe("SessionUiBridge", () => {
         const controller = new AbortController();
         controller.abort();
 
-        await expect(
-            bridge.uiContext.select("Pick one", ["a"], { signal: controller.signal }),
-        ).resolves.toBeUndefined();
+        await expect(bridge.context.select("Pick one", ["a"], { signal: controller.signal })).resolves.toBeUndefined();
 
         expect(events).toEqual([]);
     });
@@ -156,7 +154,7 @@ describe("SessionUiBridge", () => {
         const { bridge, events } = createBridge();
         const controller = new AbortController();
 
-        const answer = bridge.uiContext.input("Name", "type here", { signal: controller.signal });
+        const answer = bridge.context.input("Name", "type here", { signal: controller.signal });
         const request = onlyRequest(events);
         controller.abort();
 
@@ -169,7 +167,7 @@ describe("SessionUiBridge", () => {
         vi.useFakeTimers();
         const { bridge, events } = createBridge();
 
-        const answer = bridge.uiContext.select("Pick one", ["a"], { timeout: 5000 });
+        const answer = bridge.context.select("Pick one", ["a"], { timeout: 5000 });
         const request = onlyRequest(events);
         await vi.advanceTimersByTimeAsync(5000);
 
@@ -180,7 +178,7 @@ describe("SessionUiBridge", () => {
 
     it("drops the chrome and cancels every dialog when the session is replaced", async () => {
         const { bridge, events } = createBridge();
-        const ui = bridge.uiContext;
+        const ui = bridge.context;
         ui.setTitle("pivia");
         ui.setWidget("notes", ["line 1"]);
         const confirm = ui.confirm("Delete?", "This cannot be undone.");
@@ -191,7 +189,7 @@ describe("SessionUiBridge", () => {
 
         await expect(confirm).resolves.toBe(false);
         await expect(input).resolves.toBeUndefined();
-        expect(bridge.uiState()).toEqual({ statuses: [], title: null, widgets: [] });
+        expect(bridge.state()).toEqual({ statuses: [], title: null, widgets: [] });
         expect(bridge.pendingDialogs()).toEqual([]);
         expect(resolvedIds(events)).toEqual(pendingIds);
     });

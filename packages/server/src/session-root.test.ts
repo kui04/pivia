@@ -3,7 +3,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { resolveSessionRoot } from "./directory.ts";
+import { resolveSessionRoot } from "./session-root.ts";
 
 /** Pi derives both names from its app name; tests set them before the resolver reads them. */
 const ENV_AGENT_DIR = "PI_CODING_AGENT_DIR";

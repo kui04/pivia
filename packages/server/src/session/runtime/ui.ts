@@ -43,7 +43,7 @@ type WidgetFactory = (...args: never[]) => unknown;
  */
 export class SessionUiBridge {
     /** The context the runtime binds its extensions with. */
-    get uiContext(): ExtensionUIContext {
+    get context(): ExtensionUIContext {
         return this.#context;
     }
 
@@ -206,7 +206,7 @@ export class SessionUiBridge {
     }
 
     /** Chrome a client needs to render the session body, including a client that attaches late. */
-    uiState(): SessionUiState {
+    state(): SessionUiState {
         return {
             statuses: [...this.#statuses].map(([key, text]) => ({ key, text })),
             title: this.#title,

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PendingMessages } from "./queue.ts";
 
-import { OutboundQueue, QUEUE_FRAME_MS } from "./queue.ts";
+import { DEFAULT_QUEUE_FRAME_MS, OutboundQueue } from "./queue.ts";
 
 interface Harness {
     readonly channel: { messages: string[]; send(message: string): void; writable: boolean };
@@ -70,7 +70,7 @@ describe("OutboundQueue", () => {
         queue.push("a");
         expect(channel.messages).toHaveLength(0);
 
-        vi.advanceTimersByTime(QUEUE_FRAME_MS);
+        vi.advanceTimersByTime(DEFAULT_QUEUE_FRAME_MS);
 
         expect(channel.messages).toEqual(["a"]);
         queue.dispose();
@@ -81,11 +81,11 @@ describe("OutboundQueue", () => {
         channel.writable = false;
 
         queue.push("a");
-        vi.advanceTimersByTime(QUEUE_FRAME_MS);
+        vi.advanceTimersByTime(DEFAULT_QUEUE_FRAME_MS);
         expect(channel.messages).toHaveLength(0);
 
         channel.writable = true;
-        vi.advanceTimersByTime(QUEUE_FRAME_MS);
+        vi.advanceTimersByTime(DEFAULT_QUEUE_FRAME_MS);
 
         expect(channel.messages).toEqual(["a"]);
         queue.dispose();
@@ -103,12 +103,12 @@ describe("OutboundQueue", () => {
 
         queue.push("a");
         queue.push("b");
-        vi.advanceTimersByTime(QUEUE_FRAME_MS);
+        vi.advanceTimersByTime(DEFAULT_QUEUE_FRAME_MS);
         expect(channel.messages).toEqual(["a"]);
 
         accepted = 2;
         channel.writable = true;
-        vi.advanceTimersByTime(QUEUE_FRAME_MS);
+        vi.advanceTimersByTime(DEFAULT_QUEUE_FRAME_MS);
         expect(channel.messages).toEqual(["a", "b"]);
         queue.dispose();
     });
@@ -124,14 +124,14 @@ describe("OutboundQueue", () => {
         queue.push("d");
 
         channel.writable = true;
-        vi.advanceTimersByTime(QUEUE_FRAME_MS);
-        vi.advanceTimersByTime(QUEUE_FRAME_MS);
+        vi.advanceTimersByTime(DEFAULT_QUEUE_FRAME_MS);
+        vi.advanceTimersByTime(DEFAULT_QUEUE_FRAME_MS);
 
         expect(channel.messages).toEqual(["snapshot"]);
 
         // The queue is live again after the replacement.
         queue.push("e");
-        vi.advanceTimersByTime(QUEUE_FRAME_MS);
+        vi.advanceTimersByTime(DEFAULT_QUEUE_FRAME_MS);
         expect(channel.messages).toEqual(["snapshot", "e"]);
         queue.dispose();
     });
@@ -151,7 +151,7 @@ describe("OutboundQueue", () => {
         queue.push("a");
         queue.close();
         queue.push("b");
-        vi.advanceTimersByTime(QUEUE_FRAME_MS);
+        vi.advanceTimersByTime(DEFAULT_QUEUE_FRAME_MS);
 
         expect(channel.messages).toEqual(["a"]);
     });
@@ -161,7 +161,7 @@ describe("OutboundQueue", () => {
 
         queue.push("a");
         queue.dispose();
-        vi.advanceTimersByTime(QUEUE_FRAME_MS);
+        vi.advanceTimersByTime(DEFAULT_QUEUE_FRAME_MS);
 
         expect(channel.messages).toEqual([]);
     });
@@ -179,7 +179,7 @@ describe("OutboundQueue", () => {
         channel.writable = true;
 
         expect(() => {
-            vi.advanceTimersByTime(QUEUE_FRAME_MS);
+            vi.advanceTimersByTime(DEFAULT_QUEUE_FRAME_MS);
         }).not.toThrow();
 
         expect(channel.messages).toEqual([]);

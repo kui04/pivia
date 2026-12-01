@@ -9,7 +9,7 @@ import { buildApp } from "../app.ts";
 import { AuthService, generatePassword } from "../auth/service.ts";
 import { FileWatcher } from "../fs/watcher.ts";
 import { createLogger, LOG_LEVELS } from "../logger.ts";
-import { resolveSessionRoot } from "../session/directory.ts";
+import { resolveSessionRoot } from "../session-root.ts";
 import { SessionRegistry } from "../session/registry.ts";
 import { SessionCatalog } from "../workspace/catalog.ts";
 import {
@@ -22,8 +22,8 @@ import {
     toServeOptions,
 } from "./options.ts";
 
-/** Everything the command line needs from the outside world. */
-export interface CliDependencies {
+/** Options for {@link createProgram}. */
+export interface CreateProgramOptions {
     /** Start the server with validated options; tests inject a stub instead of binding a port. */
     readonly serve: (options: ServeOptions) => Promise<void>;
     /** Version reported by `--version` and by `GET /api/health`. */
@@ -36,10 +36,10 @@ export interface CliDependencies {
  * Validation lives in the option definitions: commander rejects a bad port or an unknown log
  * level before the action runs, and reports it as a usage error (exit code 1) naming the flag.
  */
-export function createProgram(dependencies: CliDependencies): Command {
+export function createProgram(options: CreateProgramOptions): Command {
     const program = new Command("pivia")
         .description("Self-hosted web UI for the Pi coding agent.")
-        .version(dependencies.version, "-V, --version");
+        .version(options.version, "-V, --version");
 
     program
         .command("serve", { isDefault: true })
@@ -53,7 +53,7 @@ export function createProgram(dependencies: CliDependencies): Command {
         .option("--no-auth", "serve without authentication on any bind address")
         .addOption(new Option("-l, --log-level <level>", "log level").choices(LOG_LEVELS).default("info"))
         .action(async (flags: ServeFlags): Promise<void> => {
-            await dependencies.serve(toServeOptions(flags));
+            await options.serve(toServeOptions(flags));
         });
 
     return program;

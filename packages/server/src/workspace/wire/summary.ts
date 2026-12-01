@@ -5,13 +5,6 @@ import { SessionIdSchema } from "@pivia/protocol";
 import { Value } from "typebox/value";
 
 /**
- * Runtime facts of one session that no session file can describe.
- *
- * The registry reports them and the catalog merges them into the row it projects from disk.
- */
-export type SessionRuntimeFacts = Pick<SessionSummary, "attachedClients" | "runtimeState">;
-
-/**
  * Project one SDK `SessionInfo` row onto the catalog summary.
  *
  * Returns `null` when the header id cannot travel: the protocol pattern mirrors

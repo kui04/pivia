@@ -2,10 +2,15 @@ import type { SessionBranchResponse, SessionTranscript } from "@pivia/protocol";
 
 import { sessionHttpEndpoints } from "@pivia/protocol";
 
-import type { ServerApp } from "../app.ts";
+import type { ServerApp } from "../http/app.ts";
 import type { SessionRegistry } from "./registry.ts";
 
 import { sendApiError } from "../http/errors.ts";
+
+/** Options for {@link registerSessionRoutes}. */
+export interface SessionRoutesOptions {
+    readonly registry: SessionRegistry;
+}
 
 /**
  * Register the session HTTP endpoints.
@@ -15,7 +20,8 @@ import { sendApiError } from "../http/errors.ts";
  * reading never opens a runtime of its own, because Pi does not lock session files and a second
  * runtime would overwrite the first one's leaf.
  */
-export function registerSessionRoutes(app: ServerApp, registry: SessionRegistry): void {
+export function registerSessionRoutes(app: ServerApp, options: SessionRoutesOptions): void {
+    const { registry } = options;
     app.post(
         sessionHttpEndpoints.sessionBranch.path,
         { schema: sessionHttpEndpoints.sessionBranch.schema },

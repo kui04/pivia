@@ -1,7 +1,7 @@
 import { getAgentDir, SettingsManager } from "@earendil-works/pi-coding-agent";
 import { join } from "node:path";
 
-import { normalizePath } from "../fs/paths.ts";
+import { normalizePath } from "./fs/paths.ts";
 
 /**
  * Environment variable that overrides the session directory.

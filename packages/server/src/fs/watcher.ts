@@ -46,7 +46,7 @@ export class FileWatcher {
     }
 
     /** Stop every watcher and drop every subscription. Safe to call twice. */
-    async close(): Promise<void> {
+    async dispose(): Promise<void> {
         this.#closed = true;
         const entries = [...this.#paths.values()];
         this.#paths.clear();
@@ -68,11 +68,11 @@ export class FileWatcher {
      * leaves. A listener always receives a non-empty batch of changed paths, at most one batch per
      * throttle window, with a trailing batch for changes that arrived inside the window.
      *
-     * @throws Error when this watcher was already closed.
+     * @throws Error when this watcher was already disposed.
      */
     watch(path: string, listener: WatchListener): () => void {
         if (this.#closed) {
-            throw new Error("FileWatcher is closed.");
+            throw new Error("FileWatcher is disposed.");
         }
         const existing = this.#paths.get(path);
         if (existing !== undefined) {
