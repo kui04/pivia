@@ -6,10 +6,7 @@ export const WS_READY_STATE_OPEN = 1;
 /**
  * Backlog above which a producer stops feeding one socket.
  *
- * A client that reads slower than the server writes cannot be slowed down by pausing the run that
- * produces the data, so the only place backpressure can apply is the write itself. Holding the
- * backlog here keeps the socket from growing while the client catches up, and a producer that can
- * merge its updates loses nothing by waiting.
+ * The run that produces the data cannot be paused, so backpressure can only apply to the write.
  */
 export const WS_PAUSE_BYTES = 1024 * 1024;
 
@@ -35,20 +32,14 @@ export interface Sender<TMessage> {
 /**
  * Build the sender of one socket.
  *
- * `@fastify/websocket` buffers without limit while a client stops reading, so a streaming run
- * would grow the process heap with frames the client may never receive.
+ * `@fastify/websocket` buffers without limit, so two marks keep one slow client from growing the
+ * heap: past {@link WS_PAUSE_BYTES} the sender reports `writable: false` and its producer holds the
+ * queue, and past {@link MAX_WS_BUFFERED_BYTES} the connection is dropped because the client never
+ * caught up.
  *
- * Two limits follow from that. Past {@link WS_PAUSE_BYTES} the sender reports `writable: false`
- * and the producer holds its queue, which is the backpressure signal. Past
- * {@link MAX_WS_BUFFERED_BYTES} the client never caught up, so the connection is dropped; the
- * client reconnects and resumes from its cursor, which costs one snapshot slice rather than the
- * whole backlog.
- *
- * The slow client is terminated instead of only closed. A peer that stopped reading never reads
- * the close frame either, so closing alone would keep the backlog and the attachment alive until
- * the close handshake timed out.
- *
- * `onSlow` receives the backlog size, so the caller can log which client was dropped.
+ * A dropped client is terminated, not only closed: a peer that stopped reading never reads the
+ * close frame either, so it would keep its backlog and its attachment until the close handshake
+ * timed out. `onSlow` receives the backlog, so the caller can log which client it was.
  */
 export function createSender<TMessage>(
     socket: OutboundSocket,

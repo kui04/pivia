@@ -11,7 +11,6 @@ export const HealthResponseSchema = Type.Object(
     { additionalProperties: false },
 );
 
-/** Response payload returned by `GET /api/health`. */
 export type HealthResponse = Static<typeof HealthResponseSchema>;
 
 /** Health endpoint; kept public so a client can probe the server before it authenticates. */

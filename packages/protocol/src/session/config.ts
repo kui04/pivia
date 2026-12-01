@@ -34,18 +34,15 @@ export const SessionSkillSchema = Type.Object(
     { additionalProperties: false },
 );
 
-/** One skill available to the runtime. */
 export type SessionSkill = Static<typeof SessionSkillSchema>;
 
 /**
  * Kind of one invocable slash command, derived from the SDK RPC command.
  *
- * TODO(commands): Pi's TUI also offers built-ins that `prompt` cannot run. Those with no
- * counterpart here are `export`, `import`, `share`, `login`, `logout`, `trust`, `reload`,
- * `scoped-models`, `quit`, `bug`, `copy`, `changelog`, `hotkeys`, and `settings`; `model`,
- * `thinking`, `compact`, and `name` map to session commands, `new`, `resume`, `fork`, and `clone` to
- * the socket and branch endpoints, and `session` to the snapshot. A built-in joins this list only
- * together with the protocol operation that executes it.
+ * TODO(commands): Pi's TUI also offers built-ins that `prompt` cannot run. Without a counterpart
+ * here they stay out of this list: `export`, `import`, `share`, `login`, `logout`, `trust`,
+ * `reload`, `scoped-models`, `quit`, `bug`, `copy`, `changelog`, `hotkeys`, `settings`. A built-in
+ * joins only together with the protocol operation that executes it.
  */
 export type SessionSlashCommandSource = Extract<
     RpcResponse,
@@ -60,11 +57,10 @@ export const SessionSlashCommandSourceSchema = Type.Union([
 ]);
 
 /**
- * One invocable slash command.
+ * One invocable slash command, mirroring the SDK `get_commands` answer.
  *
- * The set mirrors the SDK `get_commands` answer: extension commands, prompt templates, and skills.
  * A skill appears here under its `skill:<name>` invocation name and again in `skills`, because one
- * list is for the composer and the other describes the skill itself.
+ * list feeds the composer and the other describes the skill itself.
  */
 export const SessionSlashCommandSchema = Type.Object(
     {
@@ -91,5 +87,4 @@ export const SessionConfigSchema = Type.Object(
     { additionalProperties: false },
 );
 
-/** Everything the attached runtime offers to a client. */
 export type SessionConfig = Static<typeof SessionConfigSchema>;

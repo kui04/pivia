@@ -20,13 +20,12 @@ export interface SessionConfigInput {
 /**
  * Project the choices of one runtime onto the wire.
  *
- * Commands keep the order Pi's own `get_commands` answer uses: extension commands, prompt
- * templates, then skills under their `skill:<name>` invocation name. A skill appears twice on
- * purpose: in `slashCommands` for the composer, and in `skills` because the name of a command
- * carries a prefix while the skill itself does not.
+ * Commands keep the order of Pi's `get_commands`: extension commands, prompt templates, then skills
+ * under their `skill:<name>` name. A skill appears twice on purpose: in `slashCommands` for the
+ * composer, and in `skills` because the command name carries a prefix.
  *
- * A model's thinking levels come from the SDK, so a model that needs an explicit
- * `thinkingLevelMap` entry for `xhigh` or `max` does not advertise them.
+ * Thinking levels come from the SDK, so a model that needs an explicit `thinkingLevelMap` entry for
+ * `xhigh` or `max` does not advertise them.
  */
 export function toSessionConfig(input: SessionConfigInput): SessionConfig {
     const models: SessionModelOption[] = input.models.map((model) => ({

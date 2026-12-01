@@ -9,9 +9,8 @@ import { SessionTranscriptQuerySchema, SessionTranscriptSchema } from "./transcr
 /**
  * Request payload accepted by `POST /api/sessions/:id/branch`.
  *
- * A branch always writes its own session file, so it can be a plain request: the client opens a
- * socket for the returned id afterwards. What the UI calls fork and clone are the same operation
- * with different targets; the server does not name either.
+ * A branch writes its own session file, so the client opens a socket for the returned id afterwards.
+ * Fork and clone are the same operation with different targets; the server does not name either.
  */
 export const SessionBranchRequestSchema = Type.Object(
     {
@@ -43,19 +42,14 @@ export const SessionBranchResponseSchema = Type.Object(
     { additionalProperties: false },
 );
 
-/** Response payload returned by `POST /api/sessions/:id/branch`. */
 export type SessionBranchResponse = Static<typeof SessionBranchResponseSchema>;
 
 /**
  * Session endpoints.
  *
- * Creating a session is not an HTTP request: it would leave the session without an owner until the
- * client connects. The socket that creates it also attaches to it, so `/ws/sessions/new` owns that
- * step.
- *
- * A session runtime lives while a client is attached or while its run is still active: opening
- * `/ws/sessions/:id` attaches, closing the socket detaches, and a detached runtime keeps working in
- * the background until the run settles.
+ * Creating a session is not an HTTP request: it would leave the session unowned until a client
+ * connects, so `/ws/sessions/new` both creates and attaches. A runtime lives while a client is
+ * attached or while its run is still active; a detached runtime keeps working until it settles.
  */
 export const sessionEndpoints = {
     sessionBranch: defineHttpEndpoint({

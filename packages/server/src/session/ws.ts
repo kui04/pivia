@@ -26,9 +26,8 @@ import { toSessionMessage } from "./wire/index.ts";
 /**
  * What a stream needs from its socket.
  *
- * The routes build one from the `ws` connection they receive, so no helper takes a `WebSocket`
- * parameter: `@typescript-eslint/no-unsafe-class-instance-assignment` cannot tell that the socket
- * came from `ws`'s own upgrade handler rather than from a fake object.
+ * No helper takes a `WebSocket` parameter: `no-unsafe-class-instance-assignment` rejects a value its
+ * class constructor did not create, and the socket handed to a route comes from the plugin.
  */
 interface SessionSink extends Sender<SessionMessage> {
     close(code: number): void;
@@ -40,17 +39,16 @@ interface SessionSink extends Sender<SessionMessage> {
 /**
  * Register `/ws/sessions/new` and `/ws/sessions/:id`.
  *
- * The socket owns the attachment: opening it attaches one client, closing it detaches that client
+ * The socket owns the attachment: opening it attaches one client, and closing it detaches that one
  * and leaves a running session working in the background.
  *
- * The routes live inside their own plugin for the same reason as the catalog route:
- * `@fastify/websocket` installs the `onRoute` hook that recognizes `websocket: true` only when the
- * plugin loads, and a route added synchronously on the root instance is queued before that hook.
+ * The routes live inside their own plugin because `@fastify/websocket` installs the `onRoute` hook
+ * that recognizes `websocket: true` only when the plugin loads; a route added synchronously on the
+ * root instance is queued before that hook.
  *
- * Handshakes are validated here instead of through `schema`: the socket is already upgraded when
- * the handler runs, so a refusal has to be expressed as a close code anyway.
- *
- * `heartbeatIntervalMs` is passed in so a test can shorten it.
+ * Handshakes are validated in the handler, not through `schema`: the socket is already upgraded, so
+ * a refusal has to be a close code anyway. `heartbeatIntervalMs` is a parameter so a test can
+ * shorten it.
  */
 export function registerSessionSockets(app: ServerApp, registry: SessionRegistry, heartbeatIntervalMs: number): void {
     app.register((instance, _options, done) => {

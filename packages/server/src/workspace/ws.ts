@@ -14,18 +14,14 @@ import { CatalogPending } from "./pending.ts";
 /**
  * Register `/ws/workspace`.
  *
- * The catalog sends the snapshot as the first message of every attachment and forwards live
- * changes afterwards, so this route only relays messages and detaches when the client goes away.
- *
- * Authentication is not repeated here: the upgrade request runs the shared `onRequest` gate before
- * the socket opens.
+ * The catalog sends the snapshot first and its changes afterwards, so this route only relays
+ * messages and detaches when the client goes away. Authentication is not repeated here: the upgrade
+ * runs the shared `onRequest` gate.
  *
  * The route lives inside its own plugin because `@fastify/websocket` installs the `onRoute` hook
- * that recognizes `websocket: true` only when the plugin loads. A route added synchronously on the
- * root instance after `register()` is queued before that hook exists, so Fastify would call the
- * handler with `(request, reply)` instead of the socket.
- *
- * `heartbeatIntervalMs` is passed in so a test can shorten it.
+ * that recognizes `websocket: true` only when the plugin loads; a route added synchronously on the
+ * root instance is queued before that hook, and Fastify would call the handler with `(request,
+ * reply)` instead of the socket.
  */
 export function registerWorkspaceSocket(app: ServerApp, catalog: SessionCatalog, heartbeatIntervalMs: number): void {
     app.register((instance, _options, done) => {

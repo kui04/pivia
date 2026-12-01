@@ -66,12 +66,11 @@ interface Slot {
  * Every hosted session runtime, keyed by the session it holds.
  *
  * A runtime is opened by the first client that needs it and released once no client is left and no
- * run is going: a run keeps working after the last client leaves, which the catalog shows as
+ * run is going; a run keeps working after the last client leaves, which the catalog shows as
  * `runtimeState: "streaming"` with `attachedClients: 0`. One file is never opened twice, because Pi
- * does not lock session files and a second runtime on one file would overwrite the first one's leaf.
+ * does not lock session files and a second runtime would overwrite the first one's leaf.
  *
- * The registry reports `idle`, `streaming`, `compacting`, and `closing`. It never reports `starting`:
- * while a runtime opens there is no client count or state to describe yet.
+ * The registry reports `idle`, `streaming`, `compacting`, and `closing`, never `starting`.
  */
 export class SessionRegistry {
     #closed = false;
@@ -108,15 +107,14 @@ export class SessionRegistry {
     /**
      * Write a new session file that holds one path of an existing session.
      *
-     * The source file is read through a manager of its own, never through a live runtime: reading
-     * the file is what a branch copies, and `createBranchedSession` moves the manager it is called
-     * on to the new file, which would steal the running session. A run that is still streaming is
-     * copied as far as it has written, which is what Pi's own fork does.
+     * The source is read through a manager of its own, never through a live runtime:
+     * `createBranchedSession` moves the manager it is called on to the new file and would steal the
+     * running session. A run that is still streaming is copied as far as it has written, which is
+     * what Pi's own fork does.
      *
-     * What the UI calls fork and clone are the same operation with a different target entry, so the
-     * request names a position rather than an action. A branch is only useful while it holds a
-     * conversation: Pi writes a session file with the first user message, so a branch that ends
-     * before it would produce an id no client could open, and those requests are rejected.
+     * Fork and clone are this one operation with a different target, so the request names a
+     * position. A branch must hold a conversation: Pi writes a session file with the first user
+     * message, so a branch that ends before it would produce an id no client could open.
      */
     async branch(id: SessionId, request: SessionBranchRequest): Promise<SessionBranchOutcome> {
         this.#assertUsable();

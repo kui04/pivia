@@ -11,7 +11,6 @@ export const SessionUiStatusSchema = Type.Object(
     { additionalProperties: false },
 );
 
-/** One extension status line set through `ctx.ui.setStatus`. */
 export type SessionUiStatus = Static<typeof SessionUiStatusSchema>;
 
 /** One extension widget set through `ctx.ui.setWidget`; lines render verbatim. */
@@ -25,7 +24,6 @@ export const SessionUiWidgetSchema = Type.Object(
     { additionalProperties: false },
 );
 
-/** One extension widget set through `ctx.ui.setWidget`; lines render verbatim. */
 export type SessionUiWidget = Static<typeof SessionUiWidgetSchema>;
 
 /** Extension-owned chrome that stays with the session across reconnects. */
@@ -39,7 +37,6 @@ export const SessionUiStateSchema = Type.Object(
     { additionalProperties: false },
 );
 
-/** Extension-owned chrome that stays with the session across reconnects. */
 export type SessionUiState = Static<typeof SessionUiStateSchema>;
 
 /** One extension UI request, carried verbatim from the Pi SDK RPC protocol. */

@@ -10,11 +10,9 @@ import type {
  * Position in the session log that one client has been handed.
  *
  * `unknown` covers every state where this server cannot prove what the client holds: a handshake
- * without a complete cursor, a slice the client fetched over HTTP, and a session that an extension
- * replaced. A replacement snapshot built from a known position carries only the missing entries.
- *
- * The position is never read from the runtime: an entry that the queue dropped is in the log but
- * not in the client, and only the writes tell the difference.
+ * without a complete cursor, a slice the client fetched over HTTP, and a session an extension
+ * replaced. It cannot be read from the runtime, because a dropped entry is in the log but not in
+ * the client.
  */
 export type SessionPosition =
     | { readonly entriesVersion: SessionEntriesVersion; readonly kind: "known"; readonly since: SessionEntryId }
@@ -23,12 +21,7 @@ export type SessionPosition =
 /** Position that proves nothing; the next replacement snapshot carries a full transcript. */
 export const UNKNOWN_SESSION_POSITION: SessionPosition = { kind: "unknown" };
 
-/**
- * Read the handshake query as a position.
- *
- * A half cursor is not an error: the transcript builder answers a full transcript for it, which is
- * what a client without a cursor needs anyway.
- */
+/** Read the handshake query as a position; a half cursor means `unknown`, not an error. */
 export function parseSessionPosition(query: SessionTranscriptQuery): SessionPosition {
     if (query.entriesVersion === undefined || query.since === undefined) {
         return UNKNOWN_SESSION_POSITION;

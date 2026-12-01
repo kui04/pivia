@@ -32,7 +32,6 @@ export const DirectoryListResponseSchema = Type.Object(
     { additionalProperties: false },
 );
 
-/** Response payload returned by `GET /api/fs/directories`. */
 export type DirectoryListResponse = Static<typeof DirectoryListResponseSchema>;
 
 /** Filesystem browsing endpoints used by the directory picker. */

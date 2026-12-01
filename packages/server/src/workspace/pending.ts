@@ -9,10 +9,8 @@ export type CatalogRow = Extract<CatalogEvent, { type: "catalog:remove" | "catal
 /**
  * Rows waiting for one catalog client, one per session.
  *
- * `Map` carries the invariant instead of a search doing it: a session has at most one pending row,
- * a later change replaces the earlier one, and both the write and the read cost nothing that grows
- * with the catalog. Rows of different sessions are independent, so their relative order is free and
- * `Map` keeps the position of an updated key.
+ * `Map` carries the invariant: a later change replaces the earlier row for its session, and rows of
+ * different sessions are independent, so their relative order is free.
  */
 export class CatalogPending implements PendingMessages<CatalogRow> {
     get size(): number {

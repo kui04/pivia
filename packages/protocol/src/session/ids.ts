@@ -24,5 +24,4 @@ export const SessionPathParamsSchema = Type.Object(
     { additionalProperties: false },
 );
 
-/** Path parameters shared by every session route that carries `:id`. */
 export type SessionPathParams = Static<typeof SessionPathParamsSchema>;
