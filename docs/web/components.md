@@ -16,5 +16,6 @@
 - **AlertDialog**: closes on either button click; an asynchronous confirmation must control `open` and block closing in `onOpenChange` until work finishes.
 - **Drawer**: use `useInsideDrawer` so page-level gestures do not claim the drawer swipe area.
 - **Toast**: `ToastProvider` mounts once at `packages/web/src/main.tsx`. Report feedback through `showError` / `showWarning` from `packages/web/src/lib/toast.ts`, and keep custom CSS variables prefixed `--toast-stack-*` so they do not collide with Base UI's `--toast-*`.
+- **LoadingIndicator**: `status` owns the meaning — `loading` animates, `done` and `error` stand still, and `error` paints the error color. Choose the `kind` that names the step; do not add motion of your own.
 - **Forms**: wrap `Input` and `Select` in `Field` inside `Form` for submit validation (`nativeLabel={false}` for button triggers such as `Select`). `Checkbox` is not a `Field` and is excluded from `Form.onFormSubmit`. Keep `RadioGroup` `value` controlled with `null` for "nothing selected", and wire item labels through `aria-labelledby`.
 - **Markdown**: `Markdown.module.css` is the sole exception to global UI tokens and owns local `--md-*` scales and colors. Do not replace them with global UI tokens.

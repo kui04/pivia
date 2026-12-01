@@ -1,93 +1,610 @@
 /*
- * The indeterminate circular loading indicator: a full track and a rotating arc.
+ * The fifteen agent activity glyphs in three states.
  *
- * The markup this file styles (Base UI Progress and Icon render it):
+ * A done glyph stands still, an error glyph stands still in the error color, and
+ * only a loading glyph moves. `connect` is the one exception: it changes shape,
+ * with two separated links while disconnected and two joined links once connected.
  *
- *   .root                the progressbar span that centers Icon
- *   ├─ .track (circle)   the full circle under the arc
- *   ├─ .spinner (g)      the group that rotates
- *   └─ .arc (circle)     inside the spinner, at least 25% of the circle
+ * The markup this file styles is one svg per glyph:
+ *
+ *   .root[data-kind][data-status][data-speed]
+ *   ├─ .working*    loop track, halo, beam, trail
+ *   ├─ .thinking*   crossed orbits, halo, pulsing core
+ *   ├─ .codemode*   bracket pair, slash, sweeping beams
+ *   ├─ .bash*       frame, prompt, cursor
+ *   ├─ .toolSpin    single gear
+ *   ├─ .readScan    scanning line over a document
+ *   ├─ .write*      three lines written in turn
+ *   ├─ .edit*       pen and rewritten line
+ *   ├─ .grep*       lens and the matched line
+ *   ├─ .lsRow*      directory rows appearing in turn
+ *   ├─ .find*       radar sweep and contact ping
+ *   ├─ .refresh*    track, halo, two beams and chevrons
+ *   ├─ .connect*    two links, handshake dots
+ *   ├─ .mcp*        two blades, request/response beams, LEDs
+ *   └─ .groupWave*  three stacked layers rippling
  */
 .root {
-    --loading-indicator-duration: calc(var(--motion-duration-spatial-slow) * 2);
-    --loading-indicator-stroke-width: 2.5;
+    /*
+     * Reduced motion slows the same animation instead of stopping it: a static
+     * loading glyph is indistinguishable from a done one.
+     */
+    --loading-indicator-scale: 1;
 
-    display: inline-flex;
+    display: inline-block;
     flex: none;
-    align-items: center;
-    justify-content: center;
+    color: var(--color-activity);
     vertical-align: middle;
-    color: var(--color-primary);
 
-    .spinner {
-        transform-box: view-box;
-        transform-origin: center;
-        animation: rotate var(--loading-indicator-duration) linear infinite;
+    &[data-status="error"] {
+        color: var(--color-activity-error);
     }
 
-    .track {
-        stroke: var(--color-outline-variant);
-        stroke-width: var(--loading-indicator-stroke-width);
+    &[data-speed="slow"] {
+        --loading-indicator-scale: 1.4;
     }
 
-    /*
-     * pathLength="100" normalizes the circumference so dasharray and dashoffset
-     * work in percentage units. The arc never drops below 25%: a shorter arc
-     * collapses into a few pixels and rasterizes unevenly at 16px.
-     */
-    .arc {
-        stroke: currentColor;
-        stroke-width: var(--loading-indicator-stroke-width);
-        stroke-linecap: round;
-        stroke-dasharray: 25 100;
-        stroke-dashoffset: 0;
-        animation: arc var(--loading-indicator-duration) var(--motion-easing-standard) infinite;
+    &[data-speed="fast"] {
+        --loading-indicator-scale: 0.68;
     }
 
-    @media (forced-colors: active) {
-        .track {
-            stroke: GrayText;
-        }
-
-        .arc {
-            stroke: Highlight;
-        }
-    }
-
-    /*
-     * Reduced motion keeps the busy signal but slows the rotation and stops the
-     * arc from growing and shrinking. A static ring alone could read as idle.
-     */
     @media (prefers-reduced-motion: reduce) {
-        --loading-indicator-duration: calc(var(--motion-duration-spatial-slow) * 8);
+        &,
+        &[data-speed="slow"],
+        &[data-speed="fast"] {
+            --loading-indicator-scale: 8;
+        }
+    }
 
-        .arc {
-            animation: none;
-            stroke-dasharray: 75 100;
-            stroke-dashoffset: 0;
+    &[data-kind="working"] {
+        .workingHalo,
+        .workingLoop {
+            animation: li-dash calc(1.6s * var(--loading-indicator-scale)) linear infinite;
+        }
+
+        .workingTrail {
+            animation: li-dash calc(1.6s * var(--loading-indicator-scale)) linear infinite;
+            animation-delay: calc(-0.8s * var(--loading-indicator-scale));
+        }
+    }
+
+    &[data-kind="thinking"] {
+        .thinkingHalo,
+        .thinkingOrbit {
+            animation: li-dash calc(1.9s * var(--loading-indicator-scale)) linear infinite;
+        }
+
+        .thinkingOrbitReverse {
+            animation: li-dash-reverse calc(1.9s * var(--loading-indicator-scale)) linear infinite;
+            animation-delay: calc(-0.665s * var(--loading-indicator-scale));
+        }
+
+        .thinkingCore {
+            transform-box: view-box;
+            transform-origin: 12px 12px;
+            animation: li-core calc(1.6s * var(--loading-indicator-scale)) ease-in-out infinite;
+        }
+    }
+
+    &[data-kind="codemode"] {
+        .codemodeSweep,
+        .codemodeSweepRight,
+        .codemodeSweepSlash {
+            animation: li-sweep calc(1.65s * var(--loading-indicator-scale)) ease-in-out infinite;
+        }
+
+        .codemodeSweepSlash {
+            animation-delay: calc(0.363s * var(--loading-indicator-scale));
+        }
+
+        .codemodeSweepRight {
+            animation-delay: calc(0.726s * var(--loading-indicator-scale));
+        }
+
+        .codemodeLeft {
+            animation: li-nudge-left calc(1.65s * var(--loading-indicator-scale)) ease-in-out infinite;
+        }
+
+        .codemodeRight {
+            animation: li-nudge-right calc(1.65s * var(--loading-indicator-scale)) ease-in-out infinite;
+        }
+    }
+
+    &[data-kind="bash"] {
+        .bashFrame {
+            animation: li-dash calc(2s * var(--loading-indicator-scale)) linear infinite;
+        }
+
+        .bashPrompt {
+            animation: li-bash-prompt calc(1.05s * var(--loading-indicator-scale)) ease-in-out infinite;
+        }
+
+        .bashCursor {
+            transform-box: view-box;
+            transform-origin: 12.4px 14.7px;
+            animation: li-bash-cursor calc(1.05s * var(--loading-indicator-scale)) ease-in-out infinite;
+        }
+    }
+
+    &[data-kind="tool"] .toolSpin {
+        transform-box: view-box;
+        transform-origin: 12px 12px;
+        animation: li-spin calc(3.2s * var(--loading-indicator-scale)) linear infinite;
+    }
+
+    &[data-kind="read"] .readScan {
+        animation: li-read-scan calc(0.95s * var(--loading-indicator-scale)) ease-in-out infinite;
+    }
+
+    &[data-kind="write"] {
+        .writeLine {
+            transform-box: view-box;
+            transform-origin: 8.4px 11.2px;
+            animation: li-write-1 calc(0.95s * var(--loading-indicator-scale)) ease-out infinite;
+        }
+
+        .writeLineMiddle {
+            transform-box: view-box;
+            transform-origin: 8.4px 14.3px;
+            animation: li-write-2 calc(0.95s * var(--loading-indicator-scale)) ease-out infinite;
+        }
+
+        .writeLineLast {
+            transform-box: view-box;
+            transform-origin: 8.4px 17.4px;
+            animation: li-write-3 calc(0.95s * var(--loading-indicator-scale)) ease-out infinite;
+        }
+    }
+
+    &[data-kind="edit"] {
+        .editLine {
+            transform-box: view-box;
+            transform-origin: 4.5px 19.6px;
+            animation: li-edit-line calc(0.85s * var(--loading-indicator-scale)) ease-in-out infinite;
+        }
+
+        .editPen {
+            transform-box: view-box;
+            transform-origin: 7.5px 16.5px;
+            animation: li-edit-pen calc(0.85s * var(--loading-indicator-scale)) ease-in-out infinite;
+        }
+    }
+
+    &[data-kind="grep"] {
+        .grepHit {
+            animation: li-pulse calc(0.95s * var(--loading-indicator-scale)) ease-in-out infinite;
+        }
+
+        .grepLens {
+            animation: li-grep-lens calc(0.95s * var(--loading-indicator-scale)) ease-in-out infinite;
+        }
+    }
+
+    &[data-kind="ls"] {
+        .lsRow {
+            animation: li-ls-row calc(0.85s * var(--loading-indicator-scale)) ease-out infinite;
+        }
+
+        .lsRowMiddle {
+            animation: li-ls-row calc(0.85s * var(--loading-indicator-scale)) ease-out
+                calc(0.119s * var(--loading-indicator-scale)) infinite;
+        }
+
+        .lsRowLast {
+            animation: li-ls-row calc(0.85s * var(--loading-indicator-scale)) ease-out
+                calc(0.238s * var(--loading-indicator-scale)) infinite;
+        }
+    }
+
+    &[data-kind="find"] {
+        .findSweep {
+            transform-box: view-box;
+            transform-origin: 12px 12px;
+            animation: li-spin calc(1.05s * var(--loading-indicator-scale)) linear infinite;
+        }
+
+        .findPing {
+            transform-box: view-box;
+            transform-origin: 15.6px 9.2px;
+            animation: li-find-ping calc(1.05s * var(--loading-indicator-scale)) ease-out infinite;
+        }
+    }
+
+    &[data-kind="refresh"] {
+        .refreshBeam,
+        .refreshHalo {
+            animation: li-dash calc(1.65s * var(--loading-indicator-scale)) linear infinite;
+        }
+
+        .refreshTrail {
+            animation: li-dash calc(1.65s * var(--loading-indicator-scale)) linear infinite;
+            animation-delay: calc(-0.825s * var(--loading-indicator-scale));
+        }
+    }
+
+    &[data-kind="connect"] {
+        .connectLeft {
+            animation: li-connect-left calc(1.25s * var(--loading-indicator-scale)) ease-in-out infinite;
+        }
+
+        .connectRight {
+            animation: li-connect-right calc(1.25s * var(--loading-indicator-scale)) ease-in-out infinite;
+        }
+
+        .connectDot {
+            transform-box: view-box;
+            transform-origin: 9.5px 12px;
+            animation: li-connect-dot calc(1.25s * var(--loading-indicator-scale)) ease-in-out infinite;
+        }
+
+        .connectDotSecond {
+            transform-box: view-box;
+            transform-origin: 14.5px 12px;
+            animation: li-connect-dot calc(1.25s * var(--loading-indicator-scale)) ease-in-out
+                calc(-0.625s * var(--loading-indicator-scale)) infinite;
+        }
+    }
+
+    &[data-kind="mcp"] {
+        .mcpRequest {
+            animation: li-dash calc(1.65s * var(--loading-indicator-scale)) linear infinite;
+        }
+
+        .mcpResponse {
+            animation: li-dash-reverse calc(1.65s * var(--loading-indicator-scale)) linear infinite;
+            animation-delay: calc(-0.825s * var(--loading-indicator-scale));
+        }
+
+        .mcpLed {
+            animation: li-led calc(0.9s * var(--loading-indicator-scale)) ease-in-out infinite;
+        }
+
+        .mcpLedSecond {
+            animation: li-led calc(0.9s * var(--loading-indicator-scale)) ease-in-out
+                calc(-0.45s * var(--loading-indicator-scale)) infinite;
+        }
+    }
+
+    &[data-kind="group"] {
+        .groupWave {
+            animation: li-group-wave calc(1.35s * var(--loading-indicator-scale)) ease-in-out infinite;
+        }
+
+        .groupWaveMiddle {
+            animation: li-group-wave calc(1.35s * var(--loading-indicator-scale)) ease-in-out
+                calc(0.27s * var(--loading-indicator-scale)) infinite;
+        }
+
+        .groupWaveLast {
+            animation: li-group-wave calc(1.35s * var(--loading-indicator-scale)) ease-in-out
+                calc(0.54s * var(--loading-indicator-scale)) infinite;
         }
     }
 }
 
-@keyframes rotate {
+/* pathLength="100" on every animated path turns dash offsets into percentages. */
+@keyframes li-dash {
+    from {
+        stroke-dashoffset: 100;
+    }
+
+    to {
+        stroke-dashoffset: 0;
+    }
+}
+
+@keyframes li-dash-reverse {
+    from {
+        stroke-dashoffset: 0;
+    }
+
+    to {
+        stroke-dashoffset: 100;
+    }
+}
+
+@keyframes li-spin {
     to {
         transform: rotate(360deg);
     }
 }
 
-@keyframes arc {
-    0% {
-        stroke-dasharray: 25 100;
-        stroke-dashoffset: 0;
+@keyframes li-core {
+    0%,
+    100% {
+        transform: scale(0.82);
+        opacity: 0.65;
     }
 
     50% {
-        stroke-dasharray: 72 100;
-        stroke-dashoffset: -24;
+        transform: scale(1.18);
+        opacity: 1;
+    }
+}
+
+@keyframes li-sweep {
+    0% {
+        stroke-dashoffset: 110;
+        opacity: 0;
+    }
+
+    18% {
+        opacity: 1;
+    }
+
+    62% {
+        stroke-dashoffset: -48;
+        opacity: 1;
     }
 
     100% {
-        stroke-dasharray: 25 100;
-        stroke-dashoffset: -100;
+        stroke-dashoffset: -48;
+        opacity: 0;
+    }
+}
+
+@keyframes li-nudge-left {
+    0%,
+    100% {
+        transform: translateX(0);
+    }
+
+    50% {
+        transform: translateX(-0.9px);
+    }
+}
+
+@keyframes li-nudge-right {
+    0%,
+    100% {
+        transform: translateX(0);
+    }
+
+    50% {
+        transform: translateX(0.9px);
+    }
+}
+
+@keyframes li-bash-prompt {
+    0%,
+    100% {
+        transform: translateX(0);
+        opacity: 0.72;
+    }
+
+    45% {
+        transform: translateX(0.9px);
+        opacity: 1;
+    }
+}
+
+@keyframes li-bash-cursor {
+    0%,
+    100% {
+        transform: scaleX(0.35);
+        opacity: 0.45;
+    }
+
+    50% {
+        transform: scaleX(1);
+        opacity: 1;
+    }
+}
+
+@keyframes li-read-scan {
+    0% {
+        transform: translateY(0);
+        opacity: 0.35;
+    }
+
+    15%,
+    85% {
+        opacity: 1;
+    }
+
+    50% {
+        transform: translateY(10px);
+        opacity: 1;
+    }
+
+    100% {
+        transform: translateY(0);
+        opacity: 0.35;
+    }
+}
+
+@keyframes li-write-1 {
+    0% {
+        transform: scaleX(0.15);
+        opacity: 0.35;
+    }
+
+    35%,
+    88% {
+        transform: scaleX(1);
+        opacity: 1;
+    }
+
+    100% {
+        transform: scaleX(0.15);
+        opacity: 0.35;
+    }
+}
+
+@keyframes li-write-2 {
+    0%,
+    20% {
+        transform: scaleX(0.1);
+        opacity: 0.25;
+    }
+
+    58%,
+    88% {
+        transform: scaleX(1);
+        opacity: 1;
+    }
+
+    100% {
+        transform: scaleX(0.1);
+        opacity: 0.25;
+    }
+}
+
+@keyframes li-write-3 {
+    0%,
+    42% {
+        transform: scaleX(0.1);
+        opacity: 0.2;
+    }
+
+    80%,
+    92% {
+        transform: scaleX(1);
+        opacity: 1;
+    }
+
+    100% {
+        transform: scaleX(0.1);
+        opacity: 0.2;
+    }
+}
+
+@keyframes li-edit-pen {
+    0%,
+    100% {
+        transform: translate(0, 0) rotate(0deg);
+    }
+
+    35% {
+        transform: translate(1.4px, -0.7px) rotate(-7deg);
+    }
+
+    70% {
+        transform: translate(2.6px, 0.2px) rotate(4deg);
+    }
+}
+
+@keyframes li-edit-line {
+    0%,
+    100% {
+        transform: scaleX(0.28);
+        opacity: 0.55;
+    }
+
+    60% {
+        transform: scaleX(1);
+        opacity: 1;
+    }
+}
+
+@keyframes li-grep-lens {
+    0%,
+    100% {
+        transform: translate(-1.3px, 0.5px);
+    }
+
+    50% {
+        transform: translate(1.1px, -0.6px);
+    }
+}
+
+@keyframes li-pulse {
+    0%,
+    100% {
+        opacity: 0.28;
+    }
+
+    50% {
+        opacity: 1;
+    }
+}
+
+@keyframes li-led {
+    0%,
+    100% {
+        opacity: 0.22;
+    }
+
+    50% {
+        opacity: 1;
+    }
+}
+
+@keyframes li-ls-row {
+    0% {
+        transform: translateX(-1.5px);
+        opacity: 0.28;
+    }
+
+    45% {
+        transform: translateX(0);
+        opacity: 1;
+    }
+
+    100% {
+        transform: translateX(0);
+        opacity: 0.45;
+    }
+}
+
+@keyframes li-find-ping {
+    0%,
+    35%,
+    100% {
+        transform: scale(0.55);
+        opacity: 0.25;
+    }
+
+    55% {
+        transform: scale(1.25);
+        opacity: 1;
+    }
+}
+
+@keyframes li-connect-left {
+    0%,
+    100% {
+        transform: translateX(-1px);
+    }
+
+    50% {
+        transform: translateX(0.4px);
+    }
+}
+
+@keyframes li-connect-right {
+    0%,
+    100% {
+        transform: translateX(1px);
+    }
+
+    50% {
+        transform: translateX(-0.4px);
+    }
+}
+
+@keyframes li-connect-dot {
+    0%,
+    100% {
+        transform: scale(0.5);
+        opacity: 0.2;
+    }
+
+    50% {
+        transform: scale(1.15);
+        opacity: 1;
+    }
+}
+
+@keyframes li-group-wave {
+    0%,
+    100% {
+        transform: translateY(0);
+        opacity: 0.34;
+    }
+
+    45% {
+        transform: translateY(-1.25px);
+        opacity: 1;
     }
 }

@@ -1,81 +1,140 @@
-import type { ComponentProps } from "react";
-
-import { Progress as BaseProgress } from "@base-ui/react/progress";
+import type { ComponentType } from "react";
 
 import { cn } from "@/lib";
 
-import { Icon, type IconSize } from "../Icon";
+import {
+    BashGlyph,
+    CodemodeGlyph,
+    ConnectGlyph,
+    EditGlyph,
+    FindGlyph,
+    type GlyphProps,
+    GrepGlyph,
+    GroupGlyph,
+    LsGlyph,
+    McpGlyph,
+    ReadGlyph,
+    RefreshGlyph,
+    ThinkingGlyph,
+    ToolGlyph,
+    WorkingGlyph,
+    WriteGlyph,
+} from "./glyphs";
 import styles from "./LoadingIndicator.module.css";
 
-export type LoadingIndicatorProps = {
-    /** Styles the indicator root. */
-    className?: string | undefined;
-    /**
-     * Accessible name for the progressbar role when `aria-labelledby` is not set.
-     * Defaults to "Loading".
-     */
-    label?: string | undefined;
-    /**
-     * Box and glyph preset shared with Icon:
-     * sm 16px with a 12px glyph, no-container 16px with a 16px glyph,
-     * md 24px, lg 32px, xl 40px. Defaults to "md".
-     */
-    size?: IconSize | undefined;
-} & BaseProgressRootProps;
+/** The fifteen agent activity glyphs. */
+export type LoadingIndicatorKind =
+    | "bash"
+    | "codemode"
+    | "connect"
+    | "edit"
+    | "find"
+    | "grep"
+    | "group"
+    | "ls"
+    | "mcp"
+    | "read"
+    | "refresh"
+    | "thinking"
+    | "tool"
+    | "working"
+    | "write";
 
-type BaseProgressRootProps = Omit<
-    ComponentProps<typeof BaseProgress.Root>,
-    | "aria-label"
-    | "aria-valuemax"
-    | "aria-valuemin"
-    | "aria-valuenow"
-    | "aria-valuetext"
-    | "children"
-    | "className"
-    | "format"
-    | "getAriaValueText"
-    | "locale"
-    | "max"
-    | "min"
-    | "render"
-    | "role"
-    | "value"
->;
+export type LoadingIndicatorProps = {
+    /** Styles the svg root. Layout only: the colors belong to the status. */
+    className?: string | undefined;
+    /** Glyph semantics. Defaults to "working". */
+    kind?: LoadingIndicatorKind | undefined;
+    /** Accessible name. Defaults to the glyph name plus the state, such as "Bash running". */
+    label?: string | undefined;
+    /** Rendered edge in px. Defaults to 20. */
+    size?: number | undefined;
+    /** Motion tempo while loading. Defaults to "normal". */
+    speed?: LoadingIndicatorSpeed | undefined;
+    /** Loading animates, done is static, error is static in the error color. Defaults to "loading". */
+    status?: LoadingIndicatorStatus | undefined;
+};
+
+export type LoadingIndicatorSpeed = "fast" | "normal" | "slow";
 
 /**
- * An indeterminate circular loading indicator built on Base UI Progress and
- * sized with Icon so it aligns with buttons, inputs and icon rows. Base UI
- * supplies the `progressbar` role, indeterminate state attributes and the
- * screen-reader presentation node.
+ * Three states, one glyph: loading animates, done stands still, and error stands
+ * still in the error color.
+ */
+export type LoadingIndicatorStatus = "done" | "error" | "loading";
+
+const GLYPHS: Record<LoadingIndicatorKind, ComponentType<GlyphProps>> = {
+    bash: BashGlyph,
+    codemode: CodemodeGlyph,
+    connect: ConnectGlyph,
+    edit: EditGlyph,
+    find: FindGlyph,
+    grep: GrepGlyph,
+    group: GroupGlyph,
+    ls: LsGlyph,
+    mcp: McpGlyph,
+    read: ReadGlyph,
+    refresh: RefreshGlyph,
+    thinking: ThinkingGlyph,
+    tool: ToolGlyph,
+    working: WorkingGlyph,
+    write: WriteGlyph,
+};
+
+const KIND_LABELS: Record<LoadingIndicatorKind, string> = {
+    bash: "Bash",
+    codemode: "Code mode",
+    connect: "Connection",
+    edit: "Edit",
+    find: "Find files",
+    grep: "Grep",
+    group: "Step group",
+    ls: "List directory",
+    mcp: "MCP",
+    read: "Read",
+    refresh: "Refresh",
+    thinking: "Thinking",
+    tool: "Tool call",
+    working: "Working",
+    write: "Write",
+};
+
+const STATUS_LABELS: Record<LoadingIndicatorStatus, string> = {
+    done: "completed",
+    error: "failed",
+    loading: "running",
+};
+
+/**
+ * The activity indicator for one agent step, a tool call, or a connection.
+ *
+ * `role="status"` while loading announces the name once; a static state stays an
+ * image so a long list of finished steps does not chatter.
  */
 export function LoadingIndicator({
-    "aria-labelledby": ariaLabelledBy,
     className,
+    kind = "working",
     label,
-    size = "md",
-    ...props
+    size = 20,
+    speed = "normal",
+    status = "loading",
 }: LoadingIndicatorProps) {
-    const ariaLabel = ariaLabelledBy === undefined ? (label ?? "Loading") : undefined;
+    const Glyph = GLYPHS[kind];
 
     return (
-        <BaseProgress.Root
-            {...props}
-            aria-label={ariaLabel}
-            aria-labelledby={ariaLabelledBy}
+        <svg
+            aria-label={label ?? `${KIND_LABELS[kind]} ${STATUS_LABELS[status]}`}
             className={cn(styles.root, className)}
-            data-size={size}
-            data-slot="loading-indicator"
-            render={<span />}
-            value={null}
+            data-kind={kind}
+            data-speed={speed}
+            data-status={status}
+            fill="none"
+            height={size}
+            role={status === "loading" ? "status" : "img"}
+            viewBox="0 0 24 24"
+            width={size}
         >
-            <Icon size={size}>
-                <svg fill="none" viewBox="0 0 24 24">
-                    <circle className={styles.track} cx="12" cy="12" r="9.5" />
-                    <g className={styles.spinner}>
-                        <circle className={styles.arc} cx="12" cy="12" pathLength={100} r="9.5" />
-                    </g>
-                </svg>
-            </Icon>
-        </BaseProgress.Root>
+            <Glyph status={status} />
+        </svg>
     );
 }

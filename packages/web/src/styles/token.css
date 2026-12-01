@@ -71,6 +71,15 @@
     --color-on-error-container: var(--color-error);
 
     /*
+     * Activity icons (agent steps, tool calls, connections) are thin strokes, so they do not use
+     * the fill colors: Light Modern's #005fb8 (5.9:1) reads far heavier than the same glyph on
+     * dark (3.6:1). #006deb holds 4.5:1 on light and 3.4:1 on dark. The error pair is
+     * editorError.foreground, the color behind problemsErrorIcon.foreground.
+     */
+    --color-activity: #006deb;
+    --color-activity-error: light-dark(#e51400, #f14c4c);
+
+    /*
      * Diff roles: diffEditor.insertedLineBackground / removedLineBackground and
      * editorGutter.addedBackground / deletedBackground. The line tints are the
      * same translucent values in both themes; the accents are the gutter marks
