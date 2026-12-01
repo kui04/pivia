@@ -77,9 +77,7 @@ export type SessionSlashCommand = Static<typeof SessionSlashCommandSchema>;
 /** Everything the attached runtime offers to a client. */
 export const SessionConfigSchema = Type.Object(
     {
-        // TODO(mcp): add `mcpServers` once the SDK can list the servers of `mcp.json`; the merged
-        // list lives inside the built-in MCP extension, and `ExtensionRunner` exposes only the
-        // servers that extensions register.
+        // TODO(mcp): add `mcpServers` once the SDK exposes the merged `mcp.json` server list.
         models: Type.Array(SessionModelOptionSchema),
         skills: Type.Array(SessionSkillSchema),
         slashCommands: Type.Array(SessionSlashCommandSchema),

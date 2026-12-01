@@ -34,6 +34,7 @@ export const SessionRequestMessageSchema = Type.Union([
         },
         { additionalProperties: false },
     ),
+    // ! Starts a live runtime on /ws: detach unused drafts (empty sessions do not persist).
     Type.Object(
         {
             /** Absolute directory the session runs in; it must exist. */
