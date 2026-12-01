@@ -106,6 +106,11 @@ export type SessionSnapshot = Static<typeof SessionSnapshotSchema>;
  * A slice over the inline byte limit arrives with `entries.mode: "fetch"`, and the client reads it
  * from the transcript endpoint.
  *
+ * A `session:snapshot` is not limited to the first message of a connection: a client that falls so
+ * far behind that the server drops its queue receives one instead of the dropped messages. A client
+ * therefore applies every snapshot the same way, with the state and UI fields replacing what it
+ * holds and the transcript following its own `mode`.
+ *
  * A session that nobody is touching sends nothing, so the server also sends a `heartbeat` every
  * interval; a client that receives nothing treats the socket as gone and reconnects with its cursor.
  */

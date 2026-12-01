@@ -8,6 +8,9 @@ import type { Logger } from "../logger.ts";
 
 import { type SessionRuntimeFacts, toSessionSummary } from "./wire/index.ts";
 
+/** One message the catalog itself produces; a heartbeat belongs to the transport, not to the catalog. */
+export type CatalogEvent = Exclude<CatalogMessage, { type: "heartbeat" }>;
+
 /** Options for {@link SessionCatalog}. */
 export interface SessionCatalogOptions {
     /** Directory passed to `SessionManager.listAll`; `undefined` keeps the SDK default root. */
@@ -25,7 +28,7 @@ export interface SessionCatalogOptions {
 }
 
 interface Attachment {
-    readonly listener: (message: CatalogMessage) => void;
+    readonly listener: (message: CatalogEvent) => void;
     ready: boolean;
 }
 
@@ -73,7 +76,7 @@ export class SessionCatalog {
      * `catalog:remove` messages. The returned function detaches the client; it is safe to call
      * twice and before the snapshot arrived.
      */
-    attach(listener: (message: CatalogMessage) => void): () => void {
+    attach(listener: (message: CatalogEvent) => void): () => void {
         const attachment: Attachment = { listener, ready: false };
         this.#attachments.add(attachment);
         this.#logger.debug({ clients: this.#attachments.size }, "session catalog client attached");
@@ -183,7 +186,7 @@ export class SessionCatalog {
             );
         }
 
-        const messages: CatalogMessage[] = [];
+        const messages: CatalogEvent[] = [];
         for (const [id, row] of rows) {
             const previous = this.#rows.get(id);
             if (previous === undefined || !summariesEqual(previous, row)) {
@@ -216,7 +219,7 @@ export class SessionCatalog {
         this.#publish(messages);
     }
 
-    #deliver(attachment: Attachment, message: CatalogMessage): void {
+    #deliver(attachment: Attachment, message: CatalogEvent): void {
         try {
             attachment.listener(message);
         } catch (error) {
@@ -225,7 +228,7 @@ export class SessionCatalog {
     }
 
     /** Send messages to every client that already received its snapshot. */
-    #publish(messages: readonly CatalogMessage[]): void {
+    #publish(messages: readonly CatalogEvent[]): void {
         for (const attachment of this.#attachments) {
             if (!attachment.ready) {
                 continue;

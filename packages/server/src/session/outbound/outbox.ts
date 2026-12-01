@@ -1,0 +1,69 @@
+import type { SessionMessage, SessionTranscriptQuery } from "@pivia/protocol";
+
+import type { Sender } from "../../ws/socket.ts";
+
+import { OutboundQueue } from "../../ws/queue.ts";
+import { SessionPending } from "./pending.ts";
+import { parseSessionPosition, positionAfter, type SessionPosition, sessionPositionQuery } from "./position.ts";
+
+/** Pending messages above which one client is considered unable to catch up. */
+export const OUTBOX_MAX_QUEUED_MESSAGES = 1024;
+
+/** Options for {@link SessionOutbox}. */
+export interface SessionOutboxOptions {
+    readonly channel: Sender<SessionMessage>;
+    /** Receives an error thrown while a message is written; the stream keeps going. */
+    readonly onError?: ((error: unknown) => void) | undefined;
+    /** Resume position the client sent on the handshake. */
+    readonly query: SessionTranscriptQuery;
+    /** Builds the snapshot that replaces a dropped backlog, from where the client actually is. */
+    readonly snapshot: (query: SessionTranscriptQuery) => SessionMessage;
+}
+
+/**
+ * One client's view of one session, and the way back when it falls behind.
+ *
+ * The queue decides when a message may be written; this class keeps the one piece of state that
+ * outlives a single message, which is where the client got to. A client that falls too far behind
+ * therefore receives a snapshot with only the entries it is missing, without reconnecting.
+ */
+export class SessionOutbox {
+    #position: SessionPosition;
+    readonly #queue: OutboundQueue<SessionMessage>;
+
+    constructor(options: SessionOutboxOptions) {
+        this.#position = parseSessionPosition(options.query);
+        this.#queue = new OutboundQueue({
+            channel: options.channel,
+            onError: options.onError,
+            pending: new SessionPending(),
+            recovery: {
+                maxQueuedMessages: OUTBOX_MAX_QUEUED_MESSAGES,
+                resync: () => options.snapshot(sessionPositionQuery(this.#position)),
+                written: (message) => {
+                    this.#position = positionAfter(this.#position, message);
+                },
+            },
+        });
+    }
+
+    /** Deliver what still waits, then stop for good; a close frame must not overtake it. */
+    close(): void {
+        this.#queue.close();
+    }
+
+    /** Drop what still waits, then stop for good; the client is gone. */
+    dispose(): void {
+        this.#queue.dispose();
+    }
+
+    /** Queue one message for the next frame. */
+    push(message: SessionMessage): void {
+        this.#queue.push(message);
+    }
+
+    /** Write one message now; a client that just attached must not wait for a frame. */
+    send(message: SessionMessage): void {
+        this.#queue.write(message);
+    }
+}

@@ -14,12 +14,13 @@ import {
 import { Value } from "typebox/value";
 
 import type { ServerApp } from "../app.ts";
+import type { Sender } from "../ws/socket.ts";
 import type { SessionAttachment, SessionRegistry } from "./registry.ts";
 import type { SessionRuntime } from "./runtime.ts";
 
 import { createHeartbeat } from "../ws/heartbeat.ts";
 import { createSender, WS_READY_STATE_OPEN } from "../ws/socket.ts";
-import { SessionOutbox } from "./outbox.ts";
+import { SessionOutbox } from "./outbound/index.ts";
 import { toSessionMessage } from "./wire/index.ts";
 
 /**
@@ -29,12 +30,11 @@ import { toSessionMessage } from "./wire/index.ts";
  * parameter: `@typescript-eslint/no-unsafe-class-instance-assignment` cannot tell that the socket
  * came from `ws`'s own upgrade handler rather than from a fake object.
  */
-interface SessionSink {
+interface SessionSink extends Sender<SessionMessage> {
     close(code: number): void;
     readonly isOpen: boolean;
     /** Listen for a close and a transport error; either one ends the attachment. */
     onClose(listener: () => void): void;
-    send(message: SessionMessage): void;
 }
 
 /**
@@ -71,6 +71,9 @@ export function registerSessionSockets(app: ServerApp, registry: SessionRegistry
 
         const register = (path: string, open: (sink: SessionSink, request: FastifyRequest) => Promise<void>): void => {
             instance.get(path, { websocket: true }, (socket, request) => {
+                const sender = createSender<SessionMessage>(socket, (bufferedBytes) => {
+                    request.log.warn({ bufferedBytes }, "closing a slow session socket");
+                });
                 const sink: SessionSink = {
                     close: (code) => {
                         socket.close(code);
@@ -82,9 +85,12 @@ export function registerSessionSockets(app: ServerApp, registry: SessionRegistry
                         socket.on("close", listener);
                         socket.on("error", listener);
                     },
-                    send: createSender(socket, (bufferedBytes) => {
-                        request.log.warn({ bufferedBytes }, "closing a slow session socket");
-                    }),
+                    send: (message) => {
+                        sender.send(message);
+                    },
+                    get writable() {
+                        return sender.writable;
+                    },
                 };
                 // The heartbeat bypasses the outbox: it is transport work, not session data.
                 heartbeat.track(socket, () => {
@@ -130,7 +136,7 @@ async function createSession(sink: SessionSink, request: FastifyRequest, registr
         closeWithError(sink, "The session could not be created.", WS_CLOSE_CODE.internalError);
         return;
     }
-    stream(sink, attachment, {});
+    stream(sink, attachment, {}, request);
 }
 
 /** Attach one socket to an open or on-disk session. */
@@ -154,11 +160,16 @@ async function openSession(sink: SessionSink, request: FastifyRequest, registry:
         sink.close(SESSION_CLOSE_CODE.sessionNotFound);
         return;
     }
-    stream(sink, attachment, query);
+    stream(sink, attachment, query, request);
 }
 
 /** Stream the session to one client, starting with the snapshot it renders from. */
-function stream(sink: SessionSink, attachment: SessionAttachment, query: SessionTranscriptQuery): void {
+function stream(
+    sink: SessionSink,
+    attachment: SessionAttachment,
+    query: SessionTranscriptQuery,
+    request: FastifyRequest,
+): void {
     // A client can leave while the runtime opens. Nothing would ever detach that attachment: the
     // socket's close event has already fired, and a listener registered now never runs.
     if (!sink.isOpen) {
@@ -167,11 +178,16 @@ function stream(sink: SessionSink, attachment: SessionAttachment, query: Session
     }
     const { runtime } = attachment;
     // A token is one event, and a display shows at most one update per frame. The outbox merges one
-    // frame of deltas and keeps only its newest state, so the socket carries display work only.
+    // frame of deltas and keeps only its newest state, so the socket carries display work only. A
+    // client that fell too far behind receives one snapshot with only the entries it misses, so it
+    // converges without a reconnect.
     const outbox = new SessionOutbox({
-        send: (message) => {
-            sink.send(message);
+        channel: sink,
+        onError: (error) => {
+            request.log.warn({ err: error }, "failed to write a session message");
         },
+        query,
+        snapshot: (position) => ({ snapshot: toSnapshot(runtime, position), type: "session:snapshot" }),
     });
     // Subscribe before the snapshot is read: an event that lands while it is built must arrive after
     // it, not slip between the two steps.
@@ -181,8 +197,9 @@ function stream(sink: SessionSink, attachment: SessionAttachment, query: Session
             outbox.push(message);
         }
         if (event.type === "closed") {
-            // The runtime is gone; flushing keeps the reason ahead of the close frame.
-            outbox.flush();
+            // The runtime is gone: deliver whatever the client has not received, so the close frame
+            // stays behind it. A client that was already behind gets the close code alone.
+            outbox.close();
             sink.close(SESSION_CLOSE_CODE.sessionClosed);
         }
     });
@@ -192,8 +209,8 @@ function stream(sink: SessionSink, attachment: SessionAttachment, query: Session
         attachment.detach();
     });
     // The snapshot goes out at once: a delta means nothing before the state it belongs to, and a
-    // snapshot never merges with another message.
-    sink.send({ snapshot: toSnapshot(runtime, query), type: "session:snapshot" });
+    // client that just opened the page must not wait for a frame.
+    outbox.send({ snapshot: toSnapshot(runtime, query), type: "session:snapshot" });
 }
 
 /** Everything a client needs to render the session body. */
