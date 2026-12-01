@@ -35,13 +35,11 @@ interface Attachment {
 /**
  * Catalog of every session file the Pi SDK can discover.
  *
- * The catalog holds no session state of its own: every scan asks `SessionManager.listAll` again and
- * projects the rows, so the list always describes the disk. That is the only reading path the SDK
- * offers, and it keeps the server free of a second session parser that could drift from Pi's.
+ * It holds no session state: every scan asks `SessionManager.listAll` again and projects the rows,
+ * which keeps the server free of a second session parser that could drift from Pi's.
  *
- * A scan is single-flight. Attaching a client registers it first and scans afterwards, so a change
- * that lands during the scan is delivered after that client's snapshot rather than before it, and
- * a client never sees a live message for a state it has not received yet.
+ * A scan is single-flight, and attaching registers the client before the scan, so a change that
+ * lands during it arrives after that client's snapshot.
  */
 export class SessionCatalog {
     readonly #attachments = new Set<Attachment>();

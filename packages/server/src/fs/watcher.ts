@@ -27,13 +27,12 @@ interface WatchedPath {
 /**
  * Shared file and directory watcher.
  *
- * One chokidar instance exists per watched path, so several consumers share one native watch and
- * one coalescing window instead of duplicating them: the session catalog subscribes today, and the
- * session runtime or the settings reader can subscribe later without a second scanner over the
- * same tree. Every listener of a path receives the same batch.
+ * One chokidar instance exists per watched path, so several consumers share one native watch and one
+ * coalescing window: the session catalog subscribes today, and a settings reader can subscribe
+ * later without a second scanner over the same tree.
  *
- * A missing target is not an error. chokidar watches the nearest existing ancestor and reports the
- * path once it appears, so a session root created after startup is picked up.
+ * A missing target is not an error: chokidar watches the nearest existing ancestor and reports the
+ * path once it appears.
  */
 export class FileWatcher {
     #closed = false;

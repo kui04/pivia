@@ -39,16 +39,13 @@ export function toSessionEntries(entries: readonly SessionEntry[], maxInlineByte
 /**
  * Build the transcript one client asked for.
  *
- * A client resumes with the pair it already holds: the entry shapes version and the last entry id.
- * The server answers `mode: "appended"` with the entries that follow that id while the version
- * matches, and `mode: "full"` when either half is missing or stale. An appended slice can be empty:
- * branch navigation moves `leafId` without appending an entry.
+ * The server answers `mode: "appended"` with the entries that follow the client's cursor while the
+ * version matches, and `mode: "full"` when either half is missing or stale. An appended slice can be
+ * empty: branch navigation moves `leafId` without appending an entry. The log is append-only across
+ * branches, so an id that is still in it describes a position whichever branch the client read.
  *
- * The session log is append-only across branches, so an id that is still in the log always
- * describes a position in it, whichever branch the client was reading.
- *
- * A slice whose serialized size exceeds `maxInlineBytes` arrives as `entries: { mode: "fetch" }`;
- * the client then reads it from the transcript endpoint with the same cursor.
+ * A slice above `maxInlineBytes` arrives as `entries: { mode: "fetch" }` and the client reads it
+ * from the transcript endpoint with the same cursor.
  */
 export function toSessionTranscript(input: SessionTranscriptInput): SessionTranscript {
     const { entries, entriesVersion, leafId, query } = input;

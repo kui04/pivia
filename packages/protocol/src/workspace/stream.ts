@@ -14,22 +14,17 @@ export const CatalogSnapshotSchema = Type.Object(
     { additionalProperties: false },
 );
 
-/** Full session catalog, sent on connect and whenever the server rebuilds its view. */
 export type CatalogSnapshot = Static<typeof CatalogSnapshotSchema>;
 
 /**
  * One message of the live session catalog stream.
  *
- * The server sends one `catalog:snapshot` after the upgrade, then one `catalog:upsert` per created
- * or changed session and one `catalog:remove` per deleted one. A reconnect starts with a fresh
- * snapshot, so the stream needs no replay buffer or sequence numbers.
+ * The server sends one snapshot after the upgrade, then one `catalog:upsert` per created or changed
+ * session and one `catalog:remove` per deleted one. A reconnect starts with a fresh snapshot, so the
+ * stream needs no replay buffer or sequence numbers.
  *
- * A row travels whole: `catalog:upsert` repeats every summary field, so the client replaces the
- * row instead of merging a patch. A summary is small enough that patches would only add a second
- * place for the reducer to go wrong.
- *
- * A catalog that nobody touches sends nothing, so the server also sends a `heartbeat` every
- * interval; a client that receives nothing reconnects for a fresh snapshot.
+ * A row travels whole: `catalog:upsert` repeats every summary field, so the client replaces the row
+ * instead of merging a patch.
  */
 export const CatalogMessageSchema = Type.Union([
     Type.Object(
@@ -59,11 +54,7 @@ export const CatalogMessageSchema = Type.Union([
 /** One message of the live session catalog stream. */
 export type CatalogMessage = Static<typeof CatalogMessageSchema>;
 
-/**
- * One message a client may send on the catalog stream.
- *
- * The stream carries no requests, so a client only reports that it is still connected.
- */
+/** One message a client may send on the catalog stream: it reports that it is still connected. */
 export const CatalogClientMessageSchema = Type.Union([HeartbeatMessageSchema]);
 
 /** One message a client may send on the catalog stream. */

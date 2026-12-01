@@ -17,14 +17,10 @@ type MessageUpdate = Extract<EventMessage["event"], { type: "message_update" }>;
 /**
  * Messages waiting for one session client, merged as far as a display can tell.
  *
- * A model streams text as one update per token, and a client that renders at 60 Hz cannot use more
- * than one update per frame. Two merges are lossless:
- *
- * - consecutive deltas of the same block concatenate into one delta;
- * - consecutive `session:state` messages keep only the last, because each carries the full state.
- *
- * Every other message is appended, so the list keeps the server's order. Merging happens at the
- * tail only, which keeps one delta O(1).
+ * A model streams one update per token and a client renders at 60 Hz, so two merges are lossless:
+ * consecutive deltas of the same block concatenate, and consecutive `session:state` messages keep
+ * only the last, because each one is complete. Every other message is appended in server order, and
+ * merging only ever touches the tail.
  */
 export class SessionPending implements PendingMessages<SessionMessage> {
     get size(): number {

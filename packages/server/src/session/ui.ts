@@ -33,15 +33,13 @@ type WidgetFactory = (...args: never[]) => unknown;
 /**
  * Extension UI context of one session runtime.
  *
- * It follows Pi's RPC mode rather than its terminal mode. Dialogs wait for a client answer and
- * resolve with their default when the extension aborts, the timeout expires, or the session is
- * replaced. The one-way calls become messages that the client applies itself. The members that
- * render terminal components do nothing, because no client can hold a TUI component; `ctx.ui.theme`
- * is the one member left out, because a theme is a TUI object with no server-side meaning.
+ * It follows Pi's RPC mode, not its terminal mode: dialogs wait for a client answer and resolve with
+ * their default when the extension aborts, the timeout expires, or the session is replaced. Members
+ * that render terminal components do nothing, and `ctx.ui.theme` is left out because a theme is a
+ * TUI object with no server-side meaning.
  *
  * Chrome set through `setStatus`, `setWidget`, and `setTitle` is kept, so a client that attaches
- * later still sees it. {@link reset} drops it when the runtime replaces the session: it belonged to
- * the previous session or to the previous extension set.
+ * later still sees it; {@link reset} drops it when the runtime replaces the session.
  */
 export class SessionUiBridge {
     /** The context the runtime binds its extensions with. */

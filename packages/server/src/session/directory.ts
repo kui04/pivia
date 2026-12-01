@@ -23,17 +23,13 @@ export interface SessionRoot {
  * Resolve the session root the way Pi does.
  *
  * Pi resolves `--session-dir`, then `PI_CODING_AGENT_SESSION_DIR` (normalized), then the
- * `sessionDir` setting, then `<agent dir>/sessions`. This server has no such flag, so the order
- * starts at the environment variable. An empty value counts as unset, while a value that is set
- * but unusable, such as one holding only spaces, still wins; the Pi CLI behaves the same way, and a
- * broken configuration should fail the same way instead of silently reading another directory.
+ * `sessionDir` setting, then `<agent dir>/sessions`; this server has no flag, so the order starts at
+ * the environment variable. An empty value counts as unset, while a set but unusable one still
+ * wins, as in the Pi CLI.
  *
- * `SessionManager.listAll()` reads neither the variable nor the setting: it always scans
- * `<agent dir>/sessions` unless it is handed a directory. Passing the resolved directory
- * explicitly is therefore the only way to list exactly the sessions the Pi CLI would list.
- *
- * `watchDir` is always concrete because a watcher needs a path even when the SDK keeps its own
- * default.
+ * `SessionManager.listAll()` reads neither source, so the resolved directory must be passed
+ * explicitly to list exactly the sessions the Pi CLI would list. `watchDir` is always concrete,
+ * because a watcher needs a path even when the SDK keeps its own default.
  */
 export function resolveSessionRoot(cwd: string): SessionRoot {
     const envDir = process.env[ENV_SESSION_DIR];

@@ -43,8 +43,8 @@ export type PathParams<TPattern extends string> = {
 /**
  * Parameter schema of a route pattern.
  *
- * The mapped shape rejects a descriptor whose `params` schema does not declare every `:name` of
- * its own path, so a handler can never read `request.params.id` from a `:sessionId` route.
+ * The mapped shape rejects a descriptor whose `params` schema does not declare every `:name` of its
+ * own path.
  */
 export type PathParamSchema<TPattern extends string> = [PathParamName<TPattern>] extends [never]
     ? TObject<TProperties>
@@ -96,10 +96,8 @@ export function buildEndpointUrl<TPattern extends string>(
 }
 
 /**
- * Type-check a route descriptor and keep its literal type.
- *
- * The literal type is what lets Fastify infer handler types from `schema` and what lets the web
- * client check path parameters at the call site.
+ * Type-check a route descriptor and keep its literal type, which is what lets Fastify infer handler
+ * types and the web client check path parameters at the call site.
  */
 export function defineHttpEndpoint<const TPattern extends string, const TEndpoint extends HttpEndpoint<TPattern>>(
     endpoint: { readonly path: TPattern } & TEndpoint,
@@ -107,12 +105,7 @@ export function defineHttpEndpoint<const TPattern extends string, const TEndpoin
     return endpoint;
 }
 
-/**
- * Type-check a WebSocket descriptor and keep its literal type.
- *
- * As with HTTP routes, the literal path type is what lets the client check path parameters and
- * query parameters at the call site.
- */
+/** Type-check a WebSocket descriptor and keep its literal path type, so the client can check parameters. */
 export function defineWsEndpoint<const TPattern extends string, const TEndpoint extends WsEndpoint<TPattern>>(
     endpoint: { readonly path: TPattern } & TEndpoint,
 ): TEndpoint {

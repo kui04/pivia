@@ -51,17 +51,12 @@ export interface QueueRecovery<TMessage> {
 /**
  * Write one client's pending messages at a display cadence, and stop while it is behind.
  *
- * Two decisions live here instead of in every route: when a write may happen, and what happens to
- * a client that never catches up. Everything else is a policy the domain passes in.
+ * While the socket is not writable, one pass per frame looks again and writes nothing, so a slow
+ * client costs a timer rather than heap. A queue that still passes `maxQueuedMessages` is replaced
+ * by one `resync` on the next pass, and messages queued after that drop are discarded too, because
+ * a snapshot built later already contains their effect.
  *
- * While the socket reports `writable: false`, one pass per frame checks the backlog again and
- * writes nothing, so a slow client costs a timer rather than heap. A queue that still passes
- * `maxQueuedMessages` is replaced by one `resync` message on the next pass; the messages queued
- * after that drop are discarded too, because a snapshot built later already contains their effect
- * and replaying them would move the client backwards.
- *
- * `close` and `dispose` both end the queue for good. They differ only in what happens to the
- * messages still waiting: `close` delivers them, `dispose` drops them.
+ * `close` delivers what still waits and `dispose` drops it; both end the queue for good.
  */
 export class OutboundQueue<TMessage> {
     readonly #channel: Sender<TMessage>;
@@ -119,12 +114,7 @@ export class OutboundQueue<TMessage> {
         this.#request();
     }
 
-    /**
-     * Write one message now, without waiting for a frame or for the client.
-     *
-     * A client that just connected renders from this message, and the queue has nothing ahead of
-     * it, so there is nothing to batch it with.
-     */
+    /** Write one message now, for a client that just connected and must not wait for a frame. */
     write(message: TMessage): void {
         if (this.#disposed) {
             return;

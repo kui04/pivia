@@ -7,25 +7,19 @@ import { Value } from "typebox/value";
 /**
  * Runtime facts of one session that no session file can describe.
  *
- * A row is projected from disk, so the two fields that describe the live runtime are missing there;
- * the registry reports them, and the catalog merges them into the row it shows.
+ * The registry reports them and the catalog merges them into the row it projects from disk.
  */
 export type SessionRuntimeFacts = Pick<SessionSummary, "attachedClients" | "runtimeState">;
 
 /**
  * Project one SDK `SessionInfo` row onto the catalog summary.
  *
- * Returns `null` when the header id cannot travel on the wire. The protocol id pattern mirrors
- * `assertValidSessionId`, and an old or hand-edited session file can still hold something else;
- * skipping that row costs one list entry, while letting it through would fail the whole snapshot
- * at serialization time.
+ * Returns `null` when the header id cannot travel: the protocol pattern mirrors
+ * `assertValidSessionId`, and one bad row must not fail the whole snapshot at serialization time.
+ * A timestamp that did not parse falls back to the last modification, then to the epoch, so a row
+ * never carries `NaN`, which JSON turns into `null`.
  *
- * The SDK reports a session's creation time from its header. A file whose timestamp did not parse
- * falls back to its last modification, then to the epoch, so a row never carries `NaN`, which JSON
- * would turn into `null` and the client schema would reject.
- *
- * `runtimeState` and `attachedClients` are runtime facts that no file can describe; a session with
- * no live runtime is idle and unattached. The catalog replaces both from the registry.
+ * `runtimeState` and `attachedClients` are placeholders that the catalog replaces from the registry.
  */
 export function toSessionSummary(info: SessionInfo): null | SessionSummary {
     if (!Value.Check(SessionIdSchema, info.id)) {
