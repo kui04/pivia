@@ -1,0 +1,20 @@
+{
+    "extends": "../../tsconfig.base.json",
+    "compilerOptions": {
+        "target": "ES2024",
+        "lib": ["ES2024", "DOM", "DOM.Iterable"],
+        "module": "preserve",
+        "moduleResolution": "bundler",
+        "jsx": "react-jsx",
+        "useDefineForClassFields": true,
+        "noEmit": true,
+        "allowImportingTsExtensions": true,
+        "types": ["vite/client"],
+        "paths": {
+            "@/*": ["./src/*"],
+            "@components": ["./src/shared/components/index.ts"],
+            "@components/*": ["./src/shared/components/*"]
+        }
+    },
+    "include": ["src", ".storybook/preview.ts"]
+}

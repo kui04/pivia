@@ -1,0 +1,405 @@
+/*
+ * The single toast stack of the app: a fixed live region in one corner.
+ *
+ * The markup this file styles (Base UI renders all of it). A state that differs only by an
+ * attribute value shares one node. The provider's position reaches the viewport and every
+ * toast as data-position, one token per axis (top or bottom, then -left, -right or -center):
+ *
+ *   .viewport                                             Base UI Toast.Viewport, the fixed live region
+ *   ├─ &[data-position^="top"], &[data-position^="bottom"]
+ *   ├─ &[data-position$="-left"], &[data-position$="-right"]
+ *   ├─ &[data-position$="-center"]
+ *   └─ .toast                                            Base UI Toast.Root, one per message
+ *       ├─ &[data-position^="top"], &[data-position^="bottom"]
+ *       ├─ &[data-starting-style], &[data-ending-style]   the slide in and out
+ *       ├─ &[data-position^="top"][data-starting-style]
+ *       ├─ &[data-position^="top"][data-ending-style]     the mirrored slide of a top stack
+ *       ├─ &[data-ending-style][data-swipe-direction]     up, down, left and right exits
+ *       ├─ &[data-expanded]                               the expanded stack
+ *       ├─ &[data-limited]                                over the stack limit
+ *       ├─ &[data-type]                                   info, success, warning and error
+ *       ├─ &::after                                       the swipe gap below the toast
+ *       ├─ &[data-position^="top"]::after                 the same gap above a top stack
+ *       ├─ &:focus-visible                                the ring of the front toast
+ *       └─ .content                                       Base UI Toast.Content, the message's only child
+ *           ├─ &[data-behind], &[data-expanded]           a row that slides behind the front toast
+ *           ├─ &[data-behind]:not([data-expanded])        hides its close button
+ *           ├─ .statusIcon                                the icon of a typed toast, on the close button's line
+ *           ├─ .text                                      the title, the body and the action
+ *           │   ├─ .title, .description                   no margin, the content owns the gaps
+ *           │   ├─ .title                                 Base UI Toast.Title
+ *           │   ├─ .description                           Base UI Toast.Description
+ *           │   └─ .action                                Base UI Toast.Action, hover, press and focus
+ *           └─ .close                                     Base UI Toast.Close, hover, press and focus
+ *   .contentWithoutIcon                                   the same element as .content, when no icon is drawn
+ *   └─ .text                                              reserves the close button's width
+ *
+ * The `--toast-*` names below that do not carry the `stack` infix are Base UI's: the library writes the
+ * index, the offsets, the height and the swipe movement onto the root, so those names stay. Local stack
+ * variables use the `--toast-stack-*` prefix so they cannot collide with them.
+ */
+.viewport {
+    --toast-stack-width: 22.5rem;
+    --toast-stack-gap: var(--space-12);
+    --toast-stack-peek: var(--space-12);
+    --toast-stack-inset: var(--space-16);
+
+    position: fixed;
+    z-index: var(--z-toast);
+    width: min(calc(100vw - var(--space-32)), var(--toast-stack-width));
+    margin: 0;
+    outline: none;
+    pointer-events: none;
+
+    &[data-position^="bottom"] {
+        inset-block-start: auto;
+        inset-block-end: calc(var(--toast-stack-inset) + env(safe-area-inset-bottom, 0px));
+    }
+
+    &[data-position^="top"] {
+        inset-block-start: calc(var(--toast-stack-inset) + env(safe-area-inset-top, 0px));
+        inset-block-end: auto;
+    }
+
+    &[data-position$="-left"] {
+        inset-inline-start: calc(var(--toast-stack-inset) + env(safe-area-inset-left, 0px));
+        inset-inline-end: auto;
+    }
+
+    &[data-position$="-right"] {
+        inset-inline-start: auto;
+        inset-inline-end: calc(var(--toast-stack-inset) + env(safe-area-inset-right, 0px));
+    }
+
+    &[data-position$="-center"] {
+        inset-inline-start: 0;
+        inset-inline-end: 0;
+        margin-inline: auto;
+    }
+
+    @media (min-width: 500px) {
+        & {
+            --toast-stack-inset: var(--space-24);
+        }
+    }
+
+    .toast {
+        --toast-stack-scale: calc(max(0, 1 - (var(--toast-index) * 0.1)));
+        --toast-stack-shrink: calc(1 - var(--toast-stack-scale));
+        --toast-stack-local-height: var(--toast-frontmost-height, var(--toast-height));
+        --toast-stack-accent: var(--color-outline-variant);
+
+        position: absolute;
+        z-index: calc(1000 - var(--toast-index));
+        inset-inline: 0;
+        width: 100%;
+        height: var(--toast-stack-local-height);
+        border: var(--border-width) solid var(--color-outline-variant);
+        border-radius: var(--shape-corner-medium);
+        background-color: var(--color-surface-container-high);
+        color: var(--color-on-surface);
+        box-shadow: var(--elevation-3);
+        cursor: default;
+        pointer-events: auto;
+        transform-origin: center;
+        transition:
+            transform var(--motion-duration-spatial-default) var(--motion-easing-standard),
+            opacity var(--motion-duration-effects-slow) var(--motion-easing-standard),
+            height var(--motion-duration-spatial-fast) var(--motion-easing-standard);
+
+        &[data-position^="bottom"] {
+            --toast-stack-local-offset-y: calc(
+                (var(--toast-offset-y) * -1) + (var(--toast-index) * var(--toast-stack-gap) * -1) +
+                    var(--toast-swipe-movement-y)
+            );
+
+            inset-block-start: auto;
+            inset-block-end: 0;
+            transform-origin: bottom center;
+            transform: translateX(var(--toast-swipe-movement-x))
+                translateY(
+                    calc(
+                        var(--toast-swipe-movement-y) - (var(--toast-index) * var(--toast-stack-peek)) -
+                            (var(--toast-stack-shrink) * var(--toast-stack-local-height))
+                    )
+                )
+                scale(var(--toast-stack-scale));
+        }
+
+        &[data-position^="top"] {
+            --toast-stack-local-offset-y: calc(
+                var(--toast-offset-y) + (var(--toast-index) * var(--toast-stack-gap)) + var(--toast-swipe-movement-y)
+            );
+
+            inset-block-start: 0;
+            inset-block-end: auto;
+            transform-origin: top center;
+            transform: translateX(var(--toast-swipe-movement-x))
+                translateY(
+                    calc(
+                        var(--toast-swipe-movement-y) + (var(--toast-index) * var(--toast-stack-peek)) +
+                            (var(--toast-stack-shrink) * var(--toast-stack-local-height))
+                    )
+                )
+                scale(var(--toast-stack-scale));
+        }
+
+        /* The viewport expands the stack on hover or keyboard focus. */
+        &[data-expanded] {
+            height: var(--toast-height);
+            transform: translateX(var(--toast-swipe-movement-x)) translateY(var(--toast-stack-local-offset-y));
+        }
+
+        &[data-starting-style] {
+            transform: translateY(150%);
+        }
+
+        &[data-position^="top"][data-starting-style] {
+            transform: translateY(-150%);
+        }
+
+        &[data-ending-style] {
+            opacity: 0;
+            transform: translateY(150%);
+        }
+
+        &[data-position^="top"][data-ending-style] {
+            transform: translateY(-150%);
+        }
+
+        &[data-limited] {
+            opacity: 0;
+        }
+
+        /* A swipe leaves in the direction the pointer moved, not from the stack position. */
+        &[data-ending-style][data-swipe-direction="up"] {
+            transform: translateY(calc(var(--toast-swipe-movement-y) - 150%));
+        }
+
+        &[data-ending-style][data-swipe-direction="down"] {
+            transform: translateY(calc(var(--toast-swipe-movement-y) + 150%));
+        }
+
+        &[data-ending-style][data-swipe-direction="left"] {
+            transform: translateX(calc(var(--toast-swipe-movement-x) - 150%))
+                translateY(var(--toast-stack-local-offset-y));
+        }
+
+        &[data-ending-style][data-swipe-direction="right"] {
+            transform: translateX(calc(var(--toast-swipe-movement-x) + 150%))
+                translateY(var(--toast-stack-local-offset-y));
+        }
+
+        &::after {
+            position: absolute;
+            inset-block-start: 100%;
+            inset-inline: 0;
+            height: calc(var(--toast-stack-gap) + var(--border-width));
+            content: "";
+        }
+
+        &[data-position^="top"]::after {
+            inset-block-start: auto;
+            inset-block-end: 100%;
+        }
+
+        &[data-type="info"] {
+            --toast-stack-accent: var(--color-info);
+        }
+
+        &[data-type="success"] {
+            --toast-stack-accent: var(--color-success);
+        }
+
+        &[data-type="warning"] {
+            --toast-stack-accent: var(--color-warning);
+        }
+
+        &[data-type="error"] {
+            --toast-stack-accent: var(--color-error);
+        }
+
+        &:focus-visible {
+            outline: var(--border-width-strong) solid var(--color-primary);
+            outline-offset: calc(-1 * var(--border-width-strong));
+        }
+
+        .content {
+            position: relative;
+            max-height: 100%;
+            padding: var(--space-12);
+            overflow: hidden;
+            transition: opacity var(--motion-duration-effects-default) var(--motion-easing-standard);
+
+            &[data-behind] {
+                opacity: 0;
+            }
+
+            &[data-expanded] {
+                opacity: 1;
+            }
+
+            /* A visible close button must not be focusable or announced while it is behind the front toast. */
+            &[data-behind]:not([data-expanded]) .close {
+                visibility: hidden;
+            }
+
+            /*
+             * The icon takes the close button's 24px line, so both glyphs share one centre. Dropping
+             * only the start padding keeps this glyph flush with the title edge.
+             */
+            .statusIcon {
+                --icon-padding-inline-start: 0;
+
+                display: flex;
+                flex: none;
+                width: fit-content;
+                color: var(--toast-stack-accent);
+            }
+
+            .text {
+                display: flex;
+                flex-direction: column;
+                gap: var(--space-4);
+                min-width: 0;
+
+                .title,
+                .description {
+                    margin: 0;
+                    overflow-wrap: anywhere;
+                }
+
+                .title {
+                    color: var(--color-on-surface);
+                    font-family: var(--font-sans);
+                    font-size: var(--type-subtitle-size);
+                    font-weight: var(--type-subtitle-weight);
+                    line-height: var(--type-subtitle-line-height);
+                    letter-spacing: var(--type-subtitle-tracking);
+                }
+
+                .description {
+                    color: var(--color-on-surface-variant);
+                    font-family: var(--font-sans);
+                    font-size: var(--type-body-size);
+                    font-weight: var(--type-body-weight);
+                    line-height: var(--type-body-line-height);
+                    letter-spacing: var(--type-body-tracking);
+                }
+
+                .action {
+                    align-self: flex-start;
+                    min-height: var(--space-32);
+                    margin-block-start: var(--space-8);
+                    padding-inline: var(--space-12);
+                    border: 0;
+                    border-radius: var(--shape-corner-small);
+                    background-color: var(--color-secondary-container);
+                    color: var(--color-on-secondary-container);
+                    cursor: pointer;
+                    font-family: var(--font-sans);
+                    font-size: var(--type-label-size);
+                    font-weight: var(--type-label-weight);
+                    line-height: var(--type-label-line-height);
+                    letter-spacing: var(--type-label-tracking);
+                    transition:
+                        background-color var(--motion-duration-effects-fast) var(--motion-easing-standard),
+                        color var(--motion-duration-effects-fast) var(--motion-easing-standard);
+
+                    @media (hover: hover) {
+                        &:hover {
+                            background-image: linear-gradient(var(--state-hover), var(--state-hover));
+                        }
+                    }
+
+                    &:active {
+                        background-image: linear-gradient(var(--state-pressed), var(--state-pressed));
+                    }
+
+                    &:focus-visible {
+                        outline: var(--border-width-strong) solid var(--color-primary);
+                        outline-offset: calc(-1 * var(--border-width-strong));
+                    }
+                }
+            }
+
+            .close {
+                position: absolute;
+                inset-block-start: var(--space-12);
+                inset-inline-end: var(--space-12);
+                display: inline-flex;
+                flex: none;
+                align-items: center;
+                justify-content: center;
+                width: var(--space-24);
+                height: var(--space-24);
+                padding: 0;
+                border: 0;
+                border-radius: var(--shape-corner-small);
+                background-color: transparent;
+                color: var(--color-on-surface-variant);
+                cursor: pointer;
+                transition:
+                    background-color var(--motion-duration-effects-fast) var(--motion-easing-standard),
+                    color var(--motion-duration-effects-fast) var(--motion-easing-standard);
+
+                @media (hover: hover) {
+                    &:hover {
+                        background-color: var(--state-hover);
+                        color: var(--color-on-surface);
+                    }
+                }
+
+                &:active {
+                    background-color: var(--state-pressed);
+                }
+
+                &:focus-visible {
+                    outline: var(--border-width-strong) solid var(--color-primary);
+                    outline-offset: calc(-1 * var(--border-width-strong));
+                }
+            }
+        }
+
+        @media (forced-colors: active) {
+            & {
+                border-color: CanvasText;
+                background-color: Canvas;
+                color: CanvasText;
+                box-shadow: none;
+            }
+
+            .content .text .description,
+            .content .text .action,
+            .content .close,
+            .content .statusIcon {
+                color: CanvasText;
+            }
+
+            &:focus-visible,
+            .content .text .action:focus-visible,
+            .content .close:focus-visible {
+                outline-color: Highlight;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            &,
+            .content,
+            .content .text .action,
+            .content .close {
+                transition: none;
+            }
+        }
+    }
+}
+
+/*
+ * The close button floats over the first line when no icon takes that space.
+ * Reserving its width keeps the title and body from sliding underneath it.
+ */
+.contentWithoutIcon {
+    .text {
+        padding-inline-end: calc(var(--space-24) + var(--space-8));
+    }
+}

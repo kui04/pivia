@@ -1,0 +1,200 @@
+/*
+ * Story styles demonstrating a parent layout composing an external sidebar beside SplitLayout.
+ *
+ *   .shell                     framed viewport hosting toolbar and workspace row
+ *   ├─ .toolbar                top status bar showing active panel count and sidebar toggle
+ *   │   └─ .toolbarTitle       muted panel count caption
+ *   └─ .bodyRow                parent layout placing an external sidebar next to SplitLayout
+ *       ├─ .sidebar            caller-owned sidebar with min-width constraint
+ *       │   ├─ .sidebarHint    instructional caption
+ *       │   └─ .itemList       draggable sample items
+ *       │       └─ .itemButton row that splits on click or docks on drag
+ *       └─ .splitArea          flex wrapper hosting SplitLayout
+ *
+ *   .demoCard                  example caller-defined panel chrome
+ *   ├─ &[data-focused="true"]  active accent border on the card header
+ *   ├─ .demoHeader             caller header with drag grip, title, and action buttons
+ *   │   ├─ .demoGrip           drag handle wired to meta.dragHandleProps
+ *   │   ├─ .demoTitle          truncated panel title
+ *   │   └─ .demoActions        split and close controls
+ *   └─ .demoBody               scrollable content area
+ *       ├─ .panelKind          uppercase kind badge
+ *       └─ .panelBodyText      body copy
+ */
+.shell {
+    --story-shell-height: 560px;
+    --story-sidebar-width: 220px;
+    --story-sidebar-min-width: 180px;
+
+    display: flex;
+    flex-direction: column;
+    block-size: var(--story-shell-height);
+    border: var(--border-width) solid var(--color-outline-variant);
+    border-radius: var(--shape-corner-small);
+    overflow: hidden;
+    background-color: var(--color-surface);
+
+    .toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-8);
+        padding: var(--space-8) var(--space-12);
+        border-block-end: var(--border-width) solid var(--color-outline-variant);
+        background-color: var(--color-surface-container);
+
+        .toolbarTitle {
+            margin-inline-end: auto;
+            color: var(--color-on-surface-variant);
+            font-size: var(--type-caption-size);
+            font-weight: var(--type-caption-weight);
+            line-height: var(--type-caption-line-height);
+        }
+    }
+
+    .bodyRow {
+        display: flex;
+        flex: 1;
+        min-block-size: 0;
+        min-inline-size: 0;
+
+        .sidebar {
+            display: flex;
+            flex-direction: column;
+            gap: var(--space-8);
+            flex: none;
+            inline-size: var(--story-sidebar-width);
+            min-inline-size: var(--story-sidebar-min-width);
+            padding: var(--space-12);
+            border-inline-end: var(--border-width) solid var(--color-outline-variant);
+            background-color: var(--color-surface-container);
+
+            .sidebarHint {
+                margin: 0;
+                color: var(--color-on-surface-variant);
+                font-size: var(--type-caption-size);
+                line-height: var(--type-caption-line-height);
+            }
+
+            .itemList {
+                display: flex;
+                flex-direction: column;
+                gap: var(--space-4);
+
+                .itemButton {
+                    display: flex;
+                    align-items: center;
+                    justify-content: space-between;
+                    padding: var(--space-6) var(--space-8);
+                    border: var(--border-width) solid var(--color-outline-variant);
+                    border-radius: var(--shape-corner-extra-small);
+                    background-color: var(--color-surface);
+                    color: var(--color-on-surface);
+                    font-size: var(--type-label-size);
+                    font-weight: var(--type-label-weight);
+                    text-align: start;
+                    cursor: grab;
+
+                    @media (hover: hover) {
+                        &:hover {
+                            background-color: var(--state-hover);
+                        }
+                    }
+
+                    &:focus-visible {
+                        outline: var(--border-width-strong) solid var(--color-primary);
+                        outline-offset: var(--space-2);
+                    }
+                }
+            }
+        }
+
+        .splitArea {
+            display: flex;
+            flex: 1;
+            min-block-size: 0;
+            min-inline-size: 0;
+        }
+    }
+}
+
+.demoCard {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-inline-size: 0;
+    min-block-size: 0;
+
+    .demoHeader {
+        display: flex;
+        align-items: center;
+        gap: var(--space-6);
+        min-block-size: var(--space-32);
+        padding-block: var(--space-4);
+        padding-inline: var(--space-8);
+        border-block-end: var(--border-width) solid var(--color-outline-variant);
+        background-color: var(--color-surface-container);
+        color: var(--color-on-surface-variant);
+
+        .demoGrip {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: var(--space-2);
+            border-radius: var(--shape-corner-extra-small);
+            cursor: grab;
+            touch-action: none;
+            -webkit-user-select: none;
+            user-select: none;
+
+            @media (hover: hover) {
+                &:hover {
+                    background-color: var(--state-hover);
+                    color: var(--color-on-surface);
+                }
+            }
+        }
+
+        .demoTitle {
+            flex: 1;
+            min-inline-size: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            font-size: var(--type-label-size);
+            font-weight: var(--type-label-weight);
+        }
+
+        .demoActions {
+            display: inline-flex;
+            align-items: center;
+            gap: var(--space-2);
+        }
+    }
+
+    &[data-focused="true"] .demoHeader {
+        border-block-end-color: var(--color-primary);
+        color: var(--color-on-surface);
+    }
+
+    .demoBody {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-8);
+        padding: var(--space-16);
+
+        .panelKind {
+            color: var(--color-on-primary-container);
+            font-size: var(--type-caption-size);
+            font-weight: var(--type-caption-weight);
+            line-height: var(--type-caption-line-height);
+        }
+
+        .panelBodyText {
+            margin: 0;
+            color: var(--color-on-surface-variant);
+            font-size: var(--type-body-size);
+            line-height: var(--type-body-line-height);
+        }
+    }
+}

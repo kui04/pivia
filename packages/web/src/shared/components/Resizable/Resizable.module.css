@@ -1,0 +1,153 @@
+/*
+ * Resizable layout primitives wrapping react-resizable-panels.
+ *
+ * The markup this file styles:
+ *
+ *   :where(.group)                      flex group container managed by react-resizable-panels
+ *   ├─ &[data-collapse-animating="true"]  enables flex-grow transition while crossing collapse threshold
+ *   └─ > :where([data-panel])           direct child panel wrapper rendered by react-resizable-panels
+ *       ├─ &[data-collapsed="true"]     fades inner panel content out smoothly when collapsed
+ *       └─ > :where(.panel)             inner panel content wrapper (flex column, shrinks to 0)
+ *
+ *   :where(.panel)                      top-level inner content wrapper (zero ancestor specificity)
+ *
+ *   :where(.separator)                  1px divider between panels; expands visually on hover/focus/drag
+ *   ├─ &[aria-orientation="vertical" | "horizontal"]
+ *   ├─ &[data-separator="hover" | "active" | "disabled"]
+ *   ├─ &:focus-visible                  uses .indicator for high-contrast focus without edge clipping
+ *   └─ .indicator                       centered accent bar rendered over adjacent panels
+ */
+:where(.group) {
+    min-inline-size: 0;
+    min-block-size: 0;
+
+    &:is(:not([data-resizing]), [data-collapse-animating="true"]) > :where([data-panel]) {
+        transition: flex-grow var(--motion-duration-effects-default) var(--motion-easing-standard);
+    }
+
+    & > :where([data-panel]) > :where(.panel) {
+        transition: opacity var(--motion-duration-effects-fast) var(--motion-easing-standard);
+    }
+
+    & > :where([data-panel][data-collapsed="true"]) > :where(.panel) {
+        opacity: 0;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        &,
+        & > :where([data-panel]),
+        & > :where([data-panel]) > :where(.panel) {
+            transition: none;
+        }
+    }
+}
+
+:where(.panel) {
+    display: flex;
+    flex-direction: column;
+    min-inline-size: 0;
+    min-block-size: 0;
+}
+
+:where(.separator) {
+    /* Component-specific values for the 3px active indicator and muted disabled divider. */
+    --separator-indicator-size: 3px;
+    --separator-disabled-opacity: 0.6;
+
+    position: relative;
+    z-index: 1;
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--color-outline-variant);
+    transition: background-color var(--motion-duration-effects-fast) var(--motion-easing-standard);
+
+    &[aria-orientation="vertical"] {
+        inline-size: var(--border-width);
+        block-size: 100%;
+    }
+
+    &[aria-orientation="horizontal"] {
+        inline-size: 100%;
+        block-size: var(--border-width);
+    }
+
+    /*
+     * Native outline clips against overflow-hidden group bounds; .indicator provides the >= 3:1
+     * contrast focus mark inside the separator bounds instead.
+     */
+    &:focus-visible {
+        outline: none;
+    }
+
+    &[data-separator="disabled"] {
+        background-color: var(--color-outline-variant);
+        opacity: var(--separator-disabled-opacity);
+    }
+
+    .indicator {
+        position: absolute;
+        z-index: 2;
+        pointer-events: none;
+        border-radius: var(--shape-corner-full);
+        background-color: var(--color-primary);
+        opacity: 0;
+        transition:
+            opacity var(--motion-duration-effects-fast) var(--motion-easing-standard),
+            transform var(--motion-duration-effects-fast) var(--motion-easing-standard);
+    }
+
+    &[aria-orientation="vertical"] .indicator {
+        inset-block: 0;
+        inset-inline-start: 50%;
+        inline-size: var(--separator-indicator-size);
+        transform: translateX(-50%) scaleX(0.5);
+    }
+
+    &[aria-orientation="horizontal"] .indicator {
+        inset-inline: 0;
+        inset-block-start: 50%;
+        block-size: var(--separator-indicator-size);
+        transform: translateY(-50%) scaleY(0.5);
+    }
+
+    &[data-separator="hover"]:not([data-separator="disabled"]),
+    &[data-separator="active"]:not([data-separator="disabled"]),
+    &:focus-visible:not([data-separator="disabled"]) {
+        background-color: var(--color-primary);
+
+        .indicator {
+            opacity: 1;
+        }
+    }
+
+    &[aria-orientation="vertical"][data-separator="hover"]:not([data-separator="disabled"]) .indicator,
+    &[aria-orientation="vertical"][data-separator="active"]:not([data-separator="disabled"]) .indicator,
+    &[aria-orientation="vertical"]:focus-visible:not([data-separator="disabled"]) .indicator {
+        transform: translateX(-50%) scaleX(1);
+    }
+
+    &[aria-orientation="horizontal"][data-separator="hover"]:not([data-separator="disabled"]) .indicator,
+    &[aria-orientation="horizontal"][data-separator="active"]:not([data-separator="disabled"]) .indicator,
+    &[aria-orientation="horizontal"]:focus-visible:not([data-separator="disabled"]) .indicator {
+        transform: translateY(-50%) scaleY(1);
+    }
+
+    @media (forced-colors: active) {
+        & {
+            background-color: CanvasText;
+        }
+
+        .indicator {
+            background-color: Highlight;
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        &,
+        .indicator {
+            transition: none;
+        }
+    }
+}

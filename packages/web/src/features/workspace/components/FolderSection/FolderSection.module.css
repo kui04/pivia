@@ -1,0 +1,170 @@
+/*
+ * Collapsible working directory group in the workspace sidebar.
+ *
+ * Shares the 32px row height, 8px horizontal inset, and single animated `--folder-hover-tint`
+ * scheme with SessionRow so the hover layer aligns along the same edge and `.createAction`
+ * fades over the trailing label edge without double-tinting.
+ *
+ *   .section                           Collapsible root (<section>)
+ *   ├─ .headingRow                     sticky header row holding .heading and optional .createAction
+ *   │   ├─ .heading                    full-width heading wrapping .toggle
+ *   │   ├─ .createAction               overlay 1-click new-session IconButton (or busy LoadingIndicator)
+ *   │   ├─ &:has(:focus-visible) / &[data-creating="true"]
+ *   │   ├─ @media (hover: hover) / @media (hover: none)
+ *   │   └─ @media (forced-colors: active) / @media (prefers-reduced-motion: reduce)
+ *   └─ .list                           ul inside CollapsiblePanel holding SessionRow items
+ *
+ * Top-level component classes keep one class of specificity:
+ *
+ *   .toggle                            CollapsibleTrigger inside .heading
+ *   └─ .label
+ *   .folder                            flush Icon inside .toggle
+ *   .createButton                      IconButton for creating a session in this folder
+ */
+@property --folder-hover-tint {
+    syntax: "<number>";
+    inherits: true;
+    initial-value: 0;
+}
+
+.section {
+    display: flex;
+    flex-direction: column;
+    padding-block-end: var(--space-8);
+
+    .headingRow {
+        --row-inset: var(--space-8);
+        --actions-fade: var(--space-12);
+        --row-base: var(--color-surface-container);
+        --folder-hover-tint: 0;
+        --row-overlay: color-mix(in srgb, var(--state-hover) calc(var(--folder-hover-tint) * 100%), transparent);
+
+        position: sticky;
+        z-index: 1;
+        inset-block-start: 0;
+        display: flex;
+        align-items: center;
+        padding-block-end: var(--space-4);
+        background-color: var(--row-base);
+        transition: --folder-hover-tint var(--motion-duration-effects-fast) var(--motion-easing-standard);
+
+        .heading {
+            flex: 1;
+            min-inline-size: 0;
+            margin: 0;
+        }
+
+        &:has(.toggle:active:not(:disabled)) {
+            --row-overlay: var(--state-pressed);
+        }
+
+        .createAction {
+            position: absolute;
+            inset-block-start: calc((100% - var(--space-4)) / 2);
+            inset-inline-end: var(--row-inset);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-inline-size: calc(var(--space-24) + var(--actions-fade));
+            min-block-size: var(--space-24);
+            padding-inline-start: var(--actions-fade);
+            background-color: var(--row-base);
+            background-image: linear-gradient(var(--row-overlay), var(--row-overlay));
+            mask-image: linear-gradient(to right, transparent, black var(--actions-fade));
+            opacity: 0;
+            pointer-events: none;
+            transform: translateY(-50%);
+            transition: opacity var(--motion-duration-effects-fast) var(--motion-easing-standard);
+        }
+
+        &:has(:focus-visible) .createAction,
+        &[data-creating="true"] .createAction {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        @media (hover: hover) {
+            &:hover:has(.toggle:not(:disabled)) {
+                --folder-hover-tint: 1;
+            }
+
+            &:hover .createAction {
+                opacity: 1;
+                pointer-events: auto;
+            }
+        }
+
+        @media (hover: none) {
+            .createAction {
+                opacity: 1;
+                pointer-events: auto;
+            }
+        }
+
+        @media (forced-colors: active) {
+            .createAction {
+                background: Canvas;
+                opacity: 1;
+                pointer-events: auto;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            transition: none;
+
+            .createAction {
+                transition: none;
+            }
+        }
+    }
+
+    .list {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-4);
+    }
+}
+
+.toggle {
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+    inline-size: 100%;
+    min-block-size: var(--space-32);
+    padding: var(--space-4) var(--row-inset);
+    border-radius: var(--shape-corner-small);
+    background-color: var(--row-overlay);
+    color: var(--color-on-surface-variant);
+    cursor: pointer;
+    text-align: start;
+
+    &:disabled {
+        cursor: default;
+    }
+
+    &:focus-visible {
+        outline: var(--border-width-strong) solid var(--color-primary);
+        outline-offset: calc(-1 * var(--border-width-strong));
+    }
+
+    .label {
+        flex: 1;
+        min-inline-size: 0;
+        padding-inline-end: var(--space-4);
+        overflow: hidden;
+        font-size: var(--type-label-size);
+        font-weight: var(--type-label-weight);
+        letter-spacing: var(--type-label-tracking);
+        line-height: var(--type-label-line-height);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+
+.folder {
+    --icon-padding-inline-start: 0;
+}
+
+.createButton {
+    color: var(--color-on-surface-variant);
+}

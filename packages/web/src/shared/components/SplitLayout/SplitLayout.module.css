@@ -1,0 +1,97 @@
+/*
+ * Generic multi-panel split container styles.
+ *
+ * The markup this file styles:
+ *
+ *   :where(.root)                      outer container filling available space
+ *   └─ &[data-dragging="true"]         keeps grabbing cursor across the container during drags
+ *
+ *   .leaf                              individual leaf slot inside SplitTree
+ *   └─ .dropOverlay[data-zone]         dock target preview shown while dragging over a leaf
+ *       ├─ .dropHint                   label badge naming the dock action
+ *       └─ @media (prefers-reduced-motion: reduce)
+ */
+:where(.root) {
+    display: flex;
+    flex: 1;
+    inline-size: 100%;
+    block-size: 100%;
+    min-inline-size: 0;
+    min-block-size: 0;
+    overflow: clip;
+    background-color: var(--color-surface);
+    color: var(--color-on-surface);
+
+    &[data-dragging="true"] {
+        cursor: grabbing;
+    }
+}
+
+.leaf {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    inline-size: 100%;
+    block-size: 100%;
+    min-inline-size: 0;
+    min-block-size: 0;
+
+    .dropOverlay {
+        position: absolute;
+        z-index: var(--z-overlay);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        pointer-events: none;
+        border: var(--border-width-strong) dashed var(--color-primary);
+        border-radius: var(--shape-corner-small);
+        background-color: var(--color-primary-container);
+        transition:
+            inset var(--motion-duration-effects-fast) var(--motion-easing-standard),
+            opacity var(--motion-duration-effects-fast) var(--motion-easing-standard);
+
+        &[data-zone="left"] {
+            inset-block: var(--space-4);
+            inset-inline: var(--space-4) 50%;
+        }
+
+        &[data-zone="right"] {
+            inset-block: var(--space-4);
+            inset-inline: 50% var(--space-4);
+        }
+
+        &[data-zone="top"] {
+            inset-block: var(--space-4) 50%;
+            inset-inline: var(--space-4);
+        }
+
+        &[data-zone="bottom"] {
+            inset-block: 50% var(--space-4);
+            inset-inline: var(--space-4);
+        }
+
+        &[data-zone="center"] {
+            inset: var(--space-4);
+        }
+
+        .dropHint {
+            padding: var(--space-4) var(--space-10);
+            border-radius: var(--shape-corner-full);
+            background-color: var(--color-surface-container);
+            border: var(--border-width) solid var(--color-primary);
+            color: var(--color-on-primary-container);
+            font-size: var(--type-caption-size);
+            font-weight: var(--type-caption-weight);
+            line-height: var(--type-caption-line-height);
+            letter-spacing: var(--type-caption-tracking);
+            box-shadow: var(--elevation-1);
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            & {
+                transition: none;
+            }
+        }
+    }
+}

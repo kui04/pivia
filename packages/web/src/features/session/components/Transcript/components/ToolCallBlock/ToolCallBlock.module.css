@@ -1,0 +1,273 @@
+/*
+ * Expanded tool invocation body pairing the left guide rail with a bounded card or preview.
+ *
+ *   .body
+ *   ├─ .rail
+ *   ├─ .previewStack
+ *   │   ├─ .previewNotices
+ *   │   ├─ .nestedCalls
+ *   │   │   ├─ .nestedCallList
+ *   │   │   │   └─ .nestedCallItem
+ *   │   │   │       ├─ .nestedCallRow
+ *   │   │   │       │   ├─ .nestedCallName
+ *   │   │   │       │   ├─ .nestedCallArgs
+ *   │   │   │       │   └─ .nestedCallMeta
+ *   │   │   │       └─ .nestedCallError
+ *   │   │   └─ .nestedCallsFooter
+ *   │   │       └─ .nestedCallsNote
+ *   │   └─ .card
+ *   ├─ .card[data-status]
+ *   │   ├─ .toolbar
+ *   │   ├─ .errorNote
+ *   │   ├─ .images
+ *   │   └─ .notices
+ *   ├─ .errorNote
+ *   ├─ .images
+ *   └─ .notices
+ *
+ *   .nestedCallIcon[data-status]
+ *   .previewScroll
+ *   .previewViewport
+ *   .nestedCallsScroll
+ *   .nestedCallsViewport
+ *   .nestedCallsContent
+ *   .image
+ */
+.body {
+    display: grid;
+    grid-template-columns: var(--space-16) minmax(0, 1fr);
+    column-gap: var(--space-8);
+    min-inline-size: 0;
+    padding-inline-start: var(--space-4);
+
+    .rail {
+        inline-size: var(--guide-line-width);
+        block-size: 100%;
+        justify-self: center;
+        background-color: var(--guide-line-color);
+        transform: var(--guide-line-scale);
+    }
+
+    .previewStack {
+        grid-column: 2;
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-8);
+        min-inline-size: 0;
+        margin-block: var(--space-4) var(--space-8);
+
+        .previewNotices,
+        .nestedCalls {
+            overflow: hidden;
+            border: var(--border-width) solid var(--color-outline-variant);
+            border-radius: var(--shape-corner-small);
+            background-color: var(--color-surface-container);
+        }
+
+        .nestedCalls {
+            .nestedCallList {
+                display: flex;
+                flex-direction: column;
+                gap: var(--space-4);
+                margin: 0;
+                padding: 0;
+                list-style: none;
+
+                .nestedCallItem {
+                    display: flex;
+                    flex-direction: column;
+                    gap: var(--space-2);
+                    min-inline-size: 0;
+
+                    .nestedCallRow {
+                        position: relative;
+                        display: flex;
+                        align-items: center;
+                        gap: var(--space-8);
+                        min-inline-size: 0;
+
+                        .nestedCallName {
+                            flex: none;
+                            color: var(--color-on-surface);
+                            font-family: var(--font-mono);
+                            font-size: var(--type-code-size);
+                            font-weight: var(--font-weight-medium);
+                            letter-spacing: var(--type-code-tracking);
+                            line-height: var(--type-code-line-height);
+                        }
+
+                        .nestedCallArgs {
+                            flex: 1;
+                            min-inline-size: 0;
+                            overflow: hidden;
+                            color: var(--color-on-surface-variant);
+                            font-family: var(--font-mono);
+                            font-size: var(--type-code-size);
+                            letter-spacing: var(--type-code-tracking);
+                            line-height: var(--type-code-line-height);
+                            text-overflow: ellipsis;
+                            white-space: nowrap;
+                        }
+
+                        .nestedCallName + .nestedCallMeta {
+                            margin-inline-start: auto;
+                        }
+
+                        .nestedCallMeta {
+                            flex: none;
+                            color: var(--color-on-surface-variant);
+                            font-size: var(--type-caption-size);
+                            font-weight: var(--type-caption-weight);
+                            font-variant-numeric: tabular-nums;
+                            font-feature-settings: "tnum" 1;
+                            letter-spacing: var(--type-caption-tracking);
+                            line-height: var(--type-caption-line-height);
+                        }
+                    }
+
+                    .nestedCallError {
+                        margin: 0;
+                        padding-inline-start: var(--space-24);
+                        color: var(--color-error);
+                        font-size: var(--type-body-size);
+                        letter-spacing: var(--type-body-tracking);
+                        line-height: var(--type-body-line-height);
+                        white-space: pre-wrap;
+                        overflow-wrap: anywhere;
+                    }
+                }
+            }
+
+            .nestedCallsFooter {
+                display: flex;
+                flex-direction: column;
+                gap: var(--space-2);
+                padding: var(--space-6) var(--space-12);
+
+                &:not(:first-child) {
+                    border-block-start: var(--border-width) solid var(--color-outline-variant);
+                }
+
+                .nestedCallsNote {
+                    margin: 0;
+                    color: var(--color-on-surface-variant);
+                    font-size: var(--type-body-size);
+                    font-variant-numeric: tabular-nums;
+                    font-feature-settings: "tnum" 1;
+                    letter-spacing: var(--type-body-tracking);
+                    line-height: var(--type-body-line-height);
+                }
+            }
+        }
+
+        .card {
+            margin-block: 0;
+        }
+    }
+
+    .card {
+        position: relative;
+        grid-column: 2;
+        min-inline-size: 0;
+        margin-block: var(--space-4) var(--space-8);
+        overflow: hidden;
+        border: var(--border-width) solid var(--color-outline-variant);
+        border-radius: var(--shape-corner-small);
+        background-color: var(--color-surface-container);
+
+        &[data-status="error"] {
+            border-color: color-mix(in srgb, var(--color-error) 45%, var(--color-outline-variant));
+        }
+
+        .toolbar {
+            position: absolute;
+            inset-block-start: var(--space-6);
+            inset-inline-end: var(--space-6);
+            z-index: 1;
+            display: flex;
+            align-items: center;
+            gap: var(--space-2);
+            padding: var(--space-2);
+            border: var(--border-width) solid var(--color-outline-variant);
+            border-radius: var(--shape-corner-extra-small);
+            background-color: var(--color-surface-container-high);
+        }
+
+        .errorNote {
+            margin-block-end: var(--space-8);
+        }
+
+        .images {
+            margin-block-start: var(--space-8);
+        }
+
+        .notices {
+            border-block-start: var(--border-width) solid var(--color-outline-variant);
+        }
+    }
+
+    .errorNote {
+        margin: 0;
+        color: var(--color-error);
+        font-size: var(--type-body-size);
+        letter-spacing: var(--type-body-tracking);
+        line-height: var(--type-body-line-height);
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+
+    .images {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-8);
+    }
+
+    .notices {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-2);
+        padding: var(--space-8) var(--space-12);
+    }
+}
+
+.nestedCallIcon {
+    flex: none;
+    inline-size: var(--space-16);
+    block-size: var(--space-16);
+    color: var(--color-on-surface-variant);
+
+    &[data-status="ok"] {
+        color: var(--color-success);
+    }
+
+    &[data-status="error"] {
+        color: var(--color-error);
+    }
+}
+
+.previewScroll {
+    min-inline-size: 0;
+    max-block-size: calc(var(--space-64) * 3.5);
+}
+
+.previewViewport {
+    max-block-size: calc(var(--space-64) * 3.5);
+}
+
+.nestedCallsScroll,
+.nestedCallsViewport {
+    min-inline-size: 0;
+    max-block-size: calc(var(--space-64) * 2.5);
+}
+
+.nestedCallsContent {
+    inline-size: 100%;
+    min-inline-size: 0 !important;
+    padding: var(--space-8) var(--space-12);
+}
+
+.image {
+    max-inline-size: 100%;
+    max-block-size: calc(var(--space-64) * 2.5);
+    border-radius: var(--shape-corner-extra-small);
+}

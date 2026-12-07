@@ -1,0 +1,24 @@
+/*
+ * Wrapped thumbnail row shared by prompts and extension messages.
+ *
+ *   .images
+ *   .imageTrigger
+ *   .image
+ */
+.images {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-8);
+}
+
+.imageTrigger {
+    border: var(--border-width) solid var(--color-outline-variant);
+    border-radius: var(--shape-corner-small);
+}
+
+.image {
+    max-inline-size: calc(var(--space-64) * 3);
+    max-block-size: calc(var(--space-64) * 3);
+    border-radius: var(--shape-corner-small);
+    object-fit: cover;
+}

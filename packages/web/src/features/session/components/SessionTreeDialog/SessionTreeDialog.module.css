@@ -1,0 +1,390 @@
+/*
+ * Streamlined Git-style modal dialog for inspecting, filtering, and branching a session tree.
+ *
+ *   .popup                                  Dialog popup override (--dialog-width: 44rem; --tree-row-height from TS)
+ *   ├─ .popupInner                          flex column containment inside Dialog max-block-size
+ *   ├─ .toolbar                             16px-padded row with 32px search input
+ *   │   └─ .searchField                     wrapper for search icon, input, and clear button
+ *   │       ├─ .searchIcon
+ *   │       ├─ .searchInput
+ *   │       └─ .clearSearch
+ *   └─ .viewport                            ScrollArea wrapping the swimlane tree canvas
+ *       ├─ .scrollViewport / .scrollContent overrides Base UI ScrollArea fit-content expansion
+ *       ├─ .treeCanvas
+ *       │   ├─ .svgLayer                    colored branch rails (.edge, .foldStub) + uniform circle nodes (.nodeDot)
+ *       │   └─ .rows -> .row                indented per row lane from left baseline; hover/long-press menu
+ *       │       ├─ .kindTag
+ *       │       ├─ .rowTitle
+ *       │       ├─ .labelChip -> .labelChipText
+ *       │       ├─ .labelChipEditing -> .labelHash, .labelPillInput
+ *       │       ├─ .headChip
+ *       │       ├─ .foldToggle
+ *       │       └─ .trailingSlot -> .timestamp, .rowActions -> .menuButton
+ *       └─ .emptyState                      shown when search matches no entries
+ */
+.popup {
+    --dialog-width: 44rem;
+    gap: 0;
+    padding: 0;
+    overflow: hidden;
+
+    .popupInner {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        min-block-size: 0;
+        max-block-size: inherit;
+        overflow: hidden;
+    }
+
+    .toolbar {
+        display: flex;
+        flex: none;
+        align-items: center;
+        padding: var(--space-16);
+        border-block-end: var(--border-width) solid var(--color-outline-variant);
+        background-color: var(--color-surface-container-high);
+
+        .searchField {
+            position: relative;
+            display: flex;
+            flex: 1 1 auto;
+            align-items: center;
+            min-inline-size: 0;
+
+            .searchIcon {
+                position: absolute;
+                inset-inline-start: var(--space-12);
+                color: var(--color-on-surface-variant);
+                pointer-events: none;
+            }
+
+            .searchInput {
+                inline-size: 100%;
+                block-size: var(--space-32);
+                min-block-size: var(--space-32);
+                padding-inline: calc(var(--space-12) + var(--space-16) + var(--space-8)) var(--space-32);
+                border-radius: var(--shape-corner-small);
+            }
+
+            .clearSearch {
+                position: absolute;
+                inset-inline-end: var(--space-6);
+            }
+        }
+    }
+
+    .viewport {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        min-block-size: 8rem;
+        max-block-size: min(28rem, 64dvh);
+        overflow: hidden;
+        background-color: var(--color-surface-container-high);
+    }
+
+    .scrollViewport {
+        flex: 1 1 auto;
+        block-size: auto;
+        max-block-size: inherit;
+        min-block-size: 0;
+        min-inline-size: 0;
+    }
+
+    .scrollContent {
+        inline-size: 100%;
+        /* Overrides Base UI ScrollAreaContent inline min-width: fit-content so row titles truncate. */
+        min-inline-size: 0 !important;
+    }
+
+    .treeCanvas {
+        position: relative;
+        inline-size: 100%;
+        padding-block: var(--space-8);
+        overflow: hidden;
+    }
+
+    .svgLayer {
+        position: absolute;
+        inset-block-start: var(--space-8);
+        inset-inline-start: 0;
+        pointer-events: none;
+    }
+
+    .edge {
+        fill: none;
+        stroke: var(--color-primary);
+        stroke-linecap: round;
+        stroke-width: 1.75;
+
+        &[data-tone="main"] {
+            stroke: var(--color-primary);
+            stroke-width: 2;
+        }
+
+        &[data-tone="branch-1"] {
+            stroke: var(--color-tertiary);
+        }
+
+        &[data-tone="branch-2"] {
+            stroke: var(--color-info);
+        }
+
+        &[data-tone="branch-3"] {
+            stroke: var(--color-success);
+        }
+    }
+
+    .foldStub {
+        fill: none;
+        stroke: var(--color-on-surface-variant);
+        stroke-dasharray: 2 2;
+        stroke-width: 1.5;
+
+        &[data-tone="branch-1"] {
+            stroke: var(--color-tertiary);
+        }
+
+        &[data-tone="branch-2"] {
+            stroke: var(--color-info);
+        }
+
+        &[data-tone="branch-3"] {
+            stroke: var(--color-success);
+        }
+    }
+
+    .nodeDot {
+        fill: var(--color-primary);
+
+        &[data-tone="branch-1"] {
+            fill: var(--color-tertiary);
+        }
+
+        &[data-tone="branch-2"] {
+            fill: var(--color-info);
+        }
+
+        &[data-tone="branch-3"] {
+            fill: var(--color-success);
+        }
+    }
+
+    .rows {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .row {
+        display: flex;
+        align-items: center;
+        gap: var(--space-8);
+        block-size: var(--tree-row-height, 36px);
+        padding-inline-end: var(--space-16);
+        color: var(--color-on-surface);
+        font-size: var(--type-body-size);
+        line-height: var(--type-body-line-height);
+        user-select: none;
+
+        &:hover,
+        &[data-menu-open="true"] {
+            background-color: var(--state-hover);
+        }
+
+        &:focus-visible {
+            outline: var(--border-width-strong) solid var(--color-primary);
+            outline-offset: calc(-1 * var(--border-width-strong));
+        }
+
+        .kindTag,
+        .labelChip,
+        .labelChipEditing,
+        .headChip,
+        .foldToggle {
+            display: inline-flex;
+            flex: none;
+            align-items: center;
+            justify-content: center;
+            block-size: var(--space-20);
+            padding-inline: var(--space-8);
+            border: var(--border-width) solid transparent;
+            border-radius: var(--shape-corner-full);
+            font-family: var(--font-sans);
+            font-size: var(--type-caption-size);
+            font-weight: var(--type-body-weight);
+            line-height: 1;
+            white-space: nowrap;
+        }
+
+        .kindTag {
+            background-color: var(--color-surface-container-highest);
+            color: var(--color-on-surface);
+
+            &[data-kind="user"] {
+                border-color: var(--color-primary);
+                background-color: var(--color-primary-container);
+            }
+
+            &[data-kind="error"] {
+                border-color: var(--color-error);
+                background-color: var(--color-error-container);
+            }
+        }
+
+        .rowTitle {
+            flex: 1;
+            min-inline-size: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .labelChip {
+            max-inline-size: 7.5rem;
+            border-color: var(--color-outline);
+            background-color: var(--color-surface-container-highest);
+            color: var(--color-on-surface);
+
+            .labelChipText {
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+        }
+
+        .labelChipEditing {
+            gap: 1px;
+            border-color: var(--color-primary);
+            background-color: var(--color-surface-container-highest);
+            color: var(--color-on-surface);
+
+            .labelHash {
+                color: var(--color-on-surface-variant);
+            }
+
+            .labelPillInput {
+                inline-size: auto;
+                min-inline-size: 3.5ch;
+                max-inline-size: 8rem;
+                padding: 0;
+                border: 0;
+                outline: none;
+                background-color: transparent;
+                color: var(--color-on-surface);
+                font-family: var(--font-sans);
+                font-size: var(--type-caption-size);
+                font-weight: var(--type-body-weight);
+                line-height: 1;
+                field-sizing: content;
+
+                &::placeholder {
+                    color: var(--color-on-surface-variant);
+                }
+            }
+        }
+
+        .headChip {
+            border-color: var(--color-primary);
+            background-color: var(--color-primary-container);
+            color: var(--color-on-surface);
+        }
+
+        .foldToggle {
+            gap: var(--space-2);
+            padding-inline: var(--space-6);
+            border-color: var(--color-outline-variant);
+            background-color: var(--color-surface-container-highest);
+            color: var(--color-on-surface-variant);
+            font-variant-numeric: tabular-nums;
+            cursor: pointer;
+
+            &:hover {
+                border-color: var(--color-outline);
+                color: var(--color-on-surface);
+            }
+        }
+
+        .trailingSlot {
+            position: relative;
+            display: inline-flex;
+            flex: none;
+            align-items: center;
+            justify-content: flex-end;
+            inline-size: 2.25rem;
+            block-size: var(--space-20);
+        }
+
+        .rowActions {
+            position: absolute;
+            inset: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: flex-end;
+            opacity: 0;
+
+            .menuButton {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                min-inline-size: var(--space-24);
+                block-size: var(--space-20);
+                padding-inline: var(--space-6);
+                border: var(--border-width) solid var(--color-outline-variant);
+                border-radius: var(--shape-corner-full);
+                background-color: var(--color-surface-container-highest);
+                color: var(--color-on-surface-variant);
+                cursor: pointer;
+
+                &:hover {
+                    border-color: var(--color-outline);
+                    color: var(--color-on-surface);
+                }
+
+                &:focus-visible {
+                    outline: var(--border-width-strong) solid var(--color-primary);
+                    outline-offset: calc(-1 * var(--border-width-strong));
+                }
+            }
+        }
+
+        .timestamp {
+            position: absolute;
+            inset: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: flex-end;
+            color: var(--color-on-surface-variant);
+            font-family: var(--font-mono);
+            font-size: var(--type-caption-size);
+            font-variant-numeric: tabular-nums;
+            line-height: 1;
+            pointer-events: none;
+        }
+
+        &:hover,
+        &:focus-within,
+        &[data-menu-open="true"] {
+            .rowActions {
+                opacity: 1;
+            }
+
+            .timestamp {
+                opacity: 0;
+            }
+        }
+    }
+
+    .emptyState {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: var(--space-8);
+        min-block-size: 12rem;
+        padding: var(--space-24);
+        color: var(--color-on-surface-variant);
+        text-align: center;
+    }
+}

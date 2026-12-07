@@ -1,0 +1,37 @@
+# Dependencies and build output
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Devenv
+.devenv*
+devenv.local.nix
+devenv.local.yaml
+.pre-commit-config.yaml
+
+# direnv
+.direnv/
+
+# Local files
+.env
+.env.local
+*.local
+
+# pi project configuration, generated from devenv.nix on shell entry
+.pi/mcp.json
+
+# OS
+.DS_Store
+
+# Editor
+.vscode/
+
+# Storybook
+*storybook.log
+storybook-static
+
+# Skills
+.agents/skills/
+
+# Temporary files
+*.tmp.*
