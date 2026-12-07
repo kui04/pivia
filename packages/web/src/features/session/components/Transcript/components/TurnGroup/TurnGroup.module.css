@@ -11,6 +11,7 @@
  *       └─ .replyBody
  *
  *   .icon
+ *   .glyph                   passed to LoadingIndicator inside .icon; inherits the icon color
  *   .footerNotice
  *   .markdown
  */
@@ -65,6 +66,10 @@
 .icon {
     flex: none;
     color: var(--color-on-surface-variant);
+}
+
+.glyph {
+    color: inherit;
 }
 
 .footerNotice {

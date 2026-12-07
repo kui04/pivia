@@ -11,6 +11,7 @@ const KINDS: readonly { kind: LoadingIndicatorKind; name: string }[] = [
     { kind: "bash", name: "bash" },
     { kind: "tool", name: "tool" },
     { kind: "read", name: "read" },
+    { kind: "assistant", name: "assistant" },
     { kind: "write", name: "write" },
     { kind: "edit", name: "edit" },
     { kind: "grep", name: "grep" },

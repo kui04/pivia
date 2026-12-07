@@ -1,5 +1,5 @@
-import { Icon, Markdown } from "@components";
-import { AlertTriangle, Ban, CircleAlert, type LucideIcon, MessageSquareText } from "lucide-react";
+import { Icon, LoadingIndicator, Markdown } from "@components";
+import { AlertTriangle, Ban, CircleAlert, type LucideIcon } from "lucide-react";
 import { Fragment, memo, type ReactElement } from "react";
 
 import { cn, Formatter } from "@/shared/utils";
@@ -102,7 +102,12 @@ function renderStep(
                 <div className={styles.replyStep} data-slot="transcript-reply-step">
                     <div aria-hidden="true" className={styles.replyTrack}>
                         <Icon className={styles.icon} size="no-container">
-                            <MessageSquareText strokeWidth={1.75} />
+                            <LoadingIndicator
+                                className={styles.glyph}
+                                kind="assistant"
+                                size={16}
+                                status={step.streaming ? "loading" : "done"}
+                            />
                         </Icon>
                         <div className={styles.rail} />
                     </div>

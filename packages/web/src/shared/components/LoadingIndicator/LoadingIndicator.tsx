@@ -3,6 +3,7 @@ import type { ComponentType } from "react";
 import { cn } from "@/shared/utils";
 
 import {
+    AssistantGlyph,
     BashGlyph,
     CodemodeGlyph,
     ConnectGlyph,
@@ -22,8 +23,9 @@ import {
 } from "./glyphs";
 import styles from "./LoadingIndicator.module.css";
 
-/** The fifteen agent activity glyphs. */
+/** The sixteen agent activity glyphs. */
 export type LoadingIndicatorKind =
+    | "assistant"
     | "bash"
     | "codemode"
     | "connect"
@@ -64,6 +66,7 @@ export type LoadingIndicatorSpeed = "fast" | "normal" | "slow";
 export type LoadingIndicatorStatus = "done" | "error" | "loading";
 
 const GLYPHS: Record<LoadingIndicatorKind, ComponentType<GlyphProps>> = {
+    assistant: AssistantGlyph,
     bash: BashGlyph,
     codemode: CodemodeGlyph,
     connect: ConnectGlyph,
@@ -82,6 +85,7 @@ const GLYPHS: Record<LoadingIndicatorKind, ComponentType<GlyphProps>> = {
 };
 
 const KIND_LABELS: Record<LoadingIndicatorKind, string> = {
+    assistant: "Assistant",
     bash: "Bash",
     codemode: "Code mode",
     connect: "Connection",

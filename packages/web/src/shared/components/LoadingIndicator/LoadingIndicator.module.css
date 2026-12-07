@@ -1,5 +1,5 @@
 /*
- * The fifteen agent activity glyphs in three states.
+ * The sixteen agent activity glyphs in three states.
  *
  * A done glyph stands still, an error glyph stands still in the error color, and
  * only a loading glyph moves. `connect` is the one exception: it changes shape,
@@ -9,19 +9,20 @@
  *
  *   .root[data-kind][data-status][data-speed]
  *   ├─ :where(.root), :where(.root[data-status="error"]) default colors at zero specificity
- *   ├─ .working*    loop track, halo, beam, trail
- *   ├─ .thinking*   crossed orbits, halo, pulsing core
+ *   ├─ .working*    loop beam
+ *   ├─ .thinking*   crossed orbit beams, pulsing core
  *   ├─ .codemode*   bracket pair, slash, sweeping beams
  *   ├─ .bash*       frame, prompt, cursor
  *   ├─ .toolSpin    single gear
  *   ├─ .readScan    scanning line over a document
- *   ├─ .write*      three lines written in turn
+ *   ├─ .write*      two lines written in turn, blinking cursor
+ *   ├─ .assistant*  bot head with pulsing eyes
  *   ├─ .edit*       pen and rewritten line
  *   ├─ .grep*       lens and the matched line
  *   ├─ .lsRow*      directory rows appearing in turn
  *   ├─ .find*       radar sweep and contact ping
- *   ├─ .refresh*    track, halo, two beams and chevrons
- *   ├─ .connect*    two links, handshake dots
+ *   ├─ .refresh*    spinning arrow pair
+ *   ├─ .connect*    two links, pulsing bridge
  *   ├─ .mcp*        two blades, request/response beams, LEDs
  *   └─ .groupWave*  three stacked layers rippling
  */
@@ -62,19 +63,12 @@
     }
 
     &[data-kind="working"] {
-        .workingHalo,
         .workingLoop {
             animation: li-dash calc(1.6s * var(--loading-indicator-scale)) linear infinite;
-        }
-
-        .workingTrail {
-            animation: li-dash calc(1.6s * var(--loading-indicator-scale)) linear infinite;
-            animation-delay: calc(-0.8s * var(--loading-indicator-scale));
         }
     }
 
     &[data-kind="thinking"] {
-        .thinkingHalo,
         .thinkingOrbit {
             animation: li-dash calc(1.9s * var(--loading-indicator-scale)) linear infinite;
         }
@@ -126,7 +120,7 @@
 
         .bashCursor {
             transform-box: view-box;
-            transform-origin: 12.4px 14.7px;
+            transform-origin: 11px 13px;
             animation: li-bash-cursor calc(1.05s * var(--loading-indicator-scale)) ease-in-out infinite;
         }
     }
@@ -144,27 +138,29 @@
     &[data-kind="write"] {
         .writeLine {
             transform-box: view-box;
-            transform-origin: 8.4px 11.2px;
+            transform-origin: 8px 13px;
             animation: li-write-1 calc(0.95s * var(--loading-indicator-scale)) ease-out infinite;
         }
 
         .writeLineMiddle {
             transform-box: view-box;
-            transform-origin: 8.4px 14.3px;
+            transform-origin: 8px 17px;
             animation: li-write-2 calc(0.95s * var(--loading-indicator-scale)) ease-out infinite;
         }
 
-        .writeLineLast {
-            transform-box: view-box;
-            transform-origin: 8.4px 17.4px;
-            animation: li-write-3 calc(0.95s * var(--loading-indicator-scale)) ease-out infinite;
+        .writeCursor {
+            animation: li-pulse calc(0.95s * var(--loading-indicator-scale)) ease-in-out infinite;
         }
+    }
+
+    &[data-kind="assistant"] .assistantEye {
+        animation: li-pulse calc(1.6s * var(--loading-indicator-scale)) ease-in-out infinite;
     }
 
     &[data-kind="edit"] {
         .editLine {
             transform-box: view-box;
-            transform-origin: 4.5px 19.6px;
+            transform-origin: 13px 21px;
             animation: li-edit-line calc(0.85s * var(--loading-indicator-scale)) ease-in-out infinite;
         }
 
@@ -210,20 +206,16 @@
 
         .findPing {
             transform-box: view-box;
-            transform-origin: 15.6px 9.2px;
+            transform-origin: 8px 16px;
             animation: li-find-ping calc(1.05s * var(--loading-indicator-scale)) ease-out infinite;
         }
     }
 
     &[data-kind="refresh"] {
-        .refreshBeam,
-        .refreshHalo {
-            animation: li-dash calc(1.65s * var(--loading-indicator-scale)) linear infinite;
-        }
-
-        .refreshTrail {
-            animation: li-dash calc(1.65s * var(--loading-indicator-scale)) linear infinite;
-            animation-delay: calc(-0.825s * var(--loading-indicator-scale));
+        .refreshSpin {
+            transform-box: view-box;
+            transform-origin: 12px 12px;
+            animation: li-spin calc(1.4s * var(--loading-indicator-scale)) linear infinite;
         }
     }
 
@@ -236,17 +228,10 @@
             animation: li-connect-right calc(1.25s * var(--loading-indicator-scale)) ease-in-out infinite;
         }
 
-        .connectDot {
+        .connectBridge {
             transform-box: view-box;
-            transform-origin: 9.5px 12px;
+            transform-origin: 12px 12px;
             animation: li-connect-dot calc(1.25s * var(--loading-indicator-scale)) ease-in-out infinite;
-        }
-
-        .connectDotSecond {
-            transform-box: view-box;
-            transform-origin: 14.5px 12px;
-            animation: li-connect-dot calc(1.25s * var(--loading-indicator-scale)) ease-in-out
-                calc(-0.625s * var(--loading-indicator-scale)) infinite;
         }
     }
 
@@ -408,7 +393,7 @@
     }
 
     50% {
-        transform: translateY(10px);
+        transform: translateY(6px);
         opacity: 1;
     }
 
@@ -452,25 +437,6 @@
     100% {
         transform: scaleX(0.1);
         opacity: 0.25;
-    }
-}
-
-@keyframes li-write-3 {
-    0%,
-    42% {
-        transform: scaleX(0.1);
-        opacity: 0.2;
-    }
-
-    80%,
-    92% {
-        transform: scaleX(1);
-        opacity: 1;
-    }
-
-    100% {
-        transform: scaleX(0.1);
-        opacity: 0.2;
     }
 }
 

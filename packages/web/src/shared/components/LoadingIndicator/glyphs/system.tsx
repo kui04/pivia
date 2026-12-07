@@ -1,271 +1,98 @@
 import type { GlyphProps } from "./types";
 
 import styles from "../LoadingIndicator.module.css";
+import { STROKE, TRACK_OPACITY } from "./stroke";
 
-const REFRESH_TRACK =
-    "M7.8 6.4H16.2A4.6 4.6 0 0 1 20.8 11V13A4.6 4.6 0 0 1 16.2 17.6H7.8A4.6 4.6 0 0 1 3.2 13V11A4.6 4.6 0 0 1 7.8 6.4Z";
+const MCP_TOP = "M4 2H20A2 2 0 0 1 22 4V8A2 2 0 0 1 20 10H4A2 2 0 0 1 2 8V4A2 2 0 0 1 4 2Z";
+const MCP_BOTTOM = "M4 14H20A2 2 0 0 1 22 16V20A2 2 0 0 1 20 22H4A2 2 0 0 1 2 20V16A2 2 0 0 1 4 14Z";
 
-const MCP_TOP = "M5.5 4.2H18.5A2 2 0 0 1 20.5 6.2V8.4A2 2 0 0 1 18.5 10.4H5.5A2 2 0 0 1 3.5 8.4V6.2A2 2 0 0 1 5.5 4.2Z";
-const MCP_BOTTOM =
-    "M5.5 13.6H18.5A2 2 0 0 1 20.5 15.6V17.8A2 2 0 0 1 18.5 19.8H5.5A2 2 0 0 1 3.5 17.8V15.6A2 2 0 0 1 5.5 13.6Z";
+const GROUP_TOP =
+    "M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z";
+const GROUP_MIDDLE = "M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12";
+const GROUP_BOTTOM = "M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17";
 
-const GROUP_TOP = "M12 4.2L20 8.3L12 12.4L4 8.3Z";
-const GROUP_MIDDLE = "M4.4 12.5L12 16.4L19.6 12.5";
-const GROUP_BOTTOM = "M4.4 16.3L12 20.2L19.6 16.3";
+const LEFT_LINK = "M10 19H8a5 7 0 0 1 0-14h2";
+const RIGHT_LINK = "M14 5h2a5 7 0 0 1 0 14h-2";
 
-/** 13. Connection: separated links when failed, joined links when established. */
+/** Connection: separated links when failed, joined links when established. */
 export function ConnectGlyph({ status }: GlyphProps) {
-    const leftLink = "M9.8 8.5H6.9A3.5 3.5 0 0 0 6.9 15.5H9.8";
-    const rightLink = "M14.2 8.5H17.1A3.5 3.5 0 0 1 17.1 15.5H14.2";
-
     if (status === "error") {
         return (
             <>
-                <g transform="translate(-1.3, 0)">
-                    <path d={leftLink} stroke="currentColor" strokeLinecap="round" strokeWidth="1.9" />
-                </g>
-                <g transform="translate(1.3, 0)">
-                    <path d={rightLink} stroke="currentColor" strokeLinecap="round" strokeWidth="1.9" />
-                </g>
-                <path
-                    d="M10.9 14.2L13.1 9.8"
-                    stroke="currentColor"
-                    strokeLinecap="round"
-                    strokeOpacity="0.65"
-                    strokeWidth="1.7"
-                />
+                <path d={LEFT_LINK} transform="translate(-1 0)" {...STROKE} />
+                <path d={RIGHT_LINK} transform="translate(1 0)" {...STROKE} />
             </>
         );
     }
 
-    if (status !== "loading") {
-        return (
-            <>
-                <path d={leftLink} stroke="currentColor" strokeLinecap="round" strokeWidth="1.9" />
-                <path d={rightLink} stroke="currentColor" strokeLinecap="round" strokeWidth="1.9" />
-                <path d="M8.6 12H15.4" stroke="currentColor" strokeLinecap="round" strokeWidth="2" />
-            </>
-        );
-    }
+    const loading = status === "loading";
 
     return (
         <>
-            <g className={styles.connectLeft}>
-                <path d={leftLink} stroke="currentColor" strokeLinecap="round" strokeOpacity="0.85" strokeWidth="1.9" />
+            <g className={loading ? styles.connectLeft : undefined}>
+                <path d={LEFT_LINK} {...STROKE} />
             </g>
-            <g className={styles.connectRight}>
-                <path
-                    d={rightLink}
-                    stroke="currentColor"
-                    strokeLinecap="round"
-                    strokeOpacity="0.85"
-                    strokeWidth="1.9"
-                />
+            <g className={loading ? styles.connectRight : undefined}>
+                <path d={RIGHT_LINK} {...STROKE} />
             </g>
-            <circle className={styles.connectDot} cx="9.5" cy="12" fill="currentColor" r="1.25" />
-            <circle className={styles.connectDotSecond} cx="14.5" cy="12" fill="currentColor" r="1.25" />
+            <path className={loading ? styles.connectBridge : undefined} d="M9 12h6" {...STROKE} />
         </>
     );
 }
 
-/** 15. Step group: stacked layers rippling while the group runs. */
+/** Step group: stacked layers rippling while the group runs. */
 export function GroupGlyph({ status }: GlyphProps) {
-    if (status !== "loading") {
-        return (
-            <>
-                <path d={GROUP_TOP} stroke="currentColor" strokeLinejoin="round" strokeWidth="1.8" />
-                <path
-                    d={GROUP_MIDDLE}
-                    stroke="currentColor"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeOpacity="0.82"
-                    strokeWidth="1.8"
-                />
-                <path
-                    d={GROUP_BOTTOM}
-                    stroke="currentColor"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeOpacity="0.62"
-                    strokeWidth="1.8"
-                />
-            </>
-        );
-    }
+    const loading = status === "loading";
 
     return (
         <>
-            <path
-                className={styles.groupWave}
-                d={GROUP_TOP}
-                stroke="currentColor"
-                strokeLinejoin="round"
-                strokeWidth="1.85"
-            />
-            <path
-                className={styles.groupWaveMiddle}
-                d={GROUP_MIDDLE}
-                stroke="currentColor"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth="1.85"
-            />
-            <path
-                className={styles.groupWaveLast}
-                d={GROUP_BOTTOM}
-                stroke="currentColor"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth="1.85"
-            />
+            <path className={loading ? styles.groupWave : undefined} d={GROUP_TOP} {...STROKE} />
+            <path className={loading ? styles.groupWaveMiddle : undefined} d={GROUP_MIDDLE} {...STROKE} />
+            <path className={loading ? styles.groupWaveLast : undefined} d={GROUP_BOTTOM} {...STROKE} />
         </>
     );
 }
 
-/** 14. MCP: stacked server blades exchanging a request and a response. */
+/** MCP: stacked server blades exchanging a request and a response. */
 export function McpGlyph({ status }: GlyphProps) {
-    if (status !== "loading") {
-        return (
-            <>
-                <path
-                    d={MCP_TOP}
-                    stroke="currentColor"
-                    strokeLinejoin="round"
-                    strokeOpacity="0.85"
-                    strokeWidth="1.75"
-                />
-                <path
-                    d={MCP_BOTTOM}
-                    stroke="currentColor"
-                    strokeLinejoin="round"
-                    strokeOpacity="0.85"
-                    strokeWidth="1.75"
-                />
-                <circle cx="7.2" cy="7.3" fill="currentColor" r="1.15" />
-                <circle cx="7.2" cy="16.7" fill="currentColor" r="1.15" />
-                <path
-                    d="M11 7.3H16.8M11 16.7H16.8"
-                    stroke="currentColor"
-                    strokeLinecap="round"
-                    strokeOpacity="0.72"
-                    strokeWidth="1.75"
-                />
-            </>
-        );
-    }
+    const loading = status === "loading";
 
     return (
         <>
-            <path d={MCP_TOP} stroke="currentColor" strokeLinejoin="round" strokeOpacity="0.28" strokeWidth="1.75" />
-            <path d={MCP_BOTTOM} stroke="currentColor" strokeLinejoin="round" strokeOpacity="0.28" strokeWidth="1.75" />
-            <path
-                className={styles.mcpRequest}
-                d={MCP_TOP}
-                pathLength={100}
-                stroke="currentColor"
-                strokeDasharray="24 76"
-                strokeLinecap="round"
-                strokeWidth="1.85"
-            />
-            <path
-                className={styles.mcpResponse}
-                d={MCP_BOTTOM}
-                pathLength={100}
-                stroke="currentColor"
-                strokeDasharray="24 76"
-                strokeLinecap="round"
-                strokeOpacity="0.85"
-                strokeWidth="1.85"
-            />
-            <circle className={styles.mcpLed} cx="7.2" cy="7.3" fill="currentColor" r="1.2" />
-            <circle className={styles.mcpLedSecond} cx="7.2" cy="16.7" fill="currentColor" r="1.2" />
-            <path
-                d="M11 7.3H16.8M11 16.7H16.8"
-                stroke="currentColor"
-                strokeLinecap="round"
-                strokeOpacity="0.55"
-                strokeWidth="1.75"
-            />
+            <path d={MCP_TOP} {...STROKE} strokeOpacity={loading ? TRACK_OPACITY : undefined} />
+            <path d={MCP_BOTTOM} {...STROKE} strokeOpacity={loading ? TRACK_OPACITY : undefined} />
+            {loading ? (
+                <>
+                    <path
+                        className={styles.mcpRequest}
+                        d={MCP_TOP}
+                        pathLength={100}
+                        strokeDasharray="24 76"
+                        {...STROKE}
+                    />
+                    <path
+                        className={styles.mcpResponse}
+                        d={MCP_BOTTOM}
+                        pathLength={100}
+                        strokeDasharray="24 76"
+                        {...STROKE}
+                    />
+                </>
+            ) : null}
+            <path className={loading ? styles.mcpLed : undefined} d="M6 6h.01" {...STROKE} />
+            <path className={loading ? styles.mcpLedSecond : undefined} d="M6 18h.01" {...STROKE} />
         </>
     );
 }
 
-/** 12. Refresh: two light beams running around a track. */
+/** Refresh: two arrows chasing each other around a circle. */
 export function RefreshGlyph({ status }: GlyphProps) {
-    const chevrons = (
-        <>
-            <path
-                d="M12.4 4.3L14.6 6.4L12.4 8.5"
-                stroke="currentColor"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth="1.85"
-            />
-            <path
-                d="M11.6 15.5L9.4 17.6L11.6 19.7"
-                stroke="currentColor"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth="1.85"
-            />
-        </>
-    );
-
-    if (status !== "loading") {
-        return (
-            <>
-                <path
-                    d={REFRESH_TRACK}
-                    stroke="currentColor"
-                    strokeLinejoin="round"
-                    strokeOpacity="0.82"
-                    strokeWidth="1.85"
-                />
-                {chevrons}
-            </>
-        );
-    }
-
     return (
-        <>
-            <path
-                d={REFRESH_TRACK}
-                stroke="currentColor"
-                strokeLinejoin="round"
-                strokeOpacity="0.22"
-                strokeWidth="1.85"
-            />
-            <path
-                className={styles.refreshHalo}
-                d={REFRESH_TRACK}
-                pathLength={100}
-                stroke="currentColor"
-                strokeDasharray="24 76"
-                strokeLinecap="round"
-                strokeOpacity="0.16"
-                strokeWidth="3.1"
-            />
-            <path
-                className={styles.refreshBeam}
-                d={REFRESH_TRACK}
-                pathLength={100}
-                stroke="currentColor"
-                strokeDasharray="22 78"
-                strokeLinecap="round"
-                strokeWidth="1.95"
-            />
-            <path
-                className={styles.refreshTrail}
-                d={REFRESH_TRACK}
-                pathLength={100}
-                stroke="currentColor"
-                strokeDasharray="12 88"
-                strokeLinecap="round"
-                strokeOpacity="0.52"
-                strokeWidth="1.8"
-            />
-            {chevrons}
-        </>
+        <g className={status === "loading" ? styles.refreshSpin : undefined}>
+            <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" {...STROKE} />
+            <path d="M21 3v5h-5" {...STROKE} />
+            <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" {...STROKE} />
+            <path d="M8 16H3v5" {...STROKE} />
+        </g>
     );
 }
