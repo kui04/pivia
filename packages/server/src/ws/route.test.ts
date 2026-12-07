@@ -1,7 +1,7 @@
 import type { WsClientMessage, WsServerMessage } from "@pivia/protocol";
 
 import { SessionManager } from "@earendil-works/pi-coding-agent";
-import { SessionConfigSchema, WS_ENDPOINTS } from "@pivia/protocol";
+import { SessionConfigSchema, WS_AUTH_TOKEN_PROTOCOL_PREFIX, WS_ENDPOINTS, WS_SUBPROTOCOL } from "@pivia/protocol";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,7 +13,6 @@ import type { ServerApp } from "../http/app.ts";
 import type { SessionRuntime } from "../session/runtime/index.ts";
 
 import { buildApp } from "../app.ts";
-import { SESSION_COOKIE_NAME } from "../auth/cookie.ts";
 import { AuthService } from "../auth/service.ts";
 import { createLogger } from "../logger.ts";
 import { SessionRegistry } from "../session/registry.ts";
@@ -40,9 +39,9 @@ const running: RunningApp[] = [];
 const dirs: string[] = [];
 
 /** Open `/ws` and record every server message. */
-function connect(target: RunningApp, cookie?: string): Promise<Connection> {
+function connect(target: RunningApp, protocols?: readonly string[]): Promise<Connection> {
     const received: WsServerMessage[] = [];
-    const socket = new WebSocket(target.wsUrl, cookie === undefined ? {} : { headers: { cookie } });
+    const socket = new WebSocket(target.wsUrl, protocols === undefined ? undefined : [...protocols]);
     target.sockets.push(socket);
     socket.on("message", (data) => {
         received.push(JSON.parse(frameText(data)) as WsServerMessage);
@@ -187,17 +186,22 @@ afterEach(async () => {
 });
 
 describe("multiplexed client socket (/ws)", () => {
-    it("enforces authentication on upgrade and streams the catalog snapshot on connect", async () => {
+    it("enforces authentication on upgrade via Sec-WebSocket-Protocol, selects pivia.v1, and streams the catalog snapshot", async () => {
         const auth = new AuthService({ kind: "password", password: "secret" });
         const target = await startApp({ auth });
 
         await expect(connect(target)).rejects.toThrow("Unexpected server response: 401");
+        await expect(connect(target, [WS_SUBPROTOCOL, `${WS_AUTH_TOKEN_PROTOCOL_PREFIX}wrong`])).rejects.toThrow(
+            "Unexpected server response: 401",
+        );
 
         const login = auth.login("secret", "127.0.0.1");
         if (login.kind !== "accepted") {
             throw new Error(`Expected accepted login, got ${login.kind}.`);
         }
-        const connection = await connect(target, `${SESSION_COOKIE_NAME}=${login.token}`);
+
+        const connection = await connect(target, [WS_SUBPROTOCOL, `${WS_AUTH_TOKEN_PROTOCOL_PREFIX}${login.token}`]);
+        expect(connection.socket.protocol).toBe(WS_SUBPROTOCOL);
         const snapshot = await nextMessage(connection, "catalog:snapshot");
         expect(Array.isArray(snapshot.snapshot.sessions)).toBe(true);
     });

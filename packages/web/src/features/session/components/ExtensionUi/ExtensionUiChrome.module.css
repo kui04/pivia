@@ -1,0 +1,309 @@
+/*
+ * Stacked extension card tucked behind the composer's top edge.
+ *
+ * Defaults to a minimal top rim so live status updates never cause layout shift, sliding upward on
+ * rim hover, keyboard focus, or tap to expose individually ellipsized status items and an upward
+ * widget Popover.
+ *
+ * The markup this file styles:
+ *
+ *   .chrome                         tucked card positioned behind Composer's top border
+ *   ├─ &::before                    invisible expanded catch zone above the peeking rim
+ *   ├─ &:has(:focus-visible) / &[data-expanded="true"] / @media (hover: hover) &:hover
+ *   ├─ .peekHandle                  subtle top-rim button revealing/pinning on tap or keyboard
+ *   │   └─ &::after                 centered hairline grip indicator
+ *   └─ .contentRow                  status and widget strip revealed when expanded
+ *       ├─ .statusList              flex row of discrete status chips
+ *       │   └─ .statusSegment       one sanitized status item with per-segment ellipsis
+ *       └─ .widgetTrigger           matching trailing chip opening the widget popover
+ *           ├─ .widgetLabel         truncated preview of the first widget line
+ *           ├─ .widgetCount         overflow badge when multiple widgets exist
+ *           └─ .chevron             rotation state bound to [aria-expanded="true"]
+ *   .pinButton                      top-level circular IconButton toggle locking the bar open
+ *   .popup                          PopoverContent container above the card
+ *   ├─ .scroll / .viewport / .content  bounded vertical ScrollArea for widget bodies
+ *   └─ .widgetList
+ *       └─ .widgetSection           one widget block separated by hairline dividers
+ *           ├─ .widgetLine          one extension-provided line
+ *           └─ .truncated           replacement for lines past the cap
+ */
+
+.chrome {
+    position: absolute;
+    z-index: 1;
+    inset-block-end: calc(100% - var(--border-width));
+    inset-inline: var(--space-16);
+    min-inline-size: 0;
+    padding: var(--space-8) var(--space-8) var(--space-6);
+    border: var(--border-width) solid var(--color-outline-variant);
+    border-block-end: 0;
+    border-radius: var(--shape-corner-medium) var(--shape-corner-medium) 0 0;
+    background-color: var(--color-surface-container);
+    color: var(--color-on-surface-variant);
+    transform: translateY(calc(100% - var(--space-8)));
+    transition:
+        transform var(--motion-duration-spatial-fast) var(--motion-easing-expressive-default-spatial),
+        border-color var(--motion-duration-effects-fast) var(--motion-easing-standard);
+
+    /* Expand the top pointer catch zone above the peeking rim without overlapping the composer. */
+    &::before {
+        content: "";
+        position: absolute;
+        z-index: 0;
+        inset-block-start: calc(-1 * var(--space-8));
+        inset-block-end: 0;
+        inset-inline: 0;
+    }
+
+    /* Expand on keyboard focus rather than mouse focus so unpinning can tuck on pointer leave. */
+    &:has(:focus-visible),
+    &[data-expanded="true"] {
+        border-color: var(--color-outline);
+        transform: translateY(0);
+
+        .peekHandle::after {
+            opacity: 0.25;
+        }
+
+        .contentRow {
+            opacity: 1;
+            pointer-events: auto;
+        }
+    }
+
+    @media (hover: hover) {
+        &:hover {
+            border-color: var(--color-outline);
+            transform: translateY(0);
+
+            .peekHandle::after {
+                opacity: 0.25;
+            }
+
+            .contentRow {
+                opacity: 1;
+                pointer-events: auto;
+            }
+        }
+    }
+
+    .peekHandle {
+        position: absolute;
+        z-index: 1;
+        inset-block-start: calc(-1 * var(--space-4));
+        inset-inline: 0;
+        display: flex;
+        align-items: flex-start;
+        justify-content: center;
+        block-size: var(--space-12);
+        padding: var(--space-6) 0 0;
+        border: 0;
+        border-radius: var(--shape-corner-medium) var(--shape-corner-medium) 0 0;
+        background: transparent;
+        cursor: pointer;
+
+        &::after {
+            content: "";
+            inline-size: var(--space-24);
+            block-size: var(--space-2);
+            border-radius: var(--shape-corner-full);
+            background-color: var(--color-outline);
+            opacity: 0.65;
+            transition: opacity var(--motion-duration-effects-fast) var(--motion-easing-standard);
+        }
+
+        &:focus-visible {
+            outline: var(--border-width-strong) solid var(--color-primary);
+            outline-offset: calc(-1 * var(--border-width-strong));
+        }
+    }
+
+    .contentRow {
+        position: relative;
+        z-index: 1;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-6);
+        min-inline-size: 0;
+        min-block-size: var(--space-20);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity var(--motion-duration-effects-fast) var(--motion-easing-standard);
+
+        .statusList {
+            display: flex;
+            flex: 1;
+            align-items: center;
+            gap: var(--space-4);
+            min-inline-size: 0;
+            overflow: hidden;
+
+            .statusSegment {
+                flex: 0 1 auto;
+                min-inline-size: 0;
+                padding: var(--space-2) var(--space-8);
+                overflow: hidden;
+                border-radius: var(--shape-corner-small);
+                background-color: var(--color-surface-container-high);
+                color: var(--color-on-surface-variant);
+                font-family: var(--font-mono);
+                font-size: var(--type-caption-size);
+                font-weight: var(--type-caption-weight);
+                letter-spacing: var(--type-caption-tracking);
+                line-height: var(--type-caption-line-height);
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+        }
+
+        .widgetTrigger {
+            display: inline-flex;
+            flex: 0 1 auto;
+            align-items: center;
+            gap: var(--space-4);
+            min-inline-size: 0;
+            max-inline-size: min(14rem, 100%);
+            margin-inline-start: auto;
+            padding: var(--space-2) var(--space-8);
+            border: 0;
+            border-radius: var(--shape-corner-small);
+            background-color: transparent;
+            color: var(--color-on-surface-variant);
+            font-family: var(--font-sans);
+            font-size: var(--type-caption-size);
+            font-weight: var(--type-caption-weight);
+            letter-spacing: var(--type-caption-tracking);
+            line-height: var(--type-caption-line-height);
+            cursor: pointer;
+            user-select: none;
+            transition:
+                background-color var(--motion-duration-effects-fast) var(--motion-easing-standard),
+                color var(--motion-duration-effects-fast) var(--motion-easing-standard);
+
+            &:first-child {
+                margin-inline-start: 0;
+            }
+
+            @media (hover: hover) {
+                &:hover {
+                    background-color: var(--state-hover);
+                    color: var(--color-on-surface);
+                }
+            }
+
+            &[aria-expanded="true"] {
+                background-color: var(--state-hover);
+                color: var(--color-on-surface);
+
+                .chevron {
+                    transform: rotate(180deg);
+                }
+            }
+
+            &:focus-visible {
+                outline: var(--border-width-strong) solid var(--color-primary);
+                outline-offset: calc(-1 * var(--border-width-strong));
+            }
+
+            .widgetLabel {
+                min-inline-size: 0;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            .widgetCount {
+                flex: none;
+                color: var(--color-on-surface-variant);
+            }
+
+            .chevron {
+                flex: none;
+                transition: transform var(--motion-duration-effects-fast) var(--motion-easing-standard);
+            }
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        & {
+            transition: none;
+        }
+
+        .peekHandle::after,
+        .contentRow,
+        .contentRow .widgetTrigger,
+        .contentRow .widgetTrigger .chevron {
+            transition: none;
+        }
+    }
+}
+
+/* Match sibling 20px chip height with a compact circle concentric with the card corners. */
+.pinButton {
+    flex: none;
+    inline-size: var(--space-20);
+    block-size: var(--space-20);
+    margin-inline-start: auto;
+}
+
+.popup {
+    inline-size: min(26rem, calc(100vw - var(--space-32)));
+    padding: var(--space-4);
+    border-color: var(--color-outline);
+    border-radius: var(--shape-corner-large);
+    box-shadow: var(--elevation-3);
+}
+
+.scroll {
+    max-block-size: min(16rem, var(--available-height, 16rem));
+}
+
+.viewport {
+    max-block-size: min(16rem, var(--available-height, 16rem));
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+}
+
+.content {
+    inline-size: 100%;
+    min-inline-size: 0 !important;
+}
+
+.widgetList {
+    display: flex;
+    flex-direction: column;
+    min-inline-size: 0;
+
+    .widgetSection {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-2);
+        min-inline-size: 0;
+        padding: var(--space-8) var(--space-10);
+
+        & + .widgetSection {
+            border-block-start: var(--border-width) solid var(--color-outline-variant);
+        }
+
+        .widgetLine {
+            margin: 0;
+            color: var(--color-on-surface);
+            font-size: var(--type-caption-size);
+            font-weight: var(--type-caption-weight);
+            letter-spacing: var(--type-caption-tracking);
+            line-height: var(--type-caption-line-height);
+            overflow-wrap: anywhere;
+            white-space: pre-wrap;
+        }
+
+        .truncated {
+            margin: 0;
+            color: var(--color-on-surface-variant);
+            font-size: var(--type-caption-size);
+            font-weight: var(--type-caption-weight);
+            letter-spacing: var(--type-caption-tracking);
+            line-height: var(--type-caption-line-height);
+        }
+    }
+}

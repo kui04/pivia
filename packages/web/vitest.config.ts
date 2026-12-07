@@ -16,6 +16,7 @@ export default mergeConfig(
         optimizeDeps: {
             include: [
                 "@base-ui/react/alert-dialog",
+                "@base-ui/react/autocomplete",
                 "@base-ui/react/button",
                 "@base-ui/react/checkbox",
                 "@base-ui/react/collapsible",
@@ -36,9 +37,11 @@ export default mergeConfig(
                 "@base-ui/react/tooltip",
                 "@shikijs/themes/dark-plus",
                 "@shikijs/themes/light-plus",
+                "consola/browser",
                 "katex",
                 "lucide-react",
                 "react-markdown",
+                "react-resizable-panels",
                 "react-zoom-pan-pinch",
                 "rehype-katex",
                 "remark-breaks",
@@ -51,6 +54,8 @@ export default mergeConfig(
                 "shiki/wasm",
                 "zustand",
                 "zustand/middleware",
+                "zustand/vanilla",
+                "zustand/vanilla/shallow",
             ],
         },
         test: {

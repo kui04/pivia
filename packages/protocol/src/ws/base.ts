@@ -100,3 +100,9 @@ export const WsErrorMessageSchema = Type.Object(
 
 /** Error message sent over the client WebSocket when a frame or request fails. */
 export type WsErrorMessage = Static<typeof WsErrorMessageSchema>;
+
+/** Primary WebSocket subprotocol selected by the server during handshake. */
+export const WS_SUBPROTOCOL = "pivia.v1";
+
+/** Prefix for passing a session token inside `Sec-WebSocket-Protocol` during handshake. */
+export const WS_AUTH_TOKEN_PROTOCOL_PREFIX = "pivia.token.";

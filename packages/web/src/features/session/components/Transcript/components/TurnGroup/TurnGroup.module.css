@@ -1,0 +1,76 @@
+/*
+ * Turn-level container for one complete agent turn and its final reply.
+ *
+ *   .root
+ *   └─ .finalReply
+ *
+ *   .timeline
+ *   └─ .replyStep
+ *       ├─ .replyTrack
+ *       │   └─ .rail
+ *       └─ .replyBody
+ *
+ *   .icon
+ *   .footerNotice
+ *   .markdown
+ */
+.root {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+    min-inline-size: 0;
+
+    .finalReply {
+        min-inline-size: 0;
+        padding-inline: var(--space-4);
+    }
+}
+
+.timeline {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    min-inline-size: 0;
+
+    .replyStep {
+        display: grid;
+        grid-template-columns: var(--space-16) minmax(0, 1fr);
+        column-gap: var(--space-8);
+        min-inline-size: 0;
+        min-block-size: var(--space-24);
+        padding-inline-start: var(--space-4);
+
+        .replyTrack {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding-block-start: var(--space-6);
+
+            .rail {
+                flex: 1;
+                inline-size: var(--guide-line-width);
+                margin-block-start: var(--space-6);
+                background-color: var(--guide-line-color);
+                transform: var(--guide-line-scale);
+            }
+        }
+
+        .replyBody {
+            min-inline-size: 0;
+            padding-block: var(--space-4);
+        }
+    }
+}
+
+.icon {
+    flex: none;
+    color: var(--color-on-surface-variant);
+}
+
+.footerNotice {
+    padding: var(--space-4);
+}
+
+.markdown {
+    min-inline-size: 0;
+}

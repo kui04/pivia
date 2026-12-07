@@ -1,0 +1,52 @@
+/*
+ * Responsive workspace frame: collapsible desktop sidebar (or left Drawer on narrow viewports)
+ * alongside the primary workspace column.
+ *
+ *   :where(.root)
+ *   ├─ .sidebar
+ *   │   ├─ &[data-open="false"]
+ *   │   └─ @media (prefers-reduced-motion: reduce)
+ *   └─ .main
+ */
+:where(.root) {
+    display: flex;
+    inline-size: 100%;
+    block-size: 100%;
+    min-inline-size: 0;
+    min-block-size: 0;
+    overflow: clip;
+    background-color: var(--color-surface);
+    color: var(--color-on-surface);
+
+    .sidebar {
+        --sidebar-inline-size: 18rem;
+
+        flex: none;
+        inline-size: var(--sidebar-inline-size);
+        min-inline-size: 0;
+        min-block-size: 0;
+        background-color: var(--color-surface-container);
+        border-inline-end: var(--border-width) solid var(--color-outline-variant);
+        transition:
+            margin-inline-start var(--motion-duration-spatial-fast) var(--motion-easing-standard),
+            border-inline-end-color var(--motion-duration-spatial-fast) var(--motion-easing-standard);
+
+        /* Slide the column out without reflowing sidebar rows during the transition. */
+        &[data-open="false"] {
+            margin-inline-start: calc(-1 * var(--sidebar-inline-size));
+            border-inline-end-color: transparent;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            transition: none;
+        }
+    }
+
+    .main {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        min-inline-size: 0;
+        min-block-size: 0;
+    }
+}

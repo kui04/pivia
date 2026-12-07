@@ -18,6 +18,7 @@
         "@fontsource-variable/google-sans": "^5.3.2",
         "@fontsource-variable/jetbrains-mono": "^5.3.0",
         "@fontsource-variable/newsreader": "^5.3.0",
+        "@pivia/protocol": "workspace:*",
         "@shikijs/themes": "^4.6.0",
         "consola": "^3.4.2",
         "idb": "^8.0.4",
@@ -31,13 +32,17 @@
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
         "react-markdown": "^10.1.0",
+        "react-resizable-panels": "^4.27.0",
         "react-router": "^8.5.1",
         "react-zoom-pan-pinch": "4.2.0",
         "rehype-katex": "^7.0.1",
         "remark-breaks": "^4.0.0",
         "remark-gfm": "^4.0.1",
         "remark-math": "^6.0.0",
-        "shiki": "^4.6.0"
+        "shiki": "^4.6.0",
+        "typebox": "1.3.27",
+        "virtua": "^0.56.0",
+        "zustand": "^5.1.0"
     },
     "devDependencies": {
         "@storybook/addon-a11y": "^10.6.7",
@@ -54,6 +59,8 @@
         "storybook": "^10.6.7",
         "typescript": "~6.0.3",
         "vite": "^8.3.8",
-        "vitest": "^5.1.1"
+        "vite-plugin-pwa": "^2.0.0",
+        "vitest": "^5.1.1",
+        "workbox-window": "^7.4.1"
     }
 }

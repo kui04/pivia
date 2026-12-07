@@ -5,10 +5,10 @@ import { HTTP_ENDPOINTS } from "@pivia/protocol";
 import type { AuthService } from "./service.ts";
 
 import { sendApiError, sendUpgradeError } from "../http/errors.ts";
-import { readSessionToken } from "./cookie.ts";
+import { readRequestSessionToken } from "./token.ts";
 
 /**
- * Fastify `onRequest` hook that answers 401 unless the request carries a valid session cookie.
+ * Fastify `onRequest` hook that answers 401 unless the request carries a valid session token.
  *
  * The hook is `async` on purpose: Fastify 5 continues a lifecycle hook only when it returns a
  * promise or calls `done`, so a plain synchronous hook with two parameters stalls the request.
@@ -16,15 +16,15 @@ import { readSessionToken } from "./cookie.ts";
 export type AuthHook = (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
 
 /**
- * Route patterns that stay reachable without a session.
+ * Method-and-path pairs that stay reachable without a session.
  *
  * Derived from the protocol table so a route marked `public` cannot drift from the gate, and a
  * route that is absent from the table stays protected: the gate fails closed.
  */
-export const PUBLIC_HTTP_PATHS: ReadonlySet<string> = new Set(
+export const PUBLIC_HTTP_ROUTES: ReadonlySet<string> = new Set(
     Object.values(HTTP_ENDPOINTS)
         .filter((endpoint) => endpoint.public)
-        .map((endpoint) => endpoint.path),
+        .map((endpoint) => `${endpoint.method} ${endpoint.path}`),
 );
 
 /**
@@ -38,10 +38,10 @@ export function createAuthHook(auth: AuthService): AuthHook {
         // A request that matched no route has no pattern, so it stays protected and cannot reveal
         // whether an API path exists.
         const routeUrl = request.routeOptions.url;
-        if (!auth.required || (routeUrl !== undefined && PUBLIC_HTTP_PATHS.has(routeUrl))) {
+        if (!auth.required || (routeUrl !== undefined && PUBLIC_HTTP_ROUTES.has(`${request.method} ${routeUrl}`))) {
             return;
         }
-        if (auth.isSessionValid(readSessionToken(request.headers.cookie))) {
+        if (auth.isSessionValid(readRequestSessionToken(request.headers))) {
             return;
         }
         // A refused upgrade needs its raw socket destroyed, or the client keeps the abandoned

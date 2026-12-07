@@ -1,0 +1,14 @@
+/*
+ * Source path caption under an expanded skill invocation body.
+ *
+ *   .location
+ */
+.location {
+    margin: var(--space-8) 0 0;
+    color: var(--color-on-surface-variant);
+    font-family: var(--font-mono);
+    font-size: var(--type-caption-size);
+    letter-spacing: var(--type-caption-tracking);
+    line-height: var(--type-caption-line-height);
+    overflow-wrap: anywhere;
+}

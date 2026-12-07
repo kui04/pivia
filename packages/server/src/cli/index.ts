@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { buildApp } from "../app.ts";
 import { AuthService, generatePassword } from "../auth/service.ts";
 import { FileWatcher } from "../fs/watcher.ts";
+import { resolveHostId } from "../host-id.ts";
 import { createLogger, LOG_LEVELS } from "../logger.ts";
 import { resolveSessionRoot } from "../session-root.ts";
 import { SessionRegistry } from "../session/registry.ts";
@@ -98,6 +99,7 @@ export async function runServer(options: ServeOptions): Promise<void> {
         { listDir: sessionRoot.listDir ?? null, watchDir: sessionRoot.watchDir },
         "resolved the session directory",
     );
+    const hostId = resolveHostId(sessionRoot.watchDir, logger);
     const watcher = new FileWatcher({ logger });
     const catalog = new SessionCatalog({
         listDir: sessionRoot.listDir,
@@ -113,7 +115,7 @@ export async function runServer(options: ServeOptions): Promise<void> {
         sessionDir: sessionRoot.listDir,
     });
 
-    const app = buildApp({ auth, catalog, logger, registry, version: readPackageVersion(), watcher });
+    const app = buildApp({ auth, catalog, hostId, logger, registry, version: readPackageVersion(), watcher });
 
     let closing = false;
     const shutdown = (signal: NodeJS.Signals): void => {

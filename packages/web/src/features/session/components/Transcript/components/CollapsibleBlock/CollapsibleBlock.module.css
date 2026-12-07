@@ -1,0 +1,14 @@
+/*
+ * Content styling inside CollapsibleBlock's shared RailScrollArea body.
+ *
+ *   .contentBody
+ *   └─ [data-slot="markdown"]
+ */
+.contentBody {
+    min-inline-size: 0;
+    padding-inline-end: var(--space-4);
+
+    [data-slot="markdown"] {
+        --md-text: var(--color-on-surface-variant);
+    }
+}

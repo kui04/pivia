@@ -91,11 +91,97 @@ export default defineConfig(
         extends: [jsxA11y.flatConfigs.recommended],
     },
     {
-        // Story files export the meta object and story objects, not a component, and the test
-        // entry only mounts a React tree. Neither participates in the fast refresh boundary.
-        files: ["packages/web/src/**/*.stories.tsx", "packages/web/src/main.tsx"],
+        // Story files export metadata and stories, providers colocate Context/Provider with hooks,
+        // and main.tsx only mounts the root tree.
+        files: [
+            "packages/web/src/**/*.stories.tsx",
+            "packages/web/src/app/providers.tsx",
+            "packages/web/src/features/*/context/*.tsx",
+            "packages/web/src/main.tsx",
+        ],
         rules: {
             "react-refresh/only-export-components": "off",
+        },
+    },
+    {
+        // Enforce unidirectional architecture: app -> features -> core -> shared.
+        files: ["packages/web/src/shared/**/*.{ts,tsx}"],
+        rules: {
+            "no-restricted-imports": [
+                "error",
+                {
+                    patterns: [
+                        {
+                            group: ["@/app", "@/app/*", "@/core", "@/core/*", "@/features", "@/features/*"],
+                            message:
+                                "shared/ must stay domain-agnostic and cannot import from app/, core/, or features/.",
+                        },
+                    ],
+                },
+            ],
+        },
+    },
+    {
+        files: ["packages/web/src/core/**/*.{ts,tsx}"],
+        rules: {
+            "no-restricted-imports": [
+                "error",
+                {
+                    patterns: [
+                        {
+                            group: ["@/app", "@/app/*", "@/features", "@/features/*"],
+                            message: "core/ is shared infrastructure and cannot import from app/ or features/.",
+                        },
+                    ],
+                },
+            ],
+        },
+    },
+    {
+        files: ["packages/web/src/features/**/*.{ts,tsx}"],
+        rules: {
+            "no-restricted-imports": [
+                "error",
+                {
+                    patterns: [
+                        {
+                            group: ["@/app", "@/app/*", "@/features", "@/features/*"],
+                            message:
+                                "features/ cannot import from app/ or other features/. Use relative imports within the same feature and wire cross-feature reactions in app/.",
+                        },
+                    ],
+                },
+            ],
+        },
+    },
+    {
+        // Domain store modules run in Node unit tests and must stay free of React, UI, and CSS.
+        files: ["packages/web/src/features/*/store/**/*.{ts,tsx}"],
+        rules: {
+            "no-restricted-imports": [
+                "error",
+                {
+                    patterns: [
+                        {
+                            group: ["@/app", "@/app/*", "@/features", "@/features/*"],
+                            message:
+                                "features/*/store/ cannot import from app/ or other features/. Inject narrow ports and wire cross-feature reactions in app/.",
+                        },
+                        {
+                            group: [
+                                "react",
+                                "react/*",
+                                "react-dom",
+                                "react-dom/*",
+                                "@components",
+                                "@components/*",
+                                "*.css",
+                            ],
+                            message: "features/*/store/ must stay free of React, UI components, and CSS imports.",
+                        },
+                    ],
+                },
+            ],
         },
     },
     {

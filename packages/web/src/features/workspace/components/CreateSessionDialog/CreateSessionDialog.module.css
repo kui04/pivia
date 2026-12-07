@@ -1,0 +1,525 @@
+/*
+ * New-session dialog and mobile bottom sheet.
+ *
+ * The nesting this file styles:
+ *
+ *   .dialog                        Dialog popup shell (className on Dialog)
+ *   ├─ .inputBand
+ *   ├─ .browserBand
+ *   └─ .footer
+ *   .sheet                         Drawer bottom-sheet popup shell (className on Drawer)
+ *   └─ &[data-side="bottom"]       beats Drawer's `[data-side="bottom"]` specificity
+ *   .sheetHeader                   pinned header inside .sheet
+ *   ├─ .grabber                    drag-handle pill at the top of .sheet
+ *   └─ .sheetTitle
+ *   .dialogHeader                  pinned header inside .dialog (className on DialogHeader)
+ *   .form                          flex column holding pinned input, directory explorer card, and pinned footer
+ *   .inputBand                     pinned working-directory input section
+ *   └─ .inputShell                 unified field frame around .inputIcon, .pathInput, and .clearButton
+ *       ├─ &:hover:not(:has(:disabled))
+ *       ├─ &:has(.pathInput:focus-visible)
+ *       ├─ &:has(.pathInput[aria-invalid="true"])
+ *       ├─ &:has(.pathInput[aria-invalid="true"]:focus-visible)
+ *       ├─ &:has(.pathInput:disabled)
+ *       └─ @media (forced-colors: active)
+ *   .inputShell .pathInput         borderless Input inside .inputShell
+ *   ├─ &:hover:not(:disabled)
+ *   ├─ &:focus-visible
+ *   ├─ &[aria-invalid="true"]
+ *   ├─ &:disabled
+ *   └─ @media (pointer: coarse)
+ *   .browserBand                   flex container aligning .browserCard with .inputBand
+ *   └─ .browserCard                unified bordered directory browser card
+ *       ├─ .browserHeader          pinned breadcrumb navigation header and loading indicator
+ *       │   └─ .breadcrumbSlot     flex-1 wrapper holding Breadcrumb
+ *       ├─ .directoryArea          clipped flex container owning ScrollArea
+ *       ├─ .rowList                vertical stack of directory rows
+ *       │   └─ &[data-loading="true"]
+ *       ├─ .browserErrorRow        error state container with retry/back actions
+ *       │   └─ .browserErrorActions
+ *       ├─ .browserStatus
+ *       ├─ .browserError
+ *       └─ .browserEmpty
+ *   .rowButton                     interactive row inside .rowList
+ *   ├─ @media (pointer: coarse)
+ *   ├─ @media (hover: hover)
+ *   ├─ &:active:not(:disabled)
+ *   ├─ &:disabled
+ *   └─ @media (prefers-reduced-motion: reduce)
+ *   .rowLabel                      truncated sans-serif label inside .rowButton
+ *   .footer                        pinned submit / cancel footer
+ *   :global(:root[data-keyboard-open="true"]) .sheet[data-side="bottom"]
+ *   ├─ .sheetHeader
+ *   ├─ .inputBand
+ *   └─ .footer
+ *
+ * Classes passed to child components stay top-level for (0,1,0) specificity:
+ *
+ *   .inputIcon                     leading Folder Icon inside .inputShell
+ *   .clearButton                   clear IconButton inside .inputShell (44px touch hit target via ::after)
+ *   .breadcrumbLink                compact button styling on BreadcrumbLink
+ *   .breadcrumbEllipsis            compact trigger styling on BreadcrumbEllipsis
+ *   .directoryScroll               ScrollArea root inside .directoryArea
+ *   .directoryViewport             ScrollArea viewport with bottom edge fade
+ *   .directoryContent              ScrollArea content holding .rowList
+ *   .rowIcon                       leading Icon inside .rowButton
+ *   .rowChevron                    trailing ChevronRight Icon on directory row
+ *   .dialogAction                  row-matched Button sizing in desktop .footer
+ *   └─ @media (pointer: coarse)
+ *   .sheetAction                   equal-width touch-sized Button in mobile .footer
+ */
+.dialog {
+    --dialog-width: 32rem;
+    gap: 0;
+    block-size: min(
+        35rem,
+        calc(100dvh - var(--space-32) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px))
+    );
+    padding: 0;
+    overflow: hidden;
+    overscroll-behavior: contain;
+    background-color: var(--color-surface-container-high);
+}
+
+.sheet {
+    /* Match Drawer's `[data-side="bottom"]` specificity so the definite height overrides `block-size: auto`. */
+    &[data-side="bottom"] {
+        gap: 0;
+        block-size: calc(min(86dvh, 38rem) + var(--drawer-bleed));
+        /* Expand up to 100% of the visual viewport box plus the bottom bleed when the IME opens. */
+        max-block-size: calc(100% + var(--drawer-bleed));
+        padding: 0;
+        padding-block-end: var(--drawer-bleed);
+        overscroll-behavior: contain;
+        background-color: var(--color-surface-container-high);
+    }
+}
+
+.sheetHeader {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: var(--space-8);
+    padding: var(--space-10) var(--space-16) var(--space-12);
+
+    .grabber {
+        align-self: center;
+        inline-size: var(--space-32);
+        block-size: var(--space-4);
+        border-radius: var(--shape-corner-full);
+        background-color: var(--color-outline);
+    }
+
+    .sheetTitle {
+        margin: 0;
+        color: var(--color-on-surface);
+        font-family: var(--font-sans);
+        font-size: var(--type-title-size);
+        font-weight: var(--type-title-weight);
+        letter-spacing: var(--type-title-tracking);
+        line-height: var(--type-title-line-height);
+    }
+}
+
+.dialogHeader {
+    flex: none;
+    padding: var(--space-20) var(--space-24) var(--space-12);
+}
+
+.form {
+    flex: 1;
+    gap: 0;
+    min-block-size: 0;
+    overflow: hidden;
+}
+
+.inputBand {
+    flex: none;
+    padding: var(--space-4) var(--space-16) var(--space-8);
+
+    .inputShell {
+        display: flex;
+        align-items: center;
+        gap: var(--space-8);
+        min-block-size: var(--space-40);
+        padding-inline: var(--space-12) var(--space-8);
+        border: var(--border-width) solid var(--color-outline-control);
+        border-radius: var(--shape-corner-small);
+        background-color: var(--color-surface);
+        transition:
+            border-color var(--motion-duration-effects-fast) var(--motion-easing-standard),
+            background-color var(--motion-duration-effects-fast) var(--motion-easing-standard);
+
+        @media (hover: hover) {
+            &:hover:not(:has(:disabled)) {
+                border-color: var(--color-on-surface-variant);
+            }
+        }
+
+        &:has(.pathInput:focus-visible) {
+            border-color: var(--color-primary);
+            outline: var(--border-width-strong) solid var(--color-primary);
+            outline-offset: calc(-1 * var(--border-width-strong));
+        }
+
+        &:has(.pathInput[aria-invalid="true"]) {
+            border-color: var(--color-error);
+            box-shadow: inset 0 0 0 var(--border-width) var(--color-error);
+        }
+
+        &:has(.pathInput[aria-invalid="true"]:focus-visible) {
+            outline-color: var(--color-error);
+        }
+
+        &:has(.pathInput:disabled) {
+            background-color: var(--color-secondary-container);
+        }
+
+        @media (pointer: coarse) {
+            min-block-size: calc(var(--space-40) + var(--space-4));
+        }
+
+        @media (forced-colors: active) {
+            border-color: CanvasText;
+
+            &:has(.pathInput[aria-invalid="true"]) {
+                border-color: Mark;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            transition: none;
+        }
+    }
+}
+
+.dialog .inputBand {
+    padding: var(--space-4) var(--space-24) var(--space-8);
+}
+
+.inputIcon {
+    flex: none;
+    inline-size: var(--space-16);
+    block-size: var(--space-16);
+    color: var(--color-on-surface-variant);
+}
+
+.inputShell .pathInput {
+    flex: 1;
+    min-inline-size: 0;
+    min-block-size: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    outline: none;
+    background-color: transparent;
+    font-family: var(--font-sans);
+    font-size: var(--type-body-size);
+    letter-spacing: var(--type-body-tracking);
+    line-height: var(--type-body-line-height);
+
+    &:hover:not(:disabled) {
+        border-color: transparent;
+    }
+
+    &:focus-visible {
+        border-color: transparent;
+        outline: none;
+    }
+
+    &[aria-invalid="true"] {
+        border-color: transparent;
+        box-shadow: none;
+    }
+
+    &:disabled {
+        background-color: transparent;
+    }
+
+    @media (pointer: coarse) {
+        & {
+            font-size: var(--type-body-large-size);
+            line-height: var(--type-body-large-line-height);
+        }
+    }
+}
+
+.clearButton {
+    position: relative;
+    flex: none;
+    color: var(--color-on-surface-variant);
+
+    @media (pointer: coarse) {
+        /* Expand the 16px visual control to a 44px touch target without enlarging .inputShell. */
+        &::after {
+            content: "";
+            position: absolute;
+            inset: calc(-1 * (var(--space-12) + var(--space-2)));
+        }
+    }
+}
+
+.browserBand {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-block-size: 0;
+    padding: var(--space-4) var(--space-16) var(--space-8);
+
+    .browserCard {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        min-block-size: 0;
+        overflow: hidden;
+        border: var(--border-width) solid var(--color-outline-variant);
+        border-radius: var(--shape-corner-small);
+        background-color: var(--color-surface);
+    }
+
+    .browserHeader {
+        display: flex;
+        flex: none;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-8);
+        min-block-size: calc(var(--space-32) + var(--space-4));
+        padding: var(--space-6) var(--space-12);
+        border-block-end: var(--border-width) solid var(--color-outline-variant);
+        background-color: color-mix(in srgb, var(--color-on-surface) 3%, var(--color-surface));
+
+        .breadcrumbSlot {
+            display: flex;
+            flex: 1;
+            align-items: center;
+            gap: var(--space-8);
+            min-inline-size: 0;
+        }
+    }
+
+    .directoryArea {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        min-block-size: 0;
+        overflow: hidden;
+    }
+
+    .rowList {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-2);
+        transition: opacity var(--motion-duration-effects-fast) var(--motion-easing-standard);
+
+        &[data-loading="true"] {
+            opacity: 0.55;
+            pointer-events: none;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            transition: none;
+        }
+    }
+
+    .browserErrorRow {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: var(--space-8);
+        padding: var(--space-12) var(--space-8);
+
+        .browserErrorActions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: var(--space-8);
+        }
+    }
+
+    .browserStatus,
+    .browserError,
+    .browserEmpty {
+        margin: 0;
+        font-family: var(--font-sans);
+        font-size: var(--type-body-size);
+        letter-spacing: var(--type-body-tracking);
+        line-height: var(--type-body-line-height);
+    }
+
+    .browserStatus,
+    .browserEmpty {
+        padding: var(--space-12) var(--space-8);
+        color: var(--color-on-surface-variant);
+    }
+
+    .browserError {
+        color: var(--color-error);
+    }
+}
+
+.dialog .browserBand {
+    padding: var(--space-4) var(--space-24) var(--space-8);
+}
+
+/* Overrides Breadcrumb's (0,2,0) specificity via CSS module load order after Breadcrumb.module.css. */
+.breadcrumbLink,
+.breadcrumbEllipsis {
+    &:disabled {
+        opacity: 0.5;
+        cursor: default;
+        pointer-events: none;
+    }
+}
+
+.directoryScroll {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-block-size: 0;
+}
+
+.directoryViewport {
+    flex: 1;
+    min-block-size: 0;
+    overscroll-behavior: contain;
+    /* Fade only the bottom edge inside the explorer card. */
+    mask-image: linear-gradient(to bottom, black calc(100% - var(--space-16)), transparent);
+}
+
+.directoryContent {
+    display: flex;
+    flex-direction: column;
+    /* Override Base UI ScrollArea.Content's inline `min-width: fit-content` so long names ellipsis-clip. */
+    min-inline-size: 0 !important;
+    /* 4px outer padding + 8px .rowButton inline padding aligns row icons flush with the 12px card header. */
+    padding: var(--space-4) var(--space-4) var(--space-16);
+}
+
+.rowButton {
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+    inline-size: 100%;
+    min-inline-size: 0;
+    min-block-size: calc(var(--space-32) + var(--space-4));
+    padding: var(--space-6) var(--space-8);
+    border: var(--border-width) solid transparent;
+    border-radius: var(--shape-corner-small);
+    background-color: transparent;
+    color: var(--color-on-surface);
+    font-family: var(--font-sans);
+    font-size: var(--type-body-size);
+    font-weight: var(--type-body-weight);
+    letter-spacing: var(--type-body-tracking);
+    line-height: var(--type-body-line-height);
+    text-align: start;
+    cursor: pointer;
+    transition:
+        background-color var(--motion-duration-effects-fast) var(--motion-easing-standard),
+        color var(--motion-duration-effects-fast) var(--motion-easing-standard);
+
+    @media (pointer: coarse) {
+        & {
+            min-block-size: calc(var(--space-40) + var(--space-4));
+        }
+    }
+
+    @media (hover: hover) {
+        &:hover:not(:disabled) {
+            background-color: var(--state-hover);
+        }
+    }
+
+    &:active:not(:disabled) {
+        background-color: var(--state-pressed);
+    }
+
+    &:focus-visible {
+        border-color: var(--color-primary);
+        outline: var(--border-width-strong) solid var(--color-primary);
+        outline-offset: calc(-1 * var(--border-width-strong));
+    }
+
+    &:disabled {
+        opacity: 0.5;
+        cursor: default;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        & {
+            transition: none;
+        }
+    }
+}
+
+.rowIcon {
+    flex: none;
+    inline-size: var(--space-16);
+    block-size: var(--space-16);
+    color: var(--color-on-surface-variant);
+}
+
+.rowLabel {
+    display: block;
+    flex: 1;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.rowChevron {
+    flex: none;
+    inline-size: var(--space-16);
+    block-size: var(--space-16);
+    color: var(--color-on-surface-variant);
+    opacity: 0.6;
+}
+
+.footer {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-8);
+    padding: var(--space-10) var(--space-16) var(--space-16);
+    background-color: var(--color-surface-container-high);
+}
+
+.dialog .footer {
+    padding: var(--space-12) var(--space-24) var(--space-20);
+}
+
+.dialogAction {
+    min-block-size: calc(var(--space-32) + var(--space-4));
+    padding: var(--space-6) var(--space-16);
+
+    @media (pointer: coarse) {
+        & {
+            min-block-size: calc(var(--space-40) + var(--space-4));
+        }
+    }
+}
+
+.sheetAction {
+    flex: 1;
+    min-block-size: calc(var(--space-40) + var(--space-4));
+}
+
+/* Compact non-scrolling chrome inside the bottom sheet while the software keyboard is open. */
+:global(:root[data-keyboard-open="true"]) .sheet[data-side="bottom"] {
+    block-size: calc(100% + var(--drawer-bleed));
+
+    .sheetHeader {
+        padding-block: var(--space-6) var(--space-8);
+    }
+
+    .inputBand {
+        padding-block: var(--space-2) var(--space-8);
+    }
+
+    .footer {
+        padding-block: var(--space-8) var(--space-10);
+    }
+}

@@ -1,0 +1,122 @@
+/*
+ * Semantic breadcrumb trail with link composition and collapsible ellipsis slot.
+ *
+ * The markup this file styles:
+ *
+ *   nav[data-slot="breadcrumb"]
+ *   └─ .list (ol)
+ *       ├─ .item (li)
+ *       │   ├─ .link (a or rendered button/link)
+ *       │   ├─ .page (aria-current="page")
+ *       │   └─ .ellipsis (collapsed ancestor trigger or indicator)
+ *       └─ .separator (li, aria-hidden)
+ */
+.list {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: var(--color-on-surface-variant);
+    font-family: var(--font-sans);
+    font-size: var(--type-label-size);
+    font-weight: var(--type-label-weight);
+    letter-spacing: var(--type-label-tracking);
+    line-height: var(--type-label-line-height);
+    overflow-wrap: anywhere;
+}
+
+.item {
+    display: inline-flex;
+    align-items: center;
+    min-inline-size: 0;
+}
+
+.link {
+    display: inline-flex;
+    align-items: center;
+    min-inline-size: 0;
+    padding: var(--space-2) var(--space-4);
+    border: 0;
+    border-radius: var(--shape-corner-extra-small);
+    background: transparent;
+    color: var(--color-on-surface-variant);
+    font: inherit;
+    letter-spacing: inherit;
+    text-decoration: none;
+    cursor: pointer;
+    transition:
+        background-color var(--motion-duration-effects-fast) var(--motion-easing-standard),
+        color var(--motion-duration-effects-fast) var(--motion-easing-standard);
+
+    @media (hover: hover) {
+        &:hover {
+            background-color: var(--state-hover);
+            color: var(--color-on-surface);
+        }
+    }
+
+    &:focus-visible {
+        outline: var(--border-width-strong) solid var(--color-primary);
+        outline-offset: 1px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        transition: none;
+    }
+}
+
+.page {
+    min-inline-size: 0;
+    padding: var(--space-2) var(--space-4);
+    color: var(--color-on-surface);
+    font-weight: var(--font-weight-medium);
+}
+
+.separator {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    color: var(--color-on-surface-variant);
+    opacity: 0.7;
+    user-select: none;
+}
+
+.ellipsis {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: var(--space-24);
+    min-block-size: var(--space-24);
+    padding: 0;
+    border: 0;
+    border-radius: var(--shape-corner-extra-small);
+    background: transparent;
+    color: var(--color-on-surface-variant);
+    transition:
+        background-color var(--motion-duration-effects-fast) var(--motion-easing-standard),
+        color var(--motion-duration-effects-fast) var(--motion-easing-standard);
+
+    &:is(button, a) {
+        cursor: pointer;
+
+        @media (hover: hover) {
+            &:hover {
+                background-color: var(--state-hover);
+                color: var(--color-on-surface);
+            }
+        }
+    }
+
+    &:focus-visible {
+        outline: var(--border-width-strong) solid var(--color-primary);
+        outline-offset: 1px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        transition: none;
+    }
+}

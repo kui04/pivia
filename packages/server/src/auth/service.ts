@@ -15,7 +15,7 @@ export const MAX_ACTIVE_SESSIONS = 256;
 /** Client failure buckets kept at once, bounding memory against rotated client keys. */
 export const MAX_FAILURE_BUCKETS = 1024;
 
-/** Smallest accepted session lifetime, so a cookie always outlives the request that set it. */
+/** Smallest accepted session lifetime, so an issued token always outlives the request that created it. */
 const MIN_SESSION_TTL_MS = 1000;
 
 /**
@@ -73,7 +73,7 @@ interface FailureBucket {
 /**
  * Password verification, per-client failure limiting, and opaque session tokens.
  *
- * The class knows nothing about HTTP: the caller reads the cookie and passes the raw value. That
+ * The class knows nothing about HTTP: the caller reads the header and passes the raw value. That
  * keeps the security rules testable without Fastify, and keeps the transport free of auth logic.
  */
 export class AuthService {
@@ -81,7 +81,7 @@ export class AuthService {
     get required(): boolean {
         return this.#passwordDigest !== null;
     }
-    /** Session lifetime handed to the session cookie. */
+    /** Configured lifetime of an issued session token. */
     get sessionTtlMs(): number {
         return this.#sessionTtlMs;
     }

@@ -28,6 +28,7 @@ export type AuthLoginRequest = Static<typeof AuthLoginRequestSchema>;
 export const AuthLoginResponseSchema = Type.Object(
     {
         authenticated: Type.Literal(true),
+        token: Type.String({ minLength: 1 }),
     },
     { additionalProperties: false },
 );

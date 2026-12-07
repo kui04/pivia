@@ -1,4 +1,4 @@
-import { HTTP_ENDPOINTS } from "@pivia/protocol";
+import { type HealthResponse, HTTP_ENDPOINTS } from "@pivia/protocol";
 import { Type } from "typebox";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -34,19 +34,22 @@ describe("buildApp", () => {
         }
     });
 
-    it("serves the health route with the configured version", async () => {
-        const app = makeApp({ version: "1.2.3" });
+    it("serves the health route with the configured version and hostId", async () => {
+        const app = makeApp({ hostId: "host-1", version: "1.2.3" });
 
         const response = await app.inject({ method: "GET", url: HTTP_ENDPOINTS.health.path });
 
         expect(response.statusCode).toBe(200);
-        expect(response.json()).toEqual({ status: "ok", version: "1.2.3" });
+        expect(response.json()).toEqual({ hostId: "host-1", status: "ok", version: "1.2.3" });
     });
 
-    it("defaults the reported version", async () => {
+    it("defaults the reported version and generates a non-empty hostId", async () => {
         const response = await makeApp().inject({ method: "GET", url: HTTP_ENDPOINTS.health.path });
+        const body = response.json<HealthResponse>();
 
-        expect(response.json()).toEqual({ status: "ok", version: "0.0.0" });
+        expect(body.status).toBe("ok");
+        expect(body.version).toBe("0.0.0");
+        expect(body.hostId.length).toBeGreaterThan(0);
     });
 
     it("answers an unknown route with the standard error envelope", async () => {

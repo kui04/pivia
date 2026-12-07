@@ -1,0 +1,22 @@
+/*
+ * Thinking level picker trigger and popover.
+ *
+ * The nesting this file styles:
+ *
+ *   .trigger   PickerPill width clamp
+ *   .popup     PopoverContent sizing; the shared PickerMenu surface draws the shell
+ *
+ * The listbox, option rows, and status panels come from PickerMenu.module.css.
+ */
+.trigger {
+    flex: none;
+    max-inline-size: 8.5rem;
+}
+
+.popup {
+    --picker-popup-inline-size: 11.5rem;
+    --picker-popup-max-block-size: min(15rem, var(--available-height, 15rem));
+    --picker-scroll-max-block-size: min(14rem, var(--available-height, 14rem));
+    --picker-viewport-max-block-size: min(14rem, var(--available-height, 14rem));
+    --picker-status-padding: var(--space-12) var(--space-8);
+}

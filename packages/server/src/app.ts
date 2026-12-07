@@ -1,8 +1,15 @@
 import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 
 import websocket from "@fastify/websocket";
-import { type HealthResponse, HTTP_ENDPOINTS, WS_HEARTBEAT_INTERVAL_MS } from "@pivia/protocol";
+import {
+    type HealthResponse,
+    type HostId,
+    HTTP_ENDPOINTS,
+    WS_HEARTBEAT_INTERVAL_MS,
+    WS_SUBPROTOCOL,
+} from "@pivia/protocol";
 import Fastify, { type FastifyBaseLogger, type FastifyError } from "fastify";
+import { randomUUID } from "node:crypto";
 
 import type { AuthService } from "./auth/service.ts";
 import type { FileWatcher } from "./fs/watcher.ts";
@@ -13,6 +20,7 @@ import type { SessionCatalog } from "./workspace/catalog.ts";
 import { createAuthHook } from "./auth/gate.ts";
 import { registerAuthRoutes } from "./auth/routes.ts";
 import { registerFsRoutes } from "./fs/routes.ts";
+import { createCorsHook } from "./http/cors.ts";
 import { sendApiError } from "./http/errors.ts";
 import { createLogger } from "./logger.ts";
 import { registerSessionRoutes } from "./session/routes.ts";
@@ -36,8 +44,12 @@ export interface BuildAppOptions {
     readonly auth: AuthService;
     /** Session catalog streamed over `/ws`. */
     readonly catalog: SessionCatalog;
+    /** Exact origins allowed for CORS; defaults to `*` when omitted. */
+    readonly corsOrigins?: readonly string[] | undefined;
     /** Heartbeat interval in milliseconds; defaults to the interval the protocol shares. */
     readonly heartbeatIntervalMs?: number | undefined;
+    /** Unique host identifier reported by `GET /api/health`; defaults to a random UUID when omitted. */
+    readonly hostId?: HostId | undefined;
     /** Pre-configured logger; defaults to a Pino logger that writes to `stderr`. */
     readonly logger?: FastifyBaseLogger | undefined;
     /** Hosted session runtimes; released when the application closes. */
@@ -57,6 +69,7 @@ export interface BuildAppOptions {
  * the standard error envelope.
  */
 export function buildApp(options: BuildAppOptions): ServerApp {
+    const hostId = options.hostId ?? randomUUID();
     const version = options.version ?? "0.0.0";
 
     const app = Fastify({
@@ -88,12 +101,18 @@ export function buildApp(options: BuildAppOptions): ServerApp {
         return sendApiError(reply, 500, "Internal server error.");
     });
 
+    app.addHook("onRequest", createCorsHook({ allowedOrigins: options.corsOrigins }));
     app.addHook("onRequest", createAuthHook(options.auth));
 
     // `perMessageDeflate` stays off: catalog and session messages are small and frequent, and
     // per-message zlib state fragments the heap under sustained use.
     app.register(websocket, {
-        options: { maxPayload: MAX_WS_PAYLOAD_BYTES, perMessageDeflate: false },
+        options: {
+            // Select `pivia.v1` explicitly so token-bearing subprotocols are never echoed back.
+            handleProtocols: (protocols) => (protocols.has(WS_SUBPROTOCOL) ? WS_SUBPROTOCOL : false),
+            maxPayload: MAX_WS_PAYLOAD_BYTES,
+            perMessageDeflate: false,
+        },
     });
 
     app.addHook("onClose", async () => {
@@ -104,7 +123,7 @@ export function buildApp(options: BuildAppOptions): ServerApp {
     });
 
     app.get(HTTP_ENDPOINTS.health.path, { schema: HTTP_ENDPOINTS.health.schema }, (): HealthResponse => {
-        return { status: "ok", version };
+        return { hostId, status: "ok", version };
     });
 
     registerAuthRoutes(app, { auth: options.auth });

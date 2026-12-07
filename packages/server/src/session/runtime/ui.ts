@@ -76,6 +76,7 @@ export class SessionUiBridge {
                     readConfirmed,
                     options,
                 ),
+            // TODO(extension-ui): Evaluate bridging custom(factory, options?) UI for non-terminal clients.
             // A custom component needs a terminal, so this resolves without one. The cast is needed
             // because the SDK types the result as the caller's `T`.
             custom: (() => Promise.resolve(undefined)) as ExtensionUIContext["custom"],

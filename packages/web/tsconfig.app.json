@@ -12,9 +12,8 @@
         "types": ["vite/client"],
         "paths": {
             "@/*": ["./src/*"],
-            "@components": ["./src/components/index.ts"],
-            "@components/*": ["./src/components/*"],
-            "@lib/*": ["./src/lib/*"]
+            "@components": ["./src/shared/components/index.ts"],
+            "@components/*": ["./src/shared/components/*"]
         }
     },
     "include": ["src", ".storybook/preview.ts"]

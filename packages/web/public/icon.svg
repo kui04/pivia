@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+    <style>
+        .pi-p {
+            fill: #181818;
+        }
+        .pi-via {
+            fill: #005fb8;
+        }
+        .pi-via-soft {
+            fill: #005fb8;
+            fill-opacity: 0.82;
+        }
+        @media (prefers-color-scheme: dark) {
+            .pi-p {
+                fill: #f0f0f0;
+            }
+            .pi-via,
+            .pi-via-soft {
+                fill: #4daafc;
+            }
+        }
+    </style>
+    <!-- 4x4 grid (u=104, offset=48) matching Pi's P+i silhouette with a flush-aligned quarter-fan signal -->
+    <path
+        class="pi-p"
+        fill-rule="evenodd"
+        d="M48 48 H360 V256 H256 V360 H152 V464 H48 Z M152 152 V256 H256 V152 Z"
+    />
+    <rect class="pi-via" x="360" y="256" width="104" height="208" />
+    <!-- Origin (374, 242): left edge parallel to P, bottom parallel to i, outer arc flush with right edge (464) -->
+    <path class="pi-via" d="M374 216.8 A25.2 25.2 0 0 1 399.2 242 H374 Z" />
+    <path
+        class="pi-via"
+        d="M374 184.4 A57.6 57.6 0 0 1 431.6 242 H411.8 A37.8 37.8 0 0 0 374 204.2 Z"
+    />
+    <path
+        class="pi-via-soft"
+        d="M374 152 A90 90 0 0 1 464 242 H444.2 A70.2 70.2 0 0 0 374 171.8 Z"
+    />
+</svg>

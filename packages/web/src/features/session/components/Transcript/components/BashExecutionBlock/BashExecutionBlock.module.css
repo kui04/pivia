@@ -1,0 +1,80 @@
+/*
+ * User `!` command card with header, bounded output scroller, and truncation notices.
+ *
+ *   .root[data-status][data-context]
+ *   ├─ .header
+ *   │   ├─ .command
+ *   │   │   ├─ .status
+ *   │   │   └─ .context
+ *   │   └─ .meta
+ *   └─ .notice
+ *
+ *   .icon
+ */
+.root {
+    position: relative;
+    min-inline-size: 0;
+    overflow: hidden;
+    border: var(--border-width) solid var(--color-outline-variant);
+    border-radius: var(--shape-corner-small);
+    background-color: var(--color-surface-container);
+
+    &[data-status="failed"] {
+        border-color: color-mix(in srgb, var(--color-error) 45%, var(--color-outline-variant));
+
+        .header .command .status {
+            color: var(--color-error);
+        }
+    }
+
+    &[data-context="excluded"]:not([data-status="failed"]) {
+        border-color: var(--color-tertiary);
+    }
+
+    .header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-8);
+        padding: var(--space-8) var(--space-12);
+        border-block-end: var(--border-width) solid var(--color-outline-variant);
+
+        .command {
+            flex: 1;
+            min-inline-size: 0;
+            margin: 0;
+            color: var(--color-on-surface);
+            font-family: var(--font-mono);
+            font-size: var(--type-code-size);
+            letter-spacing: var(--type-code-tracking);
+            line-height: var(--type-code-line-height);
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+
+            .status,
+            .context {
+                color: var(--color-on-surface-variant);
+            }
+        }
+
+        .meta {
+            display: flex;
+            flex: none;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: flex-end;
+            gap: var(--space-2);
+            margin-inline-start: auto;
+        }
+    }
+
+    .notice {
+        padding: var(--space-8) var(--space-12);
+        border-block-start: var(--border-width) solid var(--color-outline-variant);
+    }
+}
+
+.icon {
+    flex: none;
+    color: var(--color-on-surface-variant);
+}

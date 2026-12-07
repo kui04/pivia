@@ -2,9 +2,15 @@ import { type Static, Type } from "typebox";
 
 import { defineHttpEndpoint } from "./http/index.ts";
 
+/** Stable unique identifier of a Pivia server instance, used to namespace client caches. */
+export const HostIdSchema = Type.String({ minLength: 1 });
+
+export type HostId = Static<typeof HostIdSchema>;
+
 /** Response payload returned by `GET /api/health`. */
 export const HealthResponseSchema = Type.Object(
     {
+        hostId: HostIdSchema,
         status: Type.Literal("ok"),
         version: Type.String(),
     },

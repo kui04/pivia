@@ -1,5 +1,3 @@
-import type { FastifyRequest } from "fastify";
-
 import {
     authHttpEndpoints,
     type AuthLoginResponse,
@@ -11,7 +9,7 @@ import type { ServerApp } from "../http/app.ts";
 import type { AuthService } from "./service.ts";
 
 import { sendApiError } from "../http/errors.ts";
-import { readSessionToken, serializeClearedSessionCookie, serializeSessionCookie } from "./cookie.ts";
+import { readRequestSessionToken } from "./token.ts";
 
 /** Options for {@link registerAuthRoutes}. */
 export interface AuthRoutesOptions {
@@ -22,7 +20,8 @@ export interface AuthRoutesOptions {
  * Register the auth endpoints.
  *
  * All three stay public so the login gate is reachable before a session exists. The status route
- * reports the cookie state so the client can choose between the login screen and the app.
+ * reports whether the supplied bearer token is valid so the client can choose between the login
+ * screen and the app.
  *
  * Handler return types are annotated because a bare object literal would widen `authenticated` to
  * `boolean` and stop matching the protocol's literal schemas.
@@ -34,7 +33,7 @@ export function registerAuthRoutes(app: ServerApp, options: AuthRoutesOptions): 
         { schema: authHttpEndpoints.authStatus.schema },
         (request): AuthStatusResponse => {
             return {
-                authenticated: !auth.required || auth.isSessionValid(readSessionToken(request.headers.cookie)),
+                authenticated: !auth.required || auth.isSessionValid(readRequestSessionToken(request.headers)),
                 authRequired: auth.required,
             };
         },
@@ -47,17 +46,9 @@ export function registerAuthRoutes(app: ServerApp, options: AuthRoutesOptions): 
             const result = auth.login(request.body.password, request.ip);
 
             switch (result.kind) {
-                case "accepted": {
+                case "accepted":
                     request.log.debug({ ip: request.ip }, "login accepted");
-                    reply.header(
-                        "Set-Cookie",
-                        serializeSessionCookie(result.token, {
-                            maxAgeMs: auth.sessionTtlMs,
-                            secure: isSecureRequest(request),
-                        }),
-                    );
-                    return { authenticated: true };
-                }
+                    return { authenticated: true, token: result.token };
                 case "invalid-credentials":
                     request.log.warn({ ip: request.ip }, "login rejected");
                     sendApiError(reply, 401, "Invalid password.");
@@ -77,15 +68,9 @@ export function registerAuthRoutes(app: ServerApp, options: AuthRoutesOptions): 
     app.post(
         authHttpEndpoints.authLogout.path,
         { schema: authHttpEndpoints.authLogout.schema },
-        (request, reply): AuthLogoutResponse => {
-            auth.logout(readSessionToken(request.headers.cookie));
-            reply.header("Set-Cookie", serializeClearedSessionCookie(isSecureRequest(request)));
+        (request): AuthLogoutResponse => {
+            auth.logout(readRequestSessionToken(request.headers));
             return { authenticated: false };
         },
     );
-}
-
-/** True when the reply travels over TLS, which decides the `Secure` cookie attribute. */
-function isSecureRequest(request: FastifyRequest): boolean {
-    return request.protocol === "https";
 }
