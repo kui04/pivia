@@ -181,20 +181,15 @@ export function createConnectionStore(options: ConnectionStoreOptions) {
                     return;
                 }
 
-                set((state) => ({
-                    recentHosts: clearHostToken(state.recentHosts, parsed.host.httpBaseUrl),
-                    status: {
-                        failure: {
-                            field: "password",
-                            message:
-                                savedToken === undefined
-                                    ? "This server requires a password."
-                                    : "Session expired. Enter password to sign in.",
-                        },
-                        phase: "idle",
-                        prefillHost: parsed.host.httpBaseUrl,
-                    },
-                }));
+                set(
+                    idleAfterTokenClear(parsed.host.httpBaseUrl, {
+                        field: "password",
+                        message:
+                            savedToken === undefined
+                                ? "This server requires a password."
+                                : "Session expired. Enter password to sign in.",
+                    }),
+                );
             } catch (error) {
                 if (!latestOp.isCurrent(opId) || isAbortError(error)) {
                     return;
@@ -240,17 +235,12 @@ export function createConnectionStore(options: ConnectionStoreOptions) {
             }
             options.client.disconnectSocket();
             const { host } = current;
-            set((state) => ({
-                recentHosts: clearHostToken(state.recentHosts, host.httpBaseUrl),
-                status: {
-                    failure: {
-                        field: "password",
-                        message: "Session expired. Please sign in again.",
-                    },
-                    phase: "idle",
-                    prefillHost: host.httpBaseUrl,
-                },
-            }));
+            set(
+                idleAfterTokenClear(host.httpBaseUrl, {
+                    field: "password",
+                    message: "Session expired. Please sign in again.",
+                }),
+            );
         },
 
         reconnectSocket() {
@@ -295,10 +285,7 @@ export function createConnectionStore(options: ConnectionStoreOptions) {
 
             // Clear local token and transition synchronously so slow/offline servers or
             // concurrent host switches never leave a revoked token active or persisted.
-            set((state) => ({
-                recentHosts: clearHostToken(state.recentHosts, host.httpBaseUrl),
-                status: { phase: "idle", prefillHost: host.httpBaseUrl },
-            }));
+            set(idleAfterTokenClear(host.httpBaseUrl));
 
             try {
                 await options.client.logout({
@@ -326,6 +313,26 @@ export function createConnectionStore(options: ConnectionStoreOptions) {
     };
 
     return { actions, store };
+}
+
+/**
+ * Return to `idle` on `httpBaseUrl` with its stored token cleared.
+ *
+ * A rejected token passes a `failure` so the gate asks for a password; sign-out passes none and
+ * leaves the form untouched.
+ */
+function idleAfterTokenClear(
+    httpBaseUrl: string,
+    failure?: ConnectionFailure,
+): (state: ConnectionState) => Pick<ConnectionState, "recentHosts" | "status"> {
+    return (state) => ({
+        recentHosts: clearHostToken(state.recentHosts, httpBaseUrl),
+        status: {
+            ...(failure === undefined ? {} : { failure }),
+            phase: "idle",
+            prefillHost: httpBaseUrl,
+        },
+    });
 }
 
 function toConnectionFailure(error: unknown, field: ConnectionFailureField): ConnectionFailure {

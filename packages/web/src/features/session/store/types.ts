@@ -18,10 +18,7 @@ import type {
 import type { PiviaClient, WsResponseByRequestType } from "@/core/api";
 import type { CachedSessionEntry, SessionCache } from "@/core/cache";
 
-import type { LiveToolExecutionState } from "./tool-details";
-
-/** Compaction trigger reason carried by `compaction_start`, or `null` from a snapshot state flag. */
-export type CompactionReason = Extract<SessionEvent, { readonly type: "compaction_start" }>["reason"] | null;
+import type { LiveToolExecutionState } from "../model/tool-details";
 
 /** Imperative actions exposed by one per-session store. */
 export interface SessionActions {
@@ -59,7 +56,7 @@ export type SessionAttachmentState =
     | { readonly kind: "error"; readonly message: string }
     | { readonly kind: "hydrating" };
 
-/** Narrow API surface consumed by session stores and {@link SessionPool}. */
+/** Narrow API surface consumed by individual per-session stores. */
 export type SessionClient = Pick<
     PiviaClient,
     "attachSession" | "detachSession" | "getTranscript" | "sendSessionCommand" | "sendSessionUiResponse"
@@ -104,20 +101,19 @@ export interface SessionNotice {
     readonly message: string;
 }
 
+/** Narrow API surface consumed by {@link SessionPool} including session creation and branching. */
+export type SessionPoolClient = Pick<PiviaClient, "branchSession" | "createSession"> & SessionClient;
+
 /** Lightweight cross-session summary held by the pool's reactive index store. */
 export interface SessionPoolIndexState {
     readonly attachedIds: readonly SessionId[];
-    readonly busyIds: readonly SessionId[];
     readonly pendingUiIds: readonly SessionId[];
-    readonly visibleIds: readonly SessionId[];
 }
 
 /** Dependencies for {@link createSessionPool}. */
 export interface SessionPoolOptions {
     readonly cache?: SessionCache | undefined;
-    readonly client: SessionClient;
-    /** Invoked when the server reports a session is replaced (`session:replaced`). */
-    readonly onSessionReplaced?: ((prevSessionId: SessionId, nextSessionId: SessionId) => void) | undefined;
+    readonly client: SessionPoolClient;
 }
 
 /**
@@ -162,6 +158,9 @@ export type SessionTranscriptState =
       }
     | { readonly kind: "empty" };
 
+/** Compaction trigger reason carried by `compaction_start`, or `null` from a snapshot state flag. */
+type CompactionReason = Extract<SessionEvent, { readonly type: "compaction_start" }>["reason"] | null;
+
 /** Synchronization state of a loaded transcript slice. */
-export type SessionTranscriptSyncState =
+type SessionTranscriptSyncState =
     { readonly kind: "error"; readonly message: string } | { readonly kind: "fetching" } | { readonly kind: "synced" };

@@ -1,1 +1,1 @@
-export { SessionTreeDialog, type SessionTreeDialogProps } from "./SessionTreeDialog";
+export { SessionTreeDialog } from "./SessionTreeDialog";

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import type { TranscriptTiming } from "../../store";
+import type { TranscriptTiming } from "../../model";
 
 interface Sample {
     readonly sampledAtMs: number;

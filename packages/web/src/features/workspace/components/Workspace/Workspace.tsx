@@ -3,15 +3,19 @@ import type { SessionId } from "@pivia/protocol";
 import {
     createSplitLayout,
     dockExternalData,
-    IconButton,
+    findLayoutPanel,
+    findLayoutPanelBy,
+    firstLayoutPanelId,
+    focusLayoutPanel,
+    mapLayoutPanelData,
     type SplitAxis,
     SplitLayout,
     splitLayoutPanel,
     type SplitLayoutState,
-    type SplitPanelNode,
 } from "@components";
-import { Columns2, PanelLeft, Rows2, X } from "lucide-react";
-import { type DragEventHandler, type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import type { PanelHeaderChromeProps, PanelSessionInfo } from "@/shared/types";
 
 import { showError, showInfo } from "@/core/toast";
 import { useMediaQuery } from "@/shared/hooks";
@@ -23,36 +27,14 @@ import { CreateSessionDialog, type CreateSessionListDirectories } from "../Creat
 import { RenameSessionDialog } from "../RenameSessionDialog";
 import { Sidebar } from "../Sidebar";
 import { WORKSPACE_NARROW_MEDIA_QUERY, WorkspaceLayout } from "../WorkspaceLayout";
-import styles from "./Workspace.module.css";
 
-/** Context passed to {@link WorkspaceProps.renderPanel} for each visible split pane. */
+/** Context passed to {@link WorkspaceProps.renderPanel} for each visible split panel. */
 export interface WorkspacePanelRenderContext {
-    readonly draggable: boolean;
     readonly focus: () => void;
-    readonly focused: boolean;
-    readonly headingLevel: 1 | 2;
-    readonly onClosePanel?: (() => void) | undefined;
-    readonly onCopySessionId: (sessionId: SessionId) => void;
-    readonly onDetachSession?: ((sessionId: SessionId) => void) | undefined;
-    readonly onDragEnd: DragEventHandler<HTMLElement>;
-    readonly onDragStart: DragEventHandler<HTMLElement>;
-    readonly onRenameSession?: ((sessionId: SessionId) => void) | undefined;
+    readonly header: PanelHeaderChromeProps;
     readonly onSelectSession: (sessionId: SessionId) => void;
-    readonly onToggleSidebar: () => void;
-    readonly panelCount: number;
     readonly panelId: string;
-    readonly session: null | WorkspacePanelSessionInfo;
     readonly sessionId: null | SessionId;
-    readonly showSidebarToggle: boolean;
-    readonly sidebarExpanded: boolean;
-    readonly sidebarHasPopup: boolean;
-}
-
-/** Session identity forwarded into {@link WorkspacePanelRenderContext}. */
-export interface WorkspacePanelSessionInfo {
-    readonly cwd: string;
-    readonly id: SessionId;
-    readonly title: string;
 }
 
 /** Props for {@link Workspace}. */
@@ -66,13 +48,15 @@ export interface WorkspaceProps {
     readonly onDetachSession?: ((sessionId: SessionId) => Promise<void> | void) | undefined;
     readonly onListDirectories: CreateSessionListDirectories;
     readonly onRenameSession?: ((sessionId: SessionId, name: string) => Promise<void>) | undefined;
-    readonly onVisibleSessionsChange?: ((sessionIds: ReadonlySet<SessionId>) => void) | undefined;
-    /** Optional pane body renderer used by app assembly to mount `SessionPanel`. */
-    readonly renderPanel?: ((panel: WorkspacePanelRenderContext) => ReactElement) | undefined;
-    /** Subscribes to `session:replaced` transitions so open panes swap to the new session ID. */
+    /** Panel body renderer used to mount each visible split panel. */
+    readonly renderPanel: (panel: WorkspacePanelRenderContext) => ReactElement;
+    /** Subscribes to `session:replaced` transitions so open panels swap to the new session ID. */
     readonly subscribeSessionReplaced?:
         ((listener: (prevSessionId: SessionId, nextSessionId: SessionId) => void) => () => void) | undefined;
 }
+
+/** Session identity forwarded into {@link WorkspacePanelRenderContext}. */
+type WorkspacePanelSessionInfo = PanelSessionInfo;
 
 /**
  * Primary workspace view mounting the responsive {@link Sidebar} and split panel container.
@@ -87,7 +71,6 @@ export function Workspace({
     onDetachSession,
     onListDirectories,
     onRenameSession,
-    onVisibleSessionsChange,
     renderPanel,
     subscribeSessionReplaced,
 }: WorkspaceProps): ReactElement {
@@ -107,21 +90,14 @@ export function Workspace({
         createSplitLayout<null | SessionId>(null, { createId: () => "panel-1" }),
     );
 
-    const visibleSessionIds = useMemo(() => collectPanelSessionIds(splitLayout.root), [splitLayout.root]);
-
-    useEffect(() => {
-        onVisibleSessionsChange?.(visibleSessionIds);
-    }, [onVisibleSessionsChange, visibleSessionIds]);
-
     useEffect(() => {
         if (subscribeSessionReplaced === undefined) {
             return undefined;
         }
         return subscribeSessionReplaced((prevSessionId, nextSessionId) => {
-            setSplitLayout((prev) => {
-                const nextRoot = replaceSessionInNode(prev.root, prevSessionId, nextSessionId);
-                return nextRoot === prev.root ? prev : { ...prev, root: nextRoot };
-            });
+            setSplitLayout((prev) =>
+                mapLayoutPanelData(prev, (data) => (data === prevSessionId ? nextSessionId : data)),
+            );
         });
     }, [subscribeSessionReplaced]);
 
@@ -130,8 +106,8 @@ export function Workspace({
     const handleToggleSidebar = useCallback(() => {
         setSidebarOpen((open) => !open);
     }, [setSidebarOpen]);
-    const primaryPanelId = firstPanelId(splitLayout.root);
-    const focusedPanel = findPanelById(splitLayout.root, splitLayout.focusedPanelId);
+    const primaryPanelId = firstLayoutPanelId(splitLayout.root);
+    const focusedPanel = findLayoutPanel(splitLayout.root, splitLayout.focusedPanelId);
     const selectedSessionId = focusedPanel?.data ?? null;
 
     const sessionInfoById = useMemo(() => {
@@ -149,9 +125,9 @@ export function Workspace({
     const handleSelectSession = useCallback(
         (sessionId: SessionId) => {
             setSplitLayout((prev) => {
-                const existing = findPanelBySessionId(prev.root, sessionId);
+                const existing = findLayoutPanelBy(prev.root, (panel) => panel.data === sessionId);
                 if (existing !== null) {
-                    return existing.id === prev.focusedPanelId ? prev : { ...prev, focusedPanelId: existing.id };
+                    return focusLayoutPanel(prev, existing.id);
                 }
                 return dockExternalData(prev, prev.focusedPanelId, "center", sessionId);
             });
@@ -171,13 +147,7 @@ export function Workspace({
             .then(() => {
                 showInfo({ id: "copy-session-id", title: "Session ID copied" });
             })
-            .catch((error: unknown) => {
-                showError({
-                    description: error instanceof Error ? error.message : String(error),
-                    id: "copy-session-id-error",
-                    title: "Cannot copy session ID",
-                });
-            });
+            .catch(reportFailure("copy-session-id-error", "Cannot copy session ID"));
     }, []);
 
     const defaultCwd = useMemo(() => collectKnownCwds(sessions)[0], [sessions]);
@@ -207,13 +177,7 @@ export function Workspace({
                 .then((sessionId) => {
                     handleSelectSession(sessionId);
                 })
-                .catch((error: unknown) => {
-                    showError({
-                        description: error instanceof Error ? error.message : String(error),
-                        id: "create-session-error",
-                        title: "Cannot create session",
-                    });
-                })
+                .catch(reportFailure("create-session-error", "Cannot create session"))
                 .finally(() => {
                     setCreatingFolderCwd((current) => (current === cwd ? null : current));
                 });
@@ -226,33 +190,22 @@ export function Workspace({
             if (onAttachSession === undefined) {
                 return;
             }
-            void Promise.resolve(onAttachSession(sessionId)).catch((error: unknown) => {
-                showError({
-                    description: error instanceof Error ? error.message : String(error),
-                    id: "attach-session-error",
-                    title: "Cannot attach session",
-                });
-            });
+            void Promise.resolve(onAttachSession(sessionId)).catch(
+                reportFailure("attach-session-error", "Cannot attach session"),
+            );
         },
         [onAttachSession],
     );
 
     const handleDetachSession = useCallback(
         (sessionId: SessionId) => {
-            setSplitLayout((prev) => {
-                const nextRoot = clearSessionFromNode(prev.root, sessionId);
-                return nextRoot === prev.root ? prev : { ...prev, root: nextRoot };
-            });
+            setSplitLayout((prev) => mapLayoutPanelData(prev, (data) => (data === sessionId ? null : data)));
             if (onDetachSession === undefined) {
                 return;
             }
-            void Promise.resolve(onDetachSession(sessionId)).catch((error: unknown) => {
-                showError({
-                    description: error instanceof Error ? error.message : String(error),
-                    id: "detach-session-error",
-                    title: "Cannot detach session",
-                });
-            });
+            void Promise.resolve(onDetachSession(sessionId)).catch(
+                reportFailure("detach-session-error", "Cannot detach session"),
+            );
         },
         [onDetachSession],
     );
@@ -267,13 +220,7 @@ export function Workspace({
                     handleSelectSession(clonedId);
                     showInfo({ id: "clone-session", title: "Session cloned" });
                 })
-                .catch((error: unknown) => {
-                    showError({
-                        description: error instanceof Error ? error.message : String(error),
-                        id: "clone-session-error",
-                        title: "Cannot clone session",
-                    });
-                });
+                .catch(reportFailure("clone-session-error", "Cannot clone session"));
         },
         [handleSelectSession, onCloneSession],
     );
@@ -335,13 +282,11 @@ export function Workspace({
                     renderPanel={(panel, meta) => {
                         const isPrimaryPanel = panel.id === primaryPanelId;
                         const sessionInfo = panel.data === null ? null : (sessionInfoById.get(panel.data) ?? null);
-                        const panelTitle =
-                            panel.data === null ? "No session selected" : (sessionInfo?.title ?? panel.data);
 
-                        if (renderPanel !== undefined) {
-                            return renderPanel({
+                        return renderPanel({
+                            focus: meta.focus,
+                            header: {
                                 draggable: meta.dragHandleProps.draggable,
-                                focus: meta.focus,
                                 focused: meta.focused,
                                 headingLevel: isPrimaryPanel ? 1 : 2,
                                 onClosePanel: meta.canClose ? meta.close : undefined,
@@ -350,87 +295,20 @@ export function Workspace({
                                 onDragEnd: meta.dragHandleProps.onDragEnd,
                                 onDragStart: meta.dragHandleProps.onDragStart,
                                 onRenameSession: onRenameSession === undefined ? undefined : handleOpenRename,
-                                onSelectSession: handleSelectSession,
                                 onToggleSidebar: handleToggleSidebar,
                                 panelCount: meta.panelCount,
-                                panelId: panel.id,
                                 session:
                                     panel.data === null
                                         ? null
                                         : (sessionInfo ?? { cwd: "", id: panel.data, title: panel.data }),
-                                sessionId: panel.data,
                                 showSidebarToggle: isPrimaryPanel,
                                 sidebarExpanded: sidebarOpen,
                                 sidebarHasPopup: isNarrow,
-                            });
-                        }
-
-                        const Heading = isPrimaryPanel ? "h1" : "h2";
-
-                        return (
-                            <section aria-label={panelTitle} className={styles.panel}>
-                                <header className={styles.panelHeader}>
-                                    {isPrimaryPanel ? (
-                                        <IconButton
-                                            aria-expanded={sidebarOpen}
-                                            aria-haspopup={isNarrow ? "dialog" : undefined}
-                                            label={sidebarOpen ? "Hide sessions" : "Show sessions"}
-                                            onClick={handleToggleSidebar}
-                                            size="sm"
-                                            type="button"
-                                        >
-                                            <PanelLeft />
-                                        </IconButton>
-                                    ) : null}
-                                    <Heading className={styles.panelTitle}>{panelTitle}</Heading>
-                                    <div className={styles.panelActions}>
-                                        <IconButton
-                                            disabled={!meta.canSplitRow}
-                                            label={`Split ${panelTitle} horizontally`}
-                                            onClick={() => {
-                                                meta.split("horizontal", null);
-                                            }}
-                                            size="sm"
-                                            type="button"
-                                        >
-                                            <Columns2 />
-                                        </IconButton>
-                                        <IconButton
-                                            disabled={!meta.canSplitColumn}
-                                            label={`Split ${panelTitle} vertically`}
-                                            onClick={() => {
-                                                meta.split("vertical", null);
-                                            }}
-                                            size="sm"
-                                            type="button"
-                                        >
-                                            <Rows2 />
-                                        </IconButton>
-                                        {meta.canClose ? (
-                                            <IconButton
-                                                label={`Close ${panelTitle}`}
-                                                onClick={meta.close}
-                                                size="sm"
-                                                type="button"
-                                            >
-                                                <X />
-                                            </IconButton>
-                                        ) : null}
-                                    </div>
-                                </header>
-                                <div className={styles.panelStage}>
-                                    <p className={styles.stageTitle}>{panelTitle}</p>
-                                    <p className={styles.stageText}>
-                                        {panel.data === null
-                                            ? "Select a session from the sidebar to preview it here."
-                                            : `Selected session: ${panel.data}`}
-                                    </p>
-                                </div>
-                                <div className={styles.composerBand}>
-                                    <div className={styles.composerPlaceholder}>Composer placeholder</div>
-                                </div>
-                            </section>
-                        );
+                            },
+                            onSelectSession: handleSelectSession,
+                            panelId: panel.id,
+                            sessionId: panel.data,
+                        });
                     }}
                 />
             </WorkspaceLayout>
@@ -454,63 +332,9 @@ export function Workspace({
     );
 }
 
-function clearSessionFromNode(
-    node: SplitLayoutState<null | SessionId>["root"],
-    sessionId: SessionId,
-): SplitLayoutState<null | SessionId>["root"] {
-    if (node.kind === "panel") {
-        return node.data === sessionId ? { ...node, data: null } : node;
-    }
-    const first = clearSessionFromNode(node.first, sessionId);
-    const second = clearSessionFromNode(node.second, sessionId);
-    return first === node.first && second === node.second ? node : { ...node, first, second };
-}
-
-function collectPanelSessionIds(
-    node: SplitLayoutState<null | SessionId>["root"],
-    out = new Set<SessionId>(),
-): Set<SessionId> {
-    if (node.kind === "panel") {
-        if (node.data !== null) {
-            out.add(node.data);
-        }
-        return out;
-    }
-    collectPanelSessionIds(node.first, out);
-    collectPanelSessionIds(node.second, out);
-    return out;
-}
-
-function findPanelById<TData>(node: SplitLayoutState<TData>["root"], panelId: string): null | SplitPanelNode<TData> {
-    if (node.kind === "panel") {
-        return node.id === panelId ? node : null;
-    }
-    return findPanelById(node.first, panelId) ?? findPanelById(node.second, panelId);
-}
-
-function findPanelBySessionId(
-    node: SplitLayoutState<null | SessionId>["root"],
-    sessionId: SessionId,
-): null | SplitPanelNode<null | SessionId> {
-    if (node.kind === "panel") {
-        return node.data === sessionId ? node : null;
-    }
-    return findPanelBySessionId(node.first, sessionId) ?? findPanelBySessionId(node.second, sessionId);
-}
-
-function firstPanelId<TData>(node: SplitLayoutState<TData>["root"]): SplitPanelNode<TData>["id"] {
-    return node.kind === "panel" ? node.id : firstPanelId(node.first);
-}
-
-function replaceSessionInNode(
-    node: SplitLayoutState<null | SessionId>["root"],
-    prevSessionId: SessionId,
-    nextSessionId: SessionId,
-): SplitLayoutState<null | SessionId>["root"] {
-    if (node.kind === "panel") {
-        return node.data === prevSessionId ? { ...node, data: nextSessionId } : node;
-    }
-    const first = replaceSessionInNode(node.first, prevSessionId, nextSessionId);
-    const second = replaceSessionInNode(node.second, prevSessionId, nextSessionId);
-    return first === node.first && second === node.second ? node : { ...node, first, second };
+/** Report one failed workspace action through the toast stack. */
+function reportFailure(id: string, title: string): (cause: unknown) => void {
+    return (cause) => {
+        showError({ description: cause instanceof Error ? cause.message : String(cause), id, title });
+    };
 }

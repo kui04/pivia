@@ -1,14 +1,17 @@
 import type { SessionId, SessionSummary } from "@pivia/protocol";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
-import { useCallback, useRef, useState } from "react";
+import { IconButton } from "@components";
+import { PanelLeft, X } from "lucide-react";
+import { type ReactElement, useCallback, useRef, useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 
 import { createMemoryStateStorage } from "@/core/storage";
 
-import { WorkspaceProvider } from "../../context";
+import { WorkspaceContext } from "../../context";
 import { createWorkspaceStore, type WorkspaceStore } from "../../store";
-import { Workspace, type WorkspaceProps } from "./Workspace";
+import { Workspace, type WorkspacePanelRenderContext, type WorkspaceProps } from "./Workspace";
+import styles from "./Workspace.stories.module.css";
 
 const NOW_MS = 1_700_000_000_000;
 const HOST_ID = "host-demo";
@@ -47,14 +50,62 @@ function createStoryWorkspaceStore(): WorkspaceStore {
     return created;
 }
 
+function renderPlaceholderPanel(panel: WorkspacePanelRenderContext): ReactElement {
+    const panelTitle = panel.header.session?.title ?? "No session selected";
+    const Heading = panel.header.headingLevel === 1 ? "h1" : "h2";
+
+    return (
+        <section aria-label={panelTitle} className={styles.panel}>
+            <header className={styles.panelHeader}>
+                {panel.header.showSidebarToggle ? (
+                    <IconButton
+                        aria-expanded={panel.header.sidebarExpanded}
+                        aria-haspopup={panel.header.sidebarHasPopup ? "dialog" : undefined}
+                        label={panel.header.sidebarExpanded ? "Hide sessions" : "Show sessions"}
+                        onClick={panel.header.onToggleSidebar}
+                        size="sm"
+                        type="button"
+                    >
+                        <PanelLeft />
+                    </IconButton>
+                ) : null}
+                <Heading className={styles.panelTitle}>{panelTitle}</Heading>
+                {panel.header.onClosePanel === undefined ? null : (
+                    <div className={styles.panelActions}>
+                        <IconButton
+                            label={`Close ${panelTitle}`}
+                            onClick={panel.header.onClosePanel}
+                            size="sm"
+                            type="button"
+                        >
+                            <X />
+                        </IconButton>
+                    </div>
+                )}
+            </header>
+            <div className={styles.panelStage}>
+                <p className={styles.stageTitle}>{panelTitle}</p>
+                <p className={styles.stageText}>
+                    {panel.sessionId === null
+                        ? "Select a session from the sidebar to preview it here."
+                        : `Selected session: ${panel.sessionId}`}
+                </p>
+            </div>
+            <div className={styles.composerBand}>
+                <div className={styles.composerPlaceholder}>Composer placeholder</div>
+            </div>
+        </section>
+    );
+}
+
 function WorkspaceHarness(props: WorkspaceProps) {
     const [store] = useState(createStoryWorkspaceStore);
     return (
-        <WorkspaceProvider store={store}>
+        <WorkspaceContext value={store}>
             <div style={{ blockSize: "100dvb" }}>
                 <Workspace {...props} />
             </div>
-        </WorkspaceProvider>
+        </WorkspaceContext>
     );
 }
 
@@ -82,6 +133,7 @@ const meta = {
         onDetachSession: fn(),
         onListDirectories: fn(listDirectoriesStub),
         onRenameSession: fn(renameSessionStub),
+        renderPanel: renderPlaceholderPanel,
     },
     component: WorkspaceHarness,
     parameters: {
@@ -161,18 +213,18 @@ function ReplacedSessionHarness(props: WorkspaceProps) {
         <WorkspaceHarness
             {...props}
             renderPanel={(panel) => {
-                const title = panel.session?.title ?? "No session selected";
-                const Heading = panel.headingLevel === 1 ? "h1" : "h2";
+                const title = panel.header.session?.title ?? "No session selected";
+                const Heading = panel.header.headingLevel === 1 ? "h1" : "h2";
                 return (
                     <section aria-label={title} style={{ padding: "1rem" }}>
-                        {panel.showSidebarToggle ? (
+                        {panel.header.showSidebarToggle ? (
                             <button
-                                aria-expanded={panel.sidebarExpanded}
-                                aria-haspopup={panel.sidebarHasPopup ? "dialog" : undefined}
-                                onClick={panel.onToggleSidebar}
+                                aria-expanded={panel.header.sidebarExpanded}
+                                aria-haspopup={panel.header.sidebarHasPopup ? "dialog" : undefined}
+                                onClick={panel.header.onToggleSidebar}
                                 type="button"
                             >
-                                {panel.sidebarExpanded ? "Hide sessions" : "Show sessions"}
+                                {panel.header.sidebarExpanded ? "Hide sessions" : "Show sessions"}
                             </button>
                         ) : null}
                         <Heading>{title}</Heading>

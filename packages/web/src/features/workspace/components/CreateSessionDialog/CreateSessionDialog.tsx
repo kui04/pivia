@@ -25,20 +25,11 @@ import {
     ScrollArea,
 } from "@components";
 import { ChevronRight, CornerLeftUp, Folder, X } from "lucide-react";
-import {
-    Fragment,
-    type KeyboardEvent,
-    type ReactElement,
-    type SubmitEvent,
-    useCallback,
-    useEffect,
-    useRef,
-    useState,
-} from "react";
+import { Fragment, type ReactElement, type SubmitEvent, useEffect, useRef, useState } from "react";
 
-import { isImeComposition } from "@/shared/utils";
 import { createLatestWins, type LatestWins } from "@/shared/utils/latest-wins";
 
+import { keepImeInputFromSubmitting, useBusyDialog } from "../../hooks/useBusyDialog";
 import styles from "./CreateSessionDialog.module.css";
 
 /** Props for {@link CreateSessionDialog}. */
@@ -102,26 +93,7 @@ export function CreateSessionDialog({
     onOpenChange,
     open,
 }: CreateSessionDialogProps): ReactElement {
-    const busyRef = useRef(false);
-
-    const handleBusyChange = useCallback((busy: boolean): void => {
-        busyRef.current = busy;
-    }, []);
-
-    const handleOpenChange = useCallback(
-        (nextOpen: boolean): void => {
-            if (!nextOpen && busyRef.current) {
-                return;
-            }
-            onOpenChange(nextOpen);
-        },
-        [onOpenChange],
-    );
-
-    const closeModal = useCallback((): void => {
-        busyRef.current = false;
-        onOpenChange(false);
-    }, [onOpenChange]);
+    const { closeModal, handleBusyChange, handleOpenChange } = useBusyDialog(onOpenChange);
 
     const body = open ? (
         <CreateSessionBody
@@ -307,19 +279,6 @@ function CreateSessionBody({
         requestDirectory(nextPath);
     };
 
-    const handleInputKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
-        if (!isImeComposition(event.nativeEvent)) {
-            return;
-        }
-        // Let the active IME dismiss its candidate bar or confirm text without closing or submitting the modal.
-        if (event.key === "Escape") {
-            event.stopPropagation();
-            event.nativeEvent.stopPropagation();
-        } else if (event.key === "Enter") {
-            event.preventDefault();
-        }
-    };
-
     const activeListing = browse.kind === "loaded" ? browse.listing : browse.kind === "loading" ? lastListing : null;
     const isRefreshing = browse.kind === "loading" && lastListing !== null;
     const headerPath = browse.kind === "loaded" ? browse.listing.path : (lastListing?.path ?? browse.path);
@@ -369,7 +328,7 @@ function CreateSessionBody({
                                     setSubmission({ kind: "idle" });
                                 }
                             }}
-                            onKeyDown={handleInputKeyDown}
+                            onKeyDown={keepImeInputFromSubmitting}
                             placeholder="/path/to/project"
                             ref={inputRef}
                             spellCheck={false}

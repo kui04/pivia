@@ -1,1 +1,1 @@
-export { ThinkingLevelPicker, type ThinkingLevelPickerProps } from "./ThinkingLevelPicker";
+export { ThinkingLevelPicker } from "./ThinkingLevelPicker";

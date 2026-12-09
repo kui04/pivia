@@ -2,7 +2,7 @@ import { memo, type ReactElement } from "react";
 
 import { cn } from "@/shared/utils";
 
-import type { TranscriptUserItem } from "../../../../store";
+import type { TranscriptUserItem } from "../../../../model";
 
 import { ImageAttachments } from "../ImageAttachments";
 import bubbleStyles from "./Bubble.module.css";

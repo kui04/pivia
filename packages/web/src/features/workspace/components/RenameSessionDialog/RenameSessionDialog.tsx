@@ -9,17 +9,9 @@ import {
     Form,
     Input,
 } from "@components";
-import {
-    type KeyboardEvent,
-    type ReactElement,
-    type SubmitEvent,
-    useCallback,
-    useEffect,
-    useRef,
-    useState,
-} from "react";
+import { type ReactElement, type SubmitEvent, useEffect, useRef, useState } from "react";
 
-import { isImeComposition } from "@/shared/utils";
+import { keepImeInputFromSubmitting, useBusyDialog } from "../../hooks/useBusyDialog";
 
 /** Props for {@link RenameSessionDialog}. */
 export interface RenameSessionDialogProps {
@@ -48,26 +40,7 @@ export function RenameSessionDialog({
     onSubmit,
     open,
 }: RenameSessionDialogProps): ReactElement {
-    const busyRef = useRef(false);
-
-    const handleBusyChange = useCallback((busy: boolean): void => {
-        busyRef.current = busy;
-    }, []);
-
-    const handleOpenChange = useCallback(
-        (nextOpen: boolean): void => {
-            if (!nextOpen && busyRef.current) {
-                return;
-            }
-            onOpenChange(nextOpen);
-        },
-        [onOpenChange],
-    );
-
-    const closeModal = useCallback((): void => {
-        busyRef.current = false;
-        onOpenChange(false);
-    }, [onOpenChange]);
+    const { closeModal, handleBusyChange, handleOpenChange } = useBusyDialog(onOpenChange);
 
     return (
         <Dialog onOpenChange={handleOpenChange} open={open}>
@@ -133,18 +106,6 @@ function RenameSessionBody({
             });
     };
 
-    const handleInputKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
-        if (!isImeComposition(event.nativeEvent)) {
-            return;
-        }
-        if (event.key === "Escape") {
-            event.stopPropagation();
-            event.nativeEvent.stopPropagation();
-        } else if (event.key === "Enter") {
-            event.preventDefault();
-        }
-    };
-
     return (
         <Form aria-busy={submitting || undefined} onSubmit={handleSubmit}>
             <Field
@@ -162,7 +123,7 @@ function RenameSessionBody({
                             setSubmission({ kind: "idle" });
                         }
                     }}
-                    onKeyDown={handleInputKeyDown}
+                    onKeyDown={keepImeInputFromSubmitting}
                     placeholder="Session name"
                     ref={inputRef}
                     value={name}

@@ -134,12 +134,6 @@ export function readNonNegativeNumber(value: unknown): null | number {
     return parsed !== null && parsed >= 0 ? parsed : null;
 }
 
-/** Read a rounded non-negative token count, or return `undefined`. */
-export function readNonNegativeTokenCount(value: unknown): number | undefined {
-    const parsed = readNonNegativeNumber(value);
-    return parsed === null ? undefined : Math.round(parsed);
-}
-
 /** Read a positive integer (`>= 1`) including numeric strings from legacy logs. */
 export function readPositiveInteger(value: unknown): number | undefined {
     const parsed = readNumberLike(value);
@@ -177,6 +171,12 @@ export function readUsageTotalCostUsd(usage: unknown): null | number {
         return null;
     }
     return readNonNegativeNumber(usage.cost.total);
+}
+
+/** Read a rounded non-negative token count, or return `undefined`. */
+function readNonNegativeTokenCount(value: unknown): number | undefined {
+    const parsed = readNonNegativeNumber(value);
+    return parsed === null ? undefined : Math.round(parsed);
 }
 
 function readNumberLike(value: unknown): null | number {

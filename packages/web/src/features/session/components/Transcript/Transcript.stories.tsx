@@ -4,7 +4,7 @@ import { Button } from "@components";
 import { useState } from "react";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
-import type { TranscriptItem, TranscriptTurnItem } from "../../store";
+import type { TranscriptItem, TranscriptTurnItem } from "../../model";
 
 import { collectQueuedEntries } from "./components";
 import { Transcript } from "./Transcript";

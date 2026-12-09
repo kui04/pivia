@@ -20,7 +20,7 @@ import { Clipboard, cn, isImeComposition } from "@/shared/utils";
 
 import type { SessionEditorTextCommand } from "../../store";
 
-import { assertNever } from "../../store/transcript-helpers";
+import { assertNever } from "../../model";
 import {
     AttachmentStrip,
     CommandList,
@@ -45,13 +45,6 @@ import {
     type StagedImageAttachment,
     toComposerRuntimePhase,
 } from "./types";
-
-/** Pending extension dialog indicator blocking input until the user answers it. */
-export interface ComposerExtensionPrompt {
-    readonly count: number;
-    readonly onOpen: () => void;
-    readonly reason: string;
-}
 
 /** Notification emitted by {@link Composer} for validation hints, attachment errors, or command outcomes. */
 export interface ComposerNotice {
@@ -84,12 +77,15 @@ export interface ComposerProps {
     readonly state: null | SessionState;
 }
 
+/** Pending extension dialog indicator blocking input until the user answers it. */
+interface ComposerExtensionPrompt {
+    readonly count: number;
+    readonly onOpen: () => void;
+    readonly reason: string;
+}
+
 const EMPTY_SLASH_COMMANDS: readonly SessionSlashCommand[] = [];
 
-/**
- * Interactive session message composer card with staged image attachments, borderless model and
- * thinking pickers, local and server slash commands, and streaming steer/follow-up/abort controls.
- */
 function ComposerInner({
     className,
     config,

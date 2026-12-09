@@ -2,7 +2,7 @@ import { Markdown } from "@components";
 import { Puzzle } from "lucide-react";
 import { memo, type ReactElement } from "react";
 
-import type { TranscriptCustomItem } from "../../../../store";
+import type { TranscriptCustomItem } from "../../../../model";
 
 import { CollapsibleBlock } from "../CollapsibleBlock";
 import { ImageAttachments } from "../ImageAttachments";

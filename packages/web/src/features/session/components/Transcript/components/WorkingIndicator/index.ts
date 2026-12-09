@@ -1,1 +1,1 @@
-export { WorkingIndicator, type WorkingIndicatorProps } from "./WorkingIndicator";
+export { WorkingIndicator } from "./WorkingIndicator";

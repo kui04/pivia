@@ -1,1 +1,1 @@
-export { ThinkingBlock, type ThinkingBlockProps } from "./ThinkingBlock";
+export { ThinkingBlock } from "./ThinkingBlock";

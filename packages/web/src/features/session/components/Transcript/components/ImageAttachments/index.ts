@@ -1,1 +1,1 @@
-export { ImageAttachments, type ImageAttachmentsProps } from "./ImageAttachments";
+export { ImageAttachments } from "./ImageAttachments";

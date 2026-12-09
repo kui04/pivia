@@ -5,7 +5,7 @@ import { memo, type ReactElement, useState } from "react";
 import { useCopyFeedback } from "@/shared/hooks";
 import { cn } from "@/shared/utils";
 
-import type { TranscriptBashItem, TranscriptBashStatus } from "../../../../store";
+import type { TranscriptBashItem, TranscriptBashStatus } from "../../../../model";
 
 import { useAutoScroll } from "../../useAutoScroll";
 import { Notice } from "../Notice";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { TranscriptItem } from "../../store";
+import type { TranscriptItem } from "../../model";
 
 import { orphansCollapsedRows, removeMissingRows, rowShape } from "./collapsed-rows";
 

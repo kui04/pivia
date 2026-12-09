@@ -1,1 +1,1 @@
-export { SessionRow, type SessionRowActions, type SessionRowProps } from "./SessionRow";
+export { SessionRow, type SessionRowActions } from "./SessionRow";

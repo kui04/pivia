@@ -1,12 +1,5 @@
 import type { CachedSessionEntry } from "@/core/cache";
 
-/** Cost and token totals grouped per `provider/model` or `Tools/summaries` bucket. */
-export interface SessionModelCostBreakdown {
-    readonly cost: number;
-    readonly key: string;
-    readonly tokens: number;
-}
-
 /**
  * Token, cost, message, and per-model summary derived from synced session entries.
  *
@@ -42,6 +35,13 @@ interface MutableUsageTotals {
     cost: number;
     input: number;
     output: number;
+}
+
+/** Cost and token totals grouped per `provider/model` or `Tools/summaries` bucket. */
+interface SessionModelCostBreakdown {
+    readonly cost: number;
+    readonly key: string;
+    readonly tokens: number;
 }
 
 interface UsageShape {

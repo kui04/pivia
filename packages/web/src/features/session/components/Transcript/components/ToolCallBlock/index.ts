@@ -1,1 +1,1 @@
-export { ToolCallBlock, type ToolCallBlockProps } from "./ToolCallBlock";
+export { ToolCallBlock } from "./ToolCallBlock";

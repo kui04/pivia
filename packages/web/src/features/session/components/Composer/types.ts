@@ -1,6 +1,6 @@
 import type { SessionCommand, SessionModelInfo, SessionState, SessionThinkingLevel } from "@pivia/protocol";
 
-import type { SessionImageContent } from "../../store";
+import type { SessionImageContent } from "../../model";
 
 /** Unique client-side identifier for one staged image attachment. */
 declare const AttachmentIdBrand: unique symbol;

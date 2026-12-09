@@ -8,7 +8,7 @@ import type { SavedHost } from "../../store";
 import { useConnectionActions, useConnectionStore } from "../../context";
 import styles from "./ConnectGate.module.css";
 
-/** Connection and sign-in gate bound directly to {@link ConnectionProvider}. */
+/** Connection and sign-in gate bound directly to {@link ConnectionContext}. */
 export function ConnectGate(): null | ReactElement {
     const status = useConnectionStore((state) => state.status);
     const recentHosts = useConnectionStore((state) => state.recentHosts);

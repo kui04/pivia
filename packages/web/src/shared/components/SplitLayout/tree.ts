@@ -53,7 +53,7 @@ export function closeLayoutPanel<TData>(state: SplitLayoutState<TData>, panelId:
 
     const nextFocused =
         state.focusedPanelId === panelId || findLayoutPanel(removed.root, state.focusedPanelId) === null
-            ? (removed.fallbackFocusId ?? firstPanelId(removed.root))
+            ? (removed.fallbackFocusId ?? firstLayoutPanelId(removed.root))
             : state.focusedPanelId;
 
     return {
@@ -113,7 +113,7 @@ export function dockExternalData<TData>(
     if (zone === "center") {
         return {
             focusedPanelId: targetPanelId,
-            root: mapLeafData(state.root, targetPanelId, () => data),
+            root: mapPanelDataNode(state.root, (current, panel) => (panel.id === targetPanelId ? data : current)),
         };
     }
 
@@ -184,6 +184,22 @@ export function findLayoutPanel<TData>(root: SplitTreeNode<TData>, panelId: stri
     return findLayoutPanel(root.first, panelId) ?? findLayoutPanel(root.second, panelId);
 }
 
+/** Find the first leaf panel matching `predicate` in depth-first order, or return `null`. */
+export function findLayoutPanelBy<TData>(
+    root: SplitTreeNode<TData>,
+    predicate: (panel: SplitPanelNode<TData>) => boolean,
+): null | SplitPanelNode<TData> {
+    if (root.kind === "panel") {
+        return predicate(root) ? root : null;
+    }
+    return findLayoutPanelBy(root.first, predicate) ?? findLayoutPanelBy(root.second, predicate);
+}
+
+/** Return the id of the first (top-leftmost) leaf panel in `root`. */
+export function firstLayoutPanelId<TData>(root: SplitTreeNode<TData>): string {
+    return root.kind === "panel" ? root.id : firstLayoutPanelId(root.first);
+}
+
 /** Move focus to `panelId` if it exists in `state`; otherwise return `state` unchanged. */
 export function focusLayoutPanel<TData>(state: SplitLayoutState<TData>, panelId: string): SplitLayoutState<TData> {
     if (state.focusedPanelId === panelId || findLayoutPanel(state.root, panelId) === null) {
@@ -198,6 +214,18 @@ export function listLayoutPanels<TData>(root: SplitTreeNode<TData>): readonly Sp
         return [root];
     }
     return [...listLayoutPanels(root.first), ...listLayoutPanels(root.second)];
+}
+
+/**
+ * Transform every leaf panel's payload via `mapper`, preserving structural sharing.
+ * Returns `state` unchanged when every panel produces an `Object.is`-identical payload.
+ */
+export function mapLayoutPanelData<TData>(
+    state: SplitLayoutState<TData>,
+    mapper: (data: TData, panel: SplitPanelNode<TData>) => TData,
+): SplitLayoutState<TData> {
+    const nextRoot = mapPanelDataNode(state.root, mapper);
+    return nextRoot === state.root ? state : { ...state, root: nextRoot };
 }
 
 /** Normalize a caller-supplied panel cap to a positive integer, falling back to `MAX_SPLIT_PANELS`. */
@@ -257,10 +285,6 @@ function defaultCreateId(): string {
     return `split-node-${fallbackIdCounter}`;
 }
 
-function firstPanelId<TData>(node: SplitTreeNode<TData>): string {
-    return node.kind === "panel" ? node.id : firstPanelId(node.first);
-}
-
 function insertSiblingNextToPanel<TData>(
     node: SplitTreeNode<TData>,
     targetPanelId: string,
@@ -289,20 +313,16 @@ function insertSiblingNextToPanel<TData>(
         : { ...node, first: nextFirst, second: nextSecond };
 }
 
-function mapLeafData<TData>(
+function mapPanelDataNode<TData>(
     node: SplitTreeNode<TData>,
-    panelId: string,
-    updater: (data: TData) => TData,
+    mapper: (data: TData, panel: SplitPanelNode<TData>) => TData,
 ): SplitTreeNode<TData> {
     if (node.kind === "panel") {
-        if (node.id !== panelId) {
-            return node;
-        }
-        const nextData = updater(node.data);
+        const nextData = mapper(node.data, node);
         return Object.is(nextData, node.data) ? node : { ...node, data: nextData };
     }
-    const nextFirst = mapLeafData(node.first, panelId, updater);
-    const nextSecond = mapLeafData(node.second, panelId, updater);
+    const nextFirst = mapPanelDataNode(node.first, mapper);
+    const nextSecond = mapPanelDataNode(node.second, mapper);
     return nextFirst === node.first && nextSecond === node.second
         ? node
         : { ...node, first: nextFirst, second: nextSecond };
@@ -318,12 +338,12 @@ function removePanelNode<TData>(
 
     const firstResult = removePanelNode(node.first, panelId);
     if (firstResult.root === null) {
-        return { fallbackFocusId: firstPanelId(node.second), root: node.second };
+        return { fallbackFocusId: firstLayoutPanelId(node.second), root: node.second };
     }
 
     const secondResult = removePanelNode(node.second, panelId);
     if (secondResult.root === null) {
-        return { fallbackFocusId: firstPanelId(node.first), root: node.first };
+        return { fallbackFocusId: firstLayoutPanelId(node.first), root: node.first };
     }
 
     if (firstResult.root === node.first && secondResult.root === node.second) {

@@ -1,8 +1,5 @@
 import type { SessionId, SessionRuntimeState, SessionSummary } from "@pivia/protocol";
 
-/** Display badge state for an active session runtime. */
-export type ActiveSessionBadge = "attached" | "closing" | "compacting" | "starting" | "streaming";
-
 /** Trailing status slot of a {@link SessionRowView}: idle relative age or active status dot. */
 export type SessionRowStatus =
     { readonly kind: "active"; readonly label: string; readonly state: ActiveSessionBadge } | { readonly kind: "idle" };
@@ -54,6 +51,9 @@ export interface SidebarModelInput {
     readonly selectedId: null | SessionId;
     readonly sessions: readonly SessionSummary[];
 }
+
+/** Display badge state for an active session runtime. */
+type ActiveSessionBadge = "attached" | "closing" | "compacting" | "starting" | "streaming";
 
 const UNTITLED_SESSION = "Untitled session";
 
@@ -138,17 +138,6 @@ export function collectKnownCwds(sessions: readonly SessionSummary[]): readonly 
     return cwds;
 }
 
-/** Order sessions by creation time descending, with session ID as a deterministic tiebreak. */
-export function compareSessions(
-    a: Pick<SessionSummary, "createdAtMs" | "id">,
-    b: Pick<SessionSummary, "createdAtMs" | "id">,
-): number {
-    if (a.createdAtMs !== b.createdAtMs) {
-        return b.createdAtMs - a.createdAtMs;
-    }
-    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-}
-
 /**
  * Derive a compact folder title from `cwd` (the trailing path segment, or the root separator).
  */
@@ -190,6 +179,17 @@ export function sessionTitle(summary: SessionSummary): SessionTitle {
         return { named: false, title: firstMessage };
     }
     return { named: false, title: UNTITLED_SESSION };
+}
+
+/** Order sessions by creation time descending, with session ID as a deterministic tiebreak. */
+function compareSessions(
+    a: Pick<SessionSummary, "createdAtMs" | "id">,
+    b: Pick<SessionSummary, "createdAtMs" | "id">,
+): number {
+    if (a.createdAtMs !== b.createdAtMs) {
+        return b.createdAtMs - a.createdAtMs;
+    }
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
 function matchesSearch(summary: SessionSummary, needle: string): boolean {

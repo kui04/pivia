@@ -1,4 +1,9 @@
-{ pkgs, config, ... }:
+{
+    pkgs,
+    config,
+    inputs,
+    ...
+}:
 
 let
     # pi keeps project MCP servers in .pi/mcp.json, untracked because it is personal
@@ -18,6 +23,9 @@ let
 
     # Follows the playwright revision that devenv.lock pins.
     chrome = "${pkgs.playwright-driver.browsers}/chromium-*/chrome-linux64/chrome";
+
+    # jscpd is not in nixpkgs, so the shell builds the upstream flake package from the Rust sources.
+    jscpd = inputs.jscpd.packages.${pkgs.stdenv.hostPlatform.system}.jscpd;
 in
 {
     languages.javascript = {
@@ -30,6 +38,7 @@ in
     packages = with pkgs; [
         # Storybook's Vitest browser mode launches Chromium through Playwright.
         playwright-driver.browsers
+        jscpd
     ];
 
     env = {

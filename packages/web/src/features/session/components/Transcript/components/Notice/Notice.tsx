@@ -18,7 +18,7 @@ export interface NoticeProps {
 }
 
 /** Severity of a transcript notice. */
-export type NoticeTone = "error" | "status";
+type NoticeTone = "error" | "status";
 
 function NoticeInner({
     children,

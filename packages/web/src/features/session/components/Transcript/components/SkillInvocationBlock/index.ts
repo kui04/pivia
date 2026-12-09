@@ -1,1 +1,1 @@
-export { SkillInvocationBlock, type SkillInvocationBlockProps } from "./SkillInvocationBlock";
+export { SkillInvocationBlock } from "./SkillInvocationBlock";

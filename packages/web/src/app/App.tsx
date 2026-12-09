@@ -2,36 +2,15 @@ import type { SessionId } from "@pivia/protocol";
 
 import { type ReactElement, useCallback, useEffect, useMemo, useState } from "react";
 
-import { showError, showWarning, toastManager } from "@/core/toast";
-import {
-    ConnectGate,
-    type ConnectionFailure,
-    type ConnectionStatus,
-    useConnectionActions,
-    useConnectionStore,
-    useConnectionStoreApi,
-} from "@/features/connection";
-import {
-    type SessionData,
-    SessionPanel,
-    type SessionPanelHeaderProps,
-    SessionPoolProvider,
-    type SessionStore,
-    useSessionPool,
-    useSessionPoolIndex,
-} from "@/features/session";
-import { Workspace, type WorkspacePanelRenderContext, WorkspaceProvider } from "@/features/workspace";
+import { ConnectGate, type ConnectionStatus, useConnectionStore, useConnectionStoreApi } from "@/features/connection";
+import { SessionPanel, type SessionPanelHeaderProps, useSessionPool, useSessionPoolIndex } from "@/features/session";
+import { Workspace, type WorkspacePanelRenderContext } from "@/features/workspace";
 import { startViewTransition } from "@/shared/utils/view-transition";
 
-import { useAppServices } from "./providers";
-
-const CONNECTION_ERROR_TOAST_ID = "connection-error";
-const SOCKET_DISCONNECT_TOAST_ID = "socket-disconnected";
+import { useAppRuntime } from "./providers";
 
 /** Top-level connection gate and host-scoped workspace shell. */
 export function App(): ReactElement {
-    const services = useAppServices();
-    const actions = useConnectionActions();
     const connectionStore = useConnectionStoreApi();
     const [status, setStatus] = useState<ConnectionStatus>(() => connectionStore.getState().status);
 
@@ -39,8 +18,6 @@ export function App(): ReactElement {
         return connectionStore.subscribe(
             (state) => state.status,
             (nextStatus, prevStatus) => {
-                syncConnectionToasts(prevStatus, nextStatus, actions.reconnectSocket);
-
                 const crossesSessionBoundary =
                     (prevStatus.phase === "connected") !== (nextStatus.phase === "connected");
                 if (!crossesSessionBoundary) {
@@ -54,110 +31,17 @@ export function App(): ReactElement {
                 });
             },
         );
-    }, [actions.reconnectSocket, connectionStore]);
+    }, [connectionStore]);
 
     if (status.phase !== "connected") {
         return <ConnectGate />;
     }
 
-    return (
-        <WorkspaceProvider
-            bindPinnedSessions={services.bindPinnedSessions}
-            cache={services.cache.catalog}
-            client={services.client}
-            hostId={status.hostId}
-            key={status.hostId}
-        >
-            <SessionPoolProvider cache={services.cache.sessions} client={services.client} hostId={status.hostId}>
-                <WorkspaceBridge />
-            </SessionPoolProvider>
-        </WorkspaceProvider>
-    );
-}
-
-function formatFailure(failure: ConnectionFailure): string {
-    if (failure.retryAfterSeconds !== undefined) {
-        return `${failure.message} Try again in ${failure.retryAfterSeconds}s.`;
-    }
-    return failure.message;
-}
-
-function syncConnectionToasts(
-    prevStatus: ConnectionStatus,
-    nextStatus: ConnectionStatus,
-    onReconnect: () => void,
-): void {
-    const prevFailure = prevStatus.phase === "idle" ? prevStatus.failure : undefined;
-    const nextFailure = nextStatus.phase === "idle" ? nextStatus.failure : undefined;
-
-    if (nextFailure !== undefined && nextFailure !== prevFailure) {
-        showError({
-            description: formatFailure(nextFailure),
-            id: CONNECTION_ERROR_TOAST_ID,
-            title: nextFailure.field === "password" ? "Authentication failed" : "Connection failed",
-        });
-    } else if (prevFailure !== undefined && nextFailure === undefined) {
-        toastManager.close(CONNECTION_ERROR_TOAST_ID);
-    }
-
-    if (nextStatus.phase !== "connected") {
-        toastManager.close(SOCKET_DISCONNECT_TOAST_ID);
-        return;
-    }
-
-    if (nextStatus.socketStatus === "open" || nextStatus.socketStatus === "connecting") {
-        toastManager.close(SOCKET_DISCONNECT_TOAST_ID);
-        return;
-    }
-
-    // Keep the user inside the workspace on sudden WebSocket drops and offer manual reconnect.
-    if (
-        prevStatus.phase === "connected" &&
-        (nextStatus.socketStatus === "reconnecting" ||
-            prevStatus.socketStatus === "open" ||
-            prevStatus.socketStatus === "connecting" ||
-            prevStatus.socketStatus === "reconnecting")
-    ) {
-        showWarning({
-            action: {
-                label: "Reconnect",
-                onClick: onReconnect,
-            },
-            description:
-                nextStatus.socketStatus === "reconnecting"
-                    ? "Lost connection to host. Retrying automatically."
-                    : "Lost connection to host.",
-            id: SOCKET_DISCONNECT_TOAST_ID,
-            title: "Connection interrupted",
-        });
-    }
-}
-
-async function waitForPooledAttachment(store: SessionStore): Promise<SessionData["attachment"]> {
-    const initial = store.store.getState().attachment;
-    if (initial.kind !== "hydrating" && initial.kind !== "attaching") {
-        return initial;
-    }
-    return new Promise((resolve) => {
-        const unsubscribe = store.store.subscribe(
-            (state) => state.attachment,
-            (attachment) => {
-                if (attachment.kind !== "hydrating" && attachment.kind !== "attaching") {
-                    unsubscribe();
-                    resolve(attachment);
-                }
-            },
-        );
-        const current = store.store.getState().attachment;
-        if (current.kind !== "hydrating" && current.kind !== "attaching") {
-            unsubscribe();
-            resolve(current);
-        }
-    });
+    return <WorkspaceBridge key={status.hostId} />;
 }
 
 function WorkspaceBridge(): ReactElement {
-    const services = useAppServices();
+    const { client } = useAppRuntime();
     const pool = useSessionPool();
     const socketStatus = useConnectionStore((state) =>
         state.status.phase === "connected" ? state.status.socketStatus : "closed",
@@ -189,12 +73,8 @@ function WorkspaceBridge(): ReactElement {
                 return next;
             });
             try {
-                const response = await services.client.branchSession(sessionId, { entryId, position });
-                const nextStore = pool.attach(response.sessionId);
-                if (response.selectedText !== null && response.selectedText.length > 0) {
-                    nextStore.actions.setEditorText(response.selectedText);
-                }
-                selectSession(response.sessionId);
+                const nextSessionId = await pool.branchSession(sessionId, { entryId, position });
+                selectSession(nextSessionId);
             } finally {
                 setBranchPendingIds((prev) => {
                     if (!prev.has(sessionId)) {
@@ -206,7 +86,7 @@ function WorkspaceBridge(): ReactElement {
                 });
             }
         },
-        [pool, services.client],
+        [pool],
     );
 
     const handleDetachSession = useCallback(
@@ -216,92 +96,26 @@ function WorkspaceBridge(): ReactElement {
         [pool],
     );
 
-    const handleReattachSession = useCallback(
-        async (sessionId: SessionId): Promise<void> => {
-            pool.detach(sessionId);
-            const nextStore = pool.attach(sessionId);
-            const attachment = await waitForPooledAttachment(nextStore);
-            if (attachment.kind === "error") {
-                throw new Error(attachment.message);
-            }
-        },
-        [pool],
-    );
-
-    const handleRetryAttach = useCallback(
-        (sessionId: SessionId) => {
-            pool.detach(sessionId);
-            pool.attach(sessionId);
-        },
-        [pool],
-    );
-
-    const handleCloneSession = useCallback(
-        async (sessionId: SessionId) => {
-            const response = await services.client.branchSession(sessionId);
-            return response.sessionId;
-        },
-        [services.client],
-    );
-
-    const handleCreateSession = useCallback(
-        async (cwd: string) => {
-            const response = await services.client.createSession(cwd);
-            pool.attachCreated(response.snapshot);
-            return response.snapshot.sessionId;
-        },
-        [pool, services.client],
-    );
+    const handleCloneSession = useCallback((sessionId: SessionId) => pool.branchSession(sessionId), [pool]);
 
     const handleListDirectories = useCallback(
         (path?: string, requestOptions?: { readonly signal?: AbortSignal | undefined }) =>
-            services.client.listDirectories(path, requestOptions),
-        [services.client],
-    );
-
-    const handleRenameSession = useCallback(
-        async (sessionId: SessionId, name: string) => {
-            const existing = pool.getStore(sessionId);
-            if (existing !== null) {
-                const attachment = await waitForPooledAttachment(existing);
-                if (attachment.kind === "attached") {
-                    await existing.actions.sendCommand({ name, type: "set_session_name" });
-                    return;
-                }
-            }
-            // Server requires an attached slot for `session:command`; attach transiently when unpooled or inactive.
-            await services.client.attachSession(sessionId);
-            try {
-                await services.client.sendSessionCommand(sessionId, { name, type: "set_session_name" });
-            } finally {
-                const activeKind = pool.getStore(sessionId)?.store.getState().attachment.kind;
-                if (activeKind !== "attached" && activeKind !== "attaching" && activeKind !== "hydrating") {
-                    void services.client.detachSession(sessionId).catch(() => {});
-                }
-            }
-        },
-        [pool, services.client],
-    );
-
-    const handleVisibleSessionsChange = useCallback(
-        (sessionIds: ReadonlySet<SessionId>) => {
-            pool.setVisibleSessions(sessionIds);
-        },
-        [pool],
+            client.listDirectories(path, requestOptions),
+        [client],
     );
 
     const renderSessionPanel = useCallback(
         (panel: WorkspacePanelRenderContext) => (
-            <WorkspaceSessionPane
+            <WorkspaceSessionPanel
                 branchPending={panel.sessionId !== null && branchPendingIds.has(panel.sessionId)}
                 onBranchSession={handleBranchSession}
-                onReattachSession={handleReattachSession}
-                onRetryAttach={handleRetryAttach}
+                onReattachSession={pool.reattachSession}
+                onRetryAttach={pool.reattachSession}
                 panel={panel}
                 socketConnected={socketStatus === "open"}
             />
         ),
-        [branchPendingIds, handleBranchSession, handleReattachSession, handleRetryAttach, socketStatus],
+        [branchPendingIds, handleBranchSession, pool.reattachSession, socketStatus],
     );
 
     return (
@@ -310,18 +124,17 @@ function WorkspaceBridge(): ReactElement {
             needsInputIds={needsInputIds}
             onAttachSession={handleAttachSession}
             onCloneSession={handleCloneSession}
-            onCreateSession={handleCreateSession}
+            onCreateSession={pool.createSession}
             onDetachSession={handleDetachSession}
             onListDirectories={handleListDirectories}
-            onRenameSession={handleRenameSession}
-            onVisibleSessionsChange={handleVisibleSessionsChange}
+            onRenameSession={pool.renameSession}
             renderPanel={renderSessionPanel}
             subscribeSessionReplaced={pool.subscribeReplaced}
         />
     );
 }
 
-function WorkspaceSessionPane({
+function WorkspaceSessionPanel({
     branchPending,
     onBranchSession,
     onReattachSession,
@@ -337,67 +150,15 @@ function WorkspaceSessionPane({
         selectSession: (nextSessionId: SessionId) => void,
     ) => Promise<void>;
     readonly onReattachSession: (sessionId: SessionId) => Promise<void>;
-    readonly onRetryAttach: (sessionId: SessionId) => void;
+    readonly onRetryAttach: (sessionId: SessionId) => Promise<void>;
     readonly panel: WorkspacePanelRenderContext;
     readonly socketConnected: boolean;
 }): ReactElement {
-    const {
-        draggable,
-        focused,
-        headingLevel,
-        onClosePanel,
-        onCopySessionId,
-        onDetachSession,
-        onDragEnd,
-        onDragStart,
-        onRenameSession,
-        onSelectSession,
-        onToggleSidebar,
-        panelCount,
-        session,
-        sessionId,
-        showSidebarToggle,
-        sidebarExpanded,
-        sidebarHasPopup,
-    } = panel;
+    const { focus, header: baseHeader, onSelectSession, sessionId } = panel;
 
     const header = useMemo<SessionPanelHeaderProps>(
-        () => ({
-            draggable,
-            focused,
-            headingLevel,
-            onClosePanel,
-            onCopySessionId,
-            onDetachSession,
-            onDragEnd,
-            onDragStart,
-            onReattachSession,
-            onRenameSession,
-            onToggleSidebar,
-            panelCount,
-            session,
-            showSidebarToggle,
-            sidebarExpanded,
-            sidebarHasPopup,
-        }),
-        [
-            draggable,
-            focused,
-            headingLevel,
-            onClosePanel,
-            onCopySessionId,
-            onDetachSession,
-            onDragEnd,
-            onDragStart,
-            onReattachSession,
-            onRenameSession,
-            onToggleSidebar,
-            panelCount,
-            session,
-            showSidebarToggle,
-            sidebarExpanded,
-            sidebarHasPopup,
-        ],
+        () => ({ ...baseHeader, onReattachSession }),
+        [baseHeader, onReattachSession],
     );
 
     const handleBranch = useCallback(
@@ -415,7 +176,7 @@ function WorkspaceSessionPane({
             branchPending={branchPending}
             header={header}
             onBranchSession={sessionId === null ? undefined : handleBranch}
-            onFocus={panel.focus}
+            onFocus={focus}
             onRetryAttach={onRetryAttach}
             sessionId={sessionId}
             socketConnected={socketConnected}

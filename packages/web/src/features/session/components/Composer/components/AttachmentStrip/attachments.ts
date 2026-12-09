@@ -3,7 +3,7 @@ import { Clipboard, Formatter } from "@/shared/utils";
 import type { AttachmentId, AttachmentReadError, AttachmentReadResult, StagedImageAttachment } from "../../types";
 
 /** Maximum single-image byte size accepted by the composer boundary (10 MiB). */
-export const MAX_IMAGE_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+const MAX_IMAGE_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 
 const SUPPORTED_IMAGE_EXTENSIONS: Readonly<Record<string, string>> = {
     avif: "image/avif",
@@ -16,15 +16,6 @@ const SUPPORTED_IMAGE_EXTENSIONS: Readonly<Record<string, string>> = {
 };
 
 let nextAttachmentCounter = 0;
-
-/** Construct a branded {@link AttachmentId} for a newly staged attachment. */
-export function createAttachmentId(): AttachmentId {
-    nextAttachmentCounter += 1;
-    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-        return crypto.randomUUID() as AttachmentId;
-    }
-    return `attachment-${nextAttachmentCounter}` as AttachmentId;
-}
 
 /** Format a user-facing message for one {@link AttachmentReadError}. */
 export function formatAttachmentError(error: AttachmentReadError): string {
@@ -100,6 +91,15 @@ export async function readImageFiles(
     }
 
     return { attachments, errors };
+}
+
+/** Construct a branded {@link AttachmentId} for a newly staged attachment. */
+function createAttachmentId(): AttachmentId {
+    nextAttachmentCounter += 1;
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+        return crypto.randomUUID() as AttachmentId;
+    }
+    return `attachment-${nextAttachmentCounter}` as AttachmentId;
 }
 
 function inferImageMimeType(file: File): null | string {

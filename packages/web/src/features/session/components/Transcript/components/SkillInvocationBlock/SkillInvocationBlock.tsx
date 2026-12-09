@@ -2,7 +2,7 @@ import { Markdown } from "@components";
 import { Sparkles } from "lucide-react";
 import { memo, type ReactElement } from "react";
 
-import type { TranscriptSkillItem } from "../../../../store";
+import type { TranscriptSkillItem } from "../../../../model";
 
 import { CollapsibleBlock } from "../CollapsibleBlock";
 import styles from "./SkillInvocationBlock.module.css";

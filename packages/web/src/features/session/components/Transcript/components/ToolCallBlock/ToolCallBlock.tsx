@@ -11,7 +11,7 @@ import type {
     TranscriptToolCallStep,
     TranscriptToolPreview,
     TranscriptToolWarning,
-} from "../../../../store";
+} from "../../../../model";
 
 import { useAutoScroll } from "../../useAutoScroll";
 import { useDisclosure } from "../../useDisclosure";

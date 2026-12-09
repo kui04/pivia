@@ -1,1 +1,1 @@
-export { TurnGroup, type TurnGroupProps } from "./TurnGroup";
+export { TurnGroup } from "./TurnGroup";

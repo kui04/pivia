@@ -1,2 +1,2 @@
-export { OutputScroller, type OutputScrollerProps } from "./OutputScroller";
-export { OutputToolbar, type OutputToolbarProps } from "./OutputToolbar";
+export { OutputScroller } from "./OutputScroller";
+export { OutputToolbar } from "./OutputToolbar";

@@ -1,7 +1,7 @@
 import { Markdown } from "@components";
 import { memo, type ReactElement } from "react";
 
-import type { TranscriptThinkingStep } from "../../../../store";
+import type { TranscriptThinkingStep } from "../../../../model";
 
 import { CollapsibleBlock } from "../CollapsibleBlock";
 import styles from "./ThinkingBlock.module.css";

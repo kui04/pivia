@@ -40,36 +40,7 @@ export function projectSessionTranscript(
 
     const path = buildEntryPath(entries, byId, options?.leafId);
 
-    let compaction: CompactionEntry | null = null;
-    let compactionIdx = -1;
-    for (let index = 0; index < path.length; index += 1) {
-        const candidate = path[index];
-        if (candidate?.type === "compaction") {
-            compaction = candidate;
-            compactionIdx = index;
-        }
-    }
-
-    const activeEntries: CachedSessionEntry[] = [];
-    if (compaction === null || compactionIdx < 0) {
-        activeEntries.push(...path);
-    } else {
-        activeEntries.push(compaction);
-        let foundFirstKept = false;
-        for (let index = 0; index < compactionIdx; index += 1) {
-            const candidate = path[index];
-            if (candidate === undefined) {
-                continue;
-            }
-            if (candidate.id === compaction.firstKeptEntryId) {
-                foundFirstKept = true;
-            }
-            if (foundFirstKept && !(candidate.type === "message" && candidate.message.role === "system")) {
-                activeEntries.push(candidate);
-            }
-        }
-        activeEntries.push(...path.slice(compactionIdx + 1));
-    }
+    const { compaction, visible: activeEntries } = resolveVisibleEntries(path);
 
     const editsByTargetId = new Map<string, ContextEditEntry>();
     for (const entry of activeEntries) {
@@ -79,11 +50,7 @@ export function projectSessionTranscript(
     }
 
     const items: ProjectedTranscriptItem[] = [];
-    for (let index = 0; index < activeEntries.length; index += 1) {
-        const entry = activeEntries[index];
-        if (entry === undefined) {
-            continue;
-        }
+    for (const [index, entry] of activeEntries.entries()) {
         if (index === 0 && compaction !== null && entry.id === compaction.id) {
             items.push({ entry: compaction, kind: "compaction" });
             continue;
@@ -126,6 +93,10 @@ function buildEntryPath(
     return reversed;
 }
 
+function isCompactionEntry(entry: CachedSessionEntry | undefined): entry is CompactionEntry {
+    return entry?.type === "compaction";
+}
+
 function isContextEditable(entry: CachedSessionEntry): boolean {
     if (entry.type === "custom_message") {
         return true;
@@ -156,4 +127,33 @@ function resolveEditedContent(
             ? [{ text: edit.replacement.content, type: "text" }]
             : edit.replacement.content;
     return { editedContent: content, omitted: false };
+}
+
+/**
+ * Resolve the entries that stay in context along one path: with no compaction every entry, otherwise the
+ * last checkpoint, the kept entries since its `firstKeptEntryId` (system messages stay hidden), and every
+ * entry after the checkpoint.
+ */
+function resolveVisibleEntries(path: readonly CachedSessionEntry[]): {
+    readonly compaction: CompactionEntry | null;
+    readonly visible: readonly CachedSessionEntry[];
+} {
+    const compactionIndex = path.findLastIndex((entry) => entry.type === "compaction");
+    const compaction = path[compactionIndex];
+    if (!isCompactionEntry(compaction)) {
+        return { compaction: null, visible: path };
+    }
+
+    const visible: CachedSessionEntry[] = [compaction];
+    let foundFirstKept = false;
+    for (const entry of path.slice(0, compactionIndex)) {
+        if (entry.id === compaction.firstKeptEntryId) {
+            foundFirstKept = true;
+        }
+        if (foundFirstKept && !(entry.type === "message" && entry.message.role === "system")) {
+            visible.push(entry);
+        }
+    }
+    visible.push(...path.slice(compactionIndex + 1));
+    return { compaction, visible };
 }

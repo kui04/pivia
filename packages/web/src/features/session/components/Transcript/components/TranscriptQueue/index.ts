@@ -1,2 +1,2 @@
-export { collectQueuedEntries, type QueuedEntry, type QueueKind, type TranscriptQueuedMessages } from "./queue";
-export { TranscriptQueue, type TranscriptQueueProps } from "./TranscriptQueue";
+export { collectQueuedEntries, type QueuedEntry } from "./queue";
+export { TranscriptQueue } from "./TranscriptQueue";

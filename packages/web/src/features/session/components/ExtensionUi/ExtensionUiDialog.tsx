@@ -17,7 +17,7 @@ import { type ReactElement, type ReactNode, useRef, useState } from "react";
 
 import { isImeComposition } from "@/shared/utils";
 
-import { assertNever } from "../../store/transcript-helpers";
+import { assertNever } from "../../model";
 import styles from "./ExtensionUiDialog.module.css";
 
 /** Props of the modal that renders one pending extension dialog. */

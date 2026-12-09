@@ -4,7 +4,7 @@ import { Fragment, memo, type ReactElement } from "react";
 
 import { cn, Formatter } from "@/shared/utils";
 
-import type { TranscriptStep, TranscriptTurnItem, TranscriptTurnOutcome } from "../../../../store";
+import type { TranscriptStep, TranscriptTurnItem, TranscriptTurnOutcome } from "../../../../model";
 
 import { WORKING_LABEL } from "../../useActivityLabel";
 import { useDisclosure } from "../../useDisclosure";

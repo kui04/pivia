@@ -5,10 +5,8 @@ import { parseHostAddress } from "@/core/api";
 
 import type { SavedHost } from "./types";
 
-const MAX_RECENT_HOSTS_CAP = 12;
-
 /** Maximum number of recent host entries retained in persisted storage. */
-export const MAX_RECENT_HOSTS = MAX_RECENT_HOSTS_CAP;
+export const MAX_RECENT_HOSTS = 12;
 
 /**
  * Bearer token read back from storage.

@@ -1,14 +1,14 @@
-import { isRecord } from "../../../../store/transcript-helpers";
+import { isRecord } from "../../../../model/transcript-helpers";
 
 /** Branded provider slug validated for `https://models.dev/logos/{provider}.svg`. */
 export type ProviderId = { readonly [ProviderIdBrand]: "ProviderId" } & string;
 declare const ProviderIdBrand: unique symbol;
 
 /** Default TTL for a resolved provider SVG logo (24 hours). */
-export const PROVIDER_LOGO_TTL_MS = 24 * 60 * 60 * 1000;
+const PROVIDER_LOGO_TTL_MS = 24 * 60 * 60 * 1000;
 
 /** Retry cooldown after a missing placeholder or failed fetch (30 minutes). */
-export const PROVIDER_LOGO_RETRY_MS = 30 * 60 * 1000;
+const PROVIDER_LOGO_RETRY_MS = 30 * 60 * 1000;
 
 const PROVIDER_SLUG_RE = /^[A-Za-z0-9._-]+$/;
 const STORAGE_PREFIX = "pivia.provider-logo.v1:";
@@ -34,7 +34,7 @@ export interface ProviderLogoCacheOptions {
 export type ProviderLogoState = { readonly kind: "missing" } | { readonly kind: "svg"; readonly maskDataUrl: string };
 
 /** Synchronous storage subset accepted by {@link createProviderLogoCache}. */
-export interface ProviderLogoStorage {
+interface ProviderLogoStorage {
     getItem(key: string): unknown;
     readonly key?: ((index: number) => null | string) | undefined;
     readonly length?: number | undefined;

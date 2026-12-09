@@ -3,6 +3,11 @@ export type { SplitExternalDropConfig, SplitPanelRenderMeta } from "./SplitTree"
 export {
     createSplitLayout,
     dockExternalData,
+    findLayoutPanel,
+    findLayoutPanelBy,
+    firstLayoutPanelId,
+    focusLayoutPanel,
+    mapLayoutPanelData,
     type SplitAxis,
     type SplitDockZone,
     splitLayoutPanel,

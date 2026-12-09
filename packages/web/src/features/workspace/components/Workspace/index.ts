@@ -1,6 +1,1 @@
-export {
-    Workspace,
-    type WorkspacePanelRenderContext,
-    type WorkspacePanelSessionInfo,
-    type WorkspaceProps,
-} from "./Workspace";
+export { Workspace, type WorkspacePanelRenderContext } from "./Workspace";

@@ -24,8 +24,8 @@ export type SessionStore = ReturnType<typeof createSessionStore>;
 /**
  * Create an isolated vanilla store for one session.
  *
- * Keeping each session in its own `StoreApi` prevents high-frequency streaming deltas in one pane
- * from notifying subscribers of unrelated panes or the workspace sidebar.
+ * Keeping each session in its own `StoreApi` prevents high-frequency streaming deltas in one panel
+ * from notifying subscribers of unrelated panels or the workspace sidebar.
  */
 export function createSessionStore(options: SessionStoreOptions) {
     const initialState = createInitialSessionState(options.sessionId);

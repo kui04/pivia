@@ -4,10 +4,10 @@ import { describe, expect, it } from "vitest";
 
 import type { CachedSessionEntry } from "@/core/cache";
 
-import type { SessionData } from "./types";
+import type { SessionData } from "../store/types";
 
+import { reduceSessionStreamMessage } from "../store/reducer";
 import { projectSessionTranscript } from "./projection";
-import { reduceSessionStreamMessage } from "./reducer";
 import { buildTranscript, createTranscriptRowBuilder } from "./transcript";
 
 const ISO_TS = "2026-01-01T00:00:00.000Z";

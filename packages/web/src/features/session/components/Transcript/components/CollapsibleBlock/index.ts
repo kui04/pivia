@@ -1,1 +1,1 @@
-export { CollapsibleBlock, type CollapsibleBlockProps } from "./CollapsibleBlock";
+export { CollapsibleBlock } from "./CollapsibleBlock";

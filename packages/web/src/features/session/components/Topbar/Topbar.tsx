@@ -25,25 +25,15 @@ import {
     Unplug,
     X,
 } from "lucide-react";
-import {
-    type ComponentProps,
-    type DragEvent,
-    type DragEventHandler,
-    memo,
-    type ReactElement,
-    useCallback,
-    useEffect,
-    useMemo,
-    useRef,
-    useState,
-} from "react";
+import { type ComponentProps, memo, type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { CachedSessionEntry } from "@/core/cache";
+import type { PanelHeaderChromeProps, PanelSessionInfo } from "@/shared/types";
 
 import { showError } from "@/core/toast";
 import { Clipboard, Formatter } from "@/shared/utils";
 
-import { type SessionStatsSummary, summarizeSessionStats } from "../../store";
+import { type SessionStatsSummary, summarizeSessionStats } from "./stats";
 import styles from "./Topbar.module.css";
 
 const CONTEXT_ERROR_PERCENT = 90;
@@ -53,38 +43,17 @@ const RING_RADIUS = 7;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
 /** Props for {@link Topbar}. */
-export interface TopbarProps {
-    readonly closing?: boolean | undefined;
+export interface TopbarProps extends PanelHeaderChromeProps {
     readonly compacting?: boolean | undefined;
-    readonly draggable?: boolean | undefined;
     readonly entries?: readonly CachedSessionEntry[] | undefined;
-    readonly focused?: boolean | undefined;
-    readonly headingLevel?: 1 | 2 | undefined;
-    readonly onClosePanel?: (() => void) | undefined;
-    readonly onCompactSession?: ((id: SessionId) => void) | undefined;
-    readonly onCopySessionId?: ((id: SessionId) => Promise<void> | void) | undefined;
-    readonly onDetachSession?: ((id: SessionId) => void) | undefined;
-    readonly onDragEnd?: DragEventHandler<HTMLElement> | undefined;
-    readonly onDragStart?: ((event: DragEvent<HTMLElement>) => void) | undefined;
     readonly onOpenTree?: ((id: SessionId) => void) | undefined;
-    readonly onReattachSession?: ((id: SessionId) => Promise<void> | void) | undefined;
-    readonly onRenameSession?: ((id: SessionId) => void) | undefined;
-    readonly onToggleSidebar: () => void;
-    readonly panelCount?: number | undefined;
     readonly runtimeReady?: boolean | undefined;
     readonly session: null | TopbarSessionInfo;
-    readonly showSidebarToggle?: boolean | undefined;
-    readonly sidebarExpanded: boolean;
-    readonly sidebarHasPopup?: boolean | undefined;
     readonly state?: null | SessionState | undefined;
 }
 
 /** Minimal session identity shown by {@link Topbar}. */
-export interface TopbarSessionInfo {
-    readonly cwd: string;
-    readonly id: SessionId;
-    readonly title: string;
-}
+export type TopbarSessionInfo = PanelSessionInfo;
 
 type AlertDialogOpenChange = NonNullable<ComponentProps<typeof AlertDialog>["onOpenChange"]>;
 type ContextTone = "error" | "normal" | "unknown" | "warning";

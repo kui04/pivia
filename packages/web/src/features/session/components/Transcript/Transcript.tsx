@@ -15,7 +15,8 @@ import { Virtualizer } from "virtua";
 
 import { cn } from "@/shared/utils";
 
-import type { SessionActivityNotice, SessionLiveActivity, TranscriptItem, TranscriptTurnItem } from "../../store";
+import type { TranscriptItem, TranscriptTurnItem } from "../../model";
+import type { SessionActivityNotice, SessionLiveActivity } from "../../store";
 
 import { type CollapsedRows, orphansCollapsedRows, removeMissingRows, rowShape, type RowShape } from "./collapsed-rows";
 import {

@@ -8,3 +8,7 @@ inputs:
         inputs:
             nixpkgs:
                 follows: nixpkgs
+
+    # jscpd is not in nixpkgs. This is the upstream flake, which builds it from the Rust sources.
+    jscpd:
+        url: github:kucherenko/jscpd

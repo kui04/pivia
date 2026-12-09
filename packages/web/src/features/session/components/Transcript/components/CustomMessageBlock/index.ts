@@ -1,1 +1,1 @@
-export { CustomMessageBlock, type CustomMessageBlockProps } from "./CustomMessageBlock";
+export { CustomMessageBlock } from "./CustomMessageBlock";

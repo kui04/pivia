@@ -1,1 +1,1 @@
-export { RailScrollArea, type RailScrollAreaProps } from "./RailScrollArea";
+export { RailScrollArea } from "./RailScrollArea";

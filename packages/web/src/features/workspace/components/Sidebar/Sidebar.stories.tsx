@@ -6,7 +6,7 @@ import { expect, fn, userEvent, within } from "storybook/test";
 
 import { createMemoryStateStorage } from "@/core/storage";
 
-import { WorkspaceProvider } from "../../context";
+import { WorkspaceContext } from "../../context";
 import { type CatalogSyncStatus, createWorkspaceStore, type WorkspaceStore } from "../../store";
 import { Sidebar, type SidebarProps } from "./Sidebar";
 
@@ -64,11 +64,11 @@ function createStoryWorkspaceStore(sessions: readonly SessionSummary[], sync: Ca
 function SidebarHarness({ initialSessions, initialSync, ...props }: SidebarStoryArgs): ReactElement {
     const [store] = useState(() => createStoryWorkspaceStore(initialSessions, initialSync));
     return (
-        <WorkspaceProvider store={store}>
+        <WorkspaceContext value={store}>
             <div style={{ blockSize: "34rem", inlineSize: "18rem" }}>
                 <Sidebar {...props} />
             </div>
-        </WorkspaceProvider>
+        </WorkspaceContext>
     );
 }
 

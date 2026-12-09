@@ -1,11 +1,6 @@
 export {
-    type ConnectionAuthBinding,
-    ConnectionProvider,
-    type ConnectionProviderClient,
-    type ConnectionProviderInjectedProps,
-    type ConnectionProviderManagedProps,
-    type ConnectionProviderProps,
+    ConnectionContext,
     useConnectionActions,
     useConnectionStore,
     useConnectionStoreApi,
-} from "./ConnectionProvider";
+} from "./ConnectionContext";

@@ -156,7 +156,7 @@ export default defineConfig(
     },
     {
         // Domain store modules run in Node unit tests and must stay free of React, UI, and CSS.
-        files: ["packages/web/src/features/*/store/**/*.{ts,tsx}"],
+        files: ["packages/web/src/features/*/{model,store}/**/*.{ts,tsx}"],
         rules: {
             "no-restricted-imports": [
                 "error",
@@ -177,7 +177,8 @@ export default defineConfig(
                                 "@components/*",
                                 "*.css",
                             ],
-                            message: "features/*/store/ must stay free of React, UI components, and CSS imports.",
+                            message:
+                                "features/*/store/ and features/*/model/ must stay free of React, UI components, and CSS imports.",
                         },
                     ],
                 },

@@ -1,1 +1,1 @@
-export { UserMessage, type UserMessageProps } from "./UserMessage";
+export { UserMessage } from "./UserMessage";

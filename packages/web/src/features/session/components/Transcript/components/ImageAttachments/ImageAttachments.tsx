@@ -5,7 +5,7 @@ import { Image, ImageViewer } from "@components";
 import { useImageViewer } from "@/shared/hooks";
 import { cn } from "@/shared/utils";
 
-import type { SessionImageContent } from "../../../../store";
+import type { SessionImageContent } from "../../../../model";
 
 import styles from "./ImageAttachments.module.css";
 

@@ -1,8 +1,5 @@
 import type { CachedSessionEntry } from "@/core/cache";
 
-/** Filter tabs for the session tree projection (matches Pi `/tree` visibility rules). */
-export type SessionTreeFilterMode = "all" | "default" | "labeled-only" | "no-tools" | "user-only";
-
 /** Complete output of {@link buildSessionTreeLayout}. */
 export interface SessionTreeLayout {
     readonly foldableBranchIds: readonly string[];
@@ -56,9 +53,6 @@ export interface SessionTreeRow {
     readonly toolName?: string | undefined;
 }
 
-/** Swimlane color role mapped to CSS tokens in the UI layer. */
-export type SessionTreeTone = "branch-1" | "branch-2" | "branch-3" | "main";
-
 interface NodePresentation {
     readonly branchTag?: string | undefined;
     readonly fullText: string;
@@ -68,6 +62,12 @@ interface NodePresentation {
     readonly title: string;
     readonly toolName?: string | undefined;
 }
+
+/** Filter tabs for the session tree projection (matches Pi `/tree` visibility rules). */
+type SessionTreeFilterMode = "all" | "default" | "labeled-only" | "no-tools" | "user-only";
+
+/** Swimlane color role mapped to CSS tokens in the UI layer. */
+type SessionTreeTone = "branch-1" | "branch-2" | "branch-3" | "main";
 
 interface TreeNode {
     readonly children: TreeNode[];
@@ -129,19 +129,12 @@ function buildFilteredForest(
             }
             visited.add(entry.id);
             const selfConversation = isConversationEntry(entry);
-            const pathHasConversation = ancestorHasConversation || selfConversation;
-            const children = collect(entry.id, pathHasConversation);
+            const hasConversationAtOrBefore = ancestorHasConversation || selfConversation;
+            const children = collect(entry.id, hasConversationAtOrBefore);
             const label = labels.get(entry.id);
             if (matchesFilter(entry, label, filter, leafId)) {
                 visibleIds.add(entry.id);
-                out.push({
-                    children,
-                    entry,
-                    hasConversationAncestor: ancestorHasConversation,
-                    hasConversationAtOrBefore: pathHasConversation,
-                    label,
-                    meta: presentEntry(entry, label),
-                });
+                out.push(buildTreeNode({ ancestorHasConversation, children, entry, hasConversationAtOrBefore, label }));
             } else {
                 out.push(...children);
             }
@@ -162,14 +155,15 @@ function buildFilteredForest(
             const children = collect(entry.id, selfConversation);
             if (matchesFilter(entry, label, filter, leafId)) {
                 visibleIds.add(entry.id);
-                roots.push({
-                    children,
-                    entry,
-                    hasConversationAncestor: false,
-                    hasConversationAtOrBefore: selfConversation,
-                    label,
-                    meta: presentEntry(entry, label),
-                });
+                roots.push(
+                    buildTreeNode({
+                        ancestorHasConversation: false,
+                        children,
+                        entry,
+                        hasConversationAtOrBefore: selfConversation,
+                        label,
+                    }),
+                );
             } else {
                 roots.push(...children);
             }
@@ -178,6 +172,24 @@ function buildFilteredForest(
 
     const resolvedLeafId = activeChain.find((id) => visibleIds.has(id)) ?? null;
     return { activePath, resolvedLeafId, roots };
+}
+
+/** Build one forest node, carrying its conversation context into the row projection. */
+function buildTreeNode(input: {
+    readonly ancestorHasConversation: boolean;
+    readonly children: TreeNode[];
+    readonly entry: CachedSessionEntry;
+    readonly hasConversationAtOrBefore: boolean;
+    readonly label: string | undefined;
+}): TreeNode {
+    return {
+        children: input.children,
+        entry: input.entry,
+        hasConversationAncestor: input.ancestorHasConversation,
+        hasConversationAtOrBefore: input.hasConversationAtOrBefore,
+        label: input.label,
+        meta: presentEntry(input.entry, input.label),
+    };
 }
 
 function countSubtree(node: TreeNode): number {
@@ -610,17 +622,6 @@ export function buildSessionTreeLayout({
         });
 
         if (isFolded || visibleChildren.length === 0) {
-            return maxSubtreeLane;
-        }
-
-        if (visibleChildren.length === 1) {
-            const onlyChild = visibleChildren[0];
-            if (onlyChild !== undefined) {
-                maxSubtreeLane = Math.max(
-                    maxSubtreeLane,
-                    walk(onlyChild, lane, depth + 1, rowIndex, lane, false, tone),
-                );
-            }
             return maxSubtreeLane;
         }
 

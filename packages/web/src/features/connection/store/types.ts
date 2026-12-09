@@ -35,9 +35,6 @@ export interface ConnectionFailure {
 /** Form field associated with a {@link ConnectionFailure}. */
 export type ConnectionFailureField = "host" | "password";
 
-/** Lifecycle phase name derived from {@link ConnectionStatus}. */
-export type ConnectionPhase = ConnectionStatus["phase"];
-
 /** Reactive state owned by the connection store. */
 export interface ConnectionState {
     readonly lastHostUrl: null | string;

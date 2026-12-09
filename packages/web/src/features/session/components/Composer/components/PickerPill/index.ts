@@ -1,1 +1,1 @@
-export { PickerPill, type PickerPillProps } from "./PickerPill";
+export { PickerPill } from "./PickerPill";

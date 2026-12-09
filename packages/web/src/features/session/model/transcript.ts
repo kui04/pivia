@@ -5,6 +5,21 @@ import type { CachedSessionEntry } from "@/core/cache";
 import { stripAnsi } from "@/shared/utils";
 
 import type { ProjectedTranscriptItem } from "./projection";
+import type {
+    BuildTranscriptOptions,
+    TranscriptBashItem,
+    TranscriptBashStatus,
+    TranscriptCustomItem,
+    TranscriptItem,
+    TranscriptNoteItem,
+    TranscriptRowBuilder,
+    TranscriptStep,
+    TranscriptTiming,
+    TranscriptToolCallStep,
+    TranscriptToolMeta,
+    TranscriptTurnItem,
+    TranscriptTurnOutcome,
+} from "./transcript-types";
 
 import {
     buildToolPresentation,
@@ -15,17 +30,12 @@ import {
     type SessionImageContent,
     toToolArguments,
     toToolResultBlocks,
-    type TranscriptNestedCallsSummary,
     type TranscriptToolArguments,
-    type TranscriptToolKind,
-    type TranscriptToolPreview,
     type TranscriptToolStatus,
-    type TranscriptToolWarning,
 } from "./tool-details";
 import {
     countDroppedThinkingBlocks,
     formatCacheWarmingText,
-    formatSystemNoteMeta,
     formatThinkingDropNotice,
     normalizeUsageNote,
     parseSkillBlock,
@@ -35,156 +45,7 @@ import {
     readPositiveNumber,
     readSummaryBilling,
     readUsageTotalCostUsd,
-    type TranscriptSkillBlock,
-    type TranscriptSummaryBilling,
 } from "./transcript-helpers";
-
-export { formatSystemNoteMeta };
-
-/** Optional live runtime inputs merged onto the trailing turn. */
-export interface BuildTranscriptOptions {
-    readonly liveMessage?: null | SessionLiveMessage | undefined;
-    readonly liveToolExecutions?: Readonly<Record<string, LiveToolExecutionState>> | undefined;
-    readonly runtimeActive?: boolean | undefined;
-}
-/** One persisted user `!` command card rendered between turns. */
-export interface TranscriptBashItem {
-    readonly command: BashExecutionRecord["command"];
-    readonly excludeFromContext: boolean;
-    readonly id: string;
-    readonly kind: "bash";
-    readonly output: BashExecutionRecord["output"];
-    readonly status: TranscriptBashStatus;
-    readonly truncation: TranscriptBashTruncation;
-}
-/** Terminal state of one persisted `!` command record. */
-export type TranscriptBashStatus =
-    | { readonly exitCode: number; readonly kind: "failed" }
-    | { readonly kind: "cancelled" }
-    | { readonly kind: "noExitCode" }
-    | { readonly kind: "succeeded" };
-/** Truncation state of one persisted `!` command record. */
-export type TranscriptBashTruncation =
-    { readonly fullOutputPath: null | string; readonly kind: "truncated" } | { readonly kind: "none" };
-/** One extension message rendered with its customType header. */
-export interface TranscriptCustomItem {
-    readonly customType: string;
-    readonly id: string;
-    readonly images: readonly SessionImageContent[];
-    readonly kind: "custom";
-    readonly text: string;
-}
-/** One top-level row rendered in the transcript list. */
-export type TranscriptItem =
-    | TranscriptBashItem
-    | TranscriptCustomItem
-    | TranscriptNoteItem
-    | TranscriptNoticeItem
-    | TranscriptSkillItem
-    | TranscriptTurnItem
-    | TranscriptUserItem;
-/** One compaction or branch summary checkpoint rendered between turns. */
-export interface TranscriptNoteItem {
-    readonly billing?: TranscriptSummaryBilling | undefined;
-    readonly id: string;
-    readonly kind: "note";
-    readonly text: string;
-    readonly title: string;
-    readonly tokensBefore?: number | undefined;
-}
-/** Compact non-collapsible inline notice (such as `cache_warm`). */
-export interface TranscriptNoticeItem {
-    readonly id: string;
-    readonly kind: "notice";
-    readonly text: string;
-}
-/** One intermediate assistant reply rendered directly inside the turn timeline. */
-export interface TranscriptReplyStep {
-    readonly id: string;
-    readonly kind: "reply";
-    readonly streaming: boolean;
-    readonly text: string;
-}
-/** Per-view transcript builder preserving row object identity for settled entries during streaming. */
-export interface TranscriptRowBuilder {
-    readonly build: (
-        items: readonly ProjectedTranscriptItem[],
-        options?: BuildTranscriptOptions,
-    ) => readonly TranscriptItem[];
-    readonly droppedLeadingEntries: boolean;
-}
-/** One expanded `/skill:` invocation card rendered above its follow-up prompt. */
-export type TranscriptSkillItem = {
-    readonly id: string;
-    readonly kind: "skill";
-} & Readonly<Omit<TranscriptSkillBlock, "userMessage">>;
-/** One chronological item inside a turn group. */
-export type TranscriptStep = TranscriptReplyStep | TranscriptThinkingStep | TranscriptToolCallStep;
-
-/** One collapsible thinking step inside a turn timeline. */
-export interface TranscriptThinkingStep {
-    readonly id: string;
-    readonly kind: "thinking";
-    readonly redacted: boolean;
-    readonly streaming: boolean;
-    readonly thinking: string;
-}
-
-/** Exclusive elapsed timing model for one turn or tool invocation. */
-export type TranscriptTiming =
-    | { readonly durationMs: null | number; readonly kind: "static" }
-    | { readonly kind: "since"; readonly startedAtMs: number };
-
-/** One collapsible tool call and its paired result inside a turn timeline. */
-export interface TranscriptToolCallStep extends TranscriptToolMeta {
-    readonly arguments: TranscriptToolArguments;
-    readonly argumentsError: null | string;
-    readonly id: string;
-    readonly images: readonly SessionImageContent[];
-    readonly kind: "toolCall";
-    readonly nestedCalls: null | TranscriptNestedCallsSummary;
-    readonly output: string;
-    readonly preview: TranscriptToolPreview;
-    readonly status: TranscriptToolStatus;
-    readonly timing: TranscriptTiming;
-    readonly toolName: string;
-    readonly warnings: readonly TranscriptToolWarning[];
-}
-
-/** Classification and argument digest extracted for one tool call. */
-export interface TranscriptToolMeta {
-    readonly summary: string;
-    readonly toolKind: TranscriptToolKind;
-}
-
-/** One complete agent response cycle between user prompts. */
-export interface TranscriptTurnItem {
-    readonly diagnosticsNotice?: string | undefined;
-    readonly finalReply: null | string;
-    readonly id: string;
-    readonly kind: "turn";
-    readonly outcome: TranscriptTurnOutcome;
-    readonly steps: readonly TranscriptStep[];
-    readonly streaming: boolean;
-    readonly timing: TranscriptTiming;
-}
-
-/** Terminal outcome for one agent turn group. */
-export type TranscriptTurnOutcome =
-    | { readonly kind: "aborted"; readonly message: string }
-    | { readonly kind: "completed" }
-    | { readonly kind: "deferred" }
-    | { readonly kind: "error"; readonly message: string }
-    | { readonly kind: "open" }
-    | { readonly kind: "truncated" };
-
-/** One user prompt rendered as a right-aligned bubble. */
-export interface TranscriptUserItem {
-    readonly id: string;
-    readonly images: readonly SessionImageContent[];
-    readonly kind: "user";
-    readonly text: string;
-}
 
 type AssistantBlock =
     | {
@@ -246,6 +107,25 @@ type SessionLiveMessage = NonNullable<SessionSnapshot["liveMessage"]>;
 
 type SummaryEntry = EntryOf<"branch_summary"> | EntryOf<"compaction">;
 
+/** One tool-call content block of an assistant message. */
+type ToolCallBlock = Extract<AssistantBlock, { readonly type: "toolCall" }>;
+
+/** Inputs of {@link buildToolCallStepForBlock}. */
+interface ToolCallStepInput {
+    readonly assistant: ViewAssistantMessage;
+    readonly block: ToolCallBlock;
+    readonly blockIndex: number;
+    /** Whether the owning turn can still run tools; only a trailing turn of an active runtime can. */
+    readonly canStillRun: boolean;
+    readonly isLastAssistant: boolean;
+    readonly liveToolExecutions: BuildTranscriptOptions["liveToolExecutions"];
+    readonly persistedResult: undefined | ViewToolResultMessage;
+    readonly stepId: string;
+    /** Positional prefix that keys the trailing-step cache across streamed token updates. */
+    readonly stepPrefix: string;
+    readonly trailingStepCache: TrailingToolStepCache | undefined;
+}
+
 type ToolResultEntryMessage = MessageOf<"toolResult">;
 
 type TrailingToolStepCache = Map<string, TrailingToolStepCacheEntry>;
@@ -272,6 +152,17 @@ interface TranscriptPlan {
     readonly trailingTurn: TrailingTurnPlan;
     readonly trailingWarms: readonly CacheWarmPlan[];
     readonly usedTurnIds: ReadonlySet<string>;
+}
+
+/** Inputs of {@link buildTurnItem}. */
+interface TurnBuildInput {
+    readonly isTrailingTurn: boolean;
+    readonly messages: readonly TurnMessage[];
+    readonly options: BuildTranscriptOptions;
+    readonly precedingUserTimestamp: null | number;
+    readonly previousDroppedThinking: number;
+    /** Present only for the trailing turn, whose unchanged tool steps are reused across token updates. */
+    readonly trailingStepCache?: TrailingToolStepCache | undefined;
 }
 
 interface TurnMessage {
@@ -368,43 +259,6 @@ export function createTranscriptRowBuilder(): TranscriptRowBuilder {
     };
 }
 
-/** Classify one tool call and extract its single-line primary argument summary. */
-export function describeToolCall(name: string, args: TranscriptToolArguments): TranscriptToolMeta {
-    switch (name) {
-        case "bash":
-        case "powershell": {
-            const command = stringArg(args, "command");
-            const timeout = readPositiveNumber(args.timeout);
-            const summary = timeout !== undefined && command !== "" ? `${command} (timeout ${timeout}s)` : command;
-            return { summary, toolKind: name };
-        }
-        case "codemode":
-            return { summary: firstCodeLine(args), toolKind: name };
-        case "edit":
-        case "write":
-            return { summary: readToolFilePath(args) ?? "", toolKind: name };
-        case "find":
-            return { summary: formatSearchSummary(args), toolKind: name };
-        case "grep":
-            return { summary: formatSearchSummary(args, stringArg(args, "glob")), toolKind: name };
-        case "ls": {
-            const path = stringArg(args, "path");
-            const limit = readPositiveNumber(args.limit);
-            const base = path !== "" ? path : ".";
-            return { summary: limit !== undefined ? `${base} (limit ${limit})` : base, toolKind: name };
-        }
-        case "read": {
-            const path = readToolFilePath(args) ?? "";
-            const range = formatReadLineRangeSummary(args.offset, args.limit);
-            return { summary: path !== "" ? `${path}${range}` : "", toolKind: name };
-        }
-        case "tool_search":
-            return { summary: stringArg(args, "query"), toolKind: name };
-        default:
-            return { summary: firstScalarValue(args), toolKind: "generic" };
-    }
-}
-
 function appendCacheWarmNotice(
     rows: TranscriptItem[],
     tracker: CacheWarmRow | null,
@@ -458,7 +312,7 @@ function buildToolCallStep({
     stepId,
 }: {
     readonly assistant: ViewAssistantMessage;
-    readonly block: Extract<AssistantBlock, { readonly type: "toolCall" }>;
+    readonly block: ToolCallBlock;
     readonly canStillRun: boolean;
     readonly liveExecution: LiveToolExecutionState | undefined;
     readonly persistedResult: undefined | ViewToolResultMessage;
@@ -529,18 +383,37 @@ function buildToolCallStep({
     };
 }
 
-function buildTurnItem(
-    turnMessages: readonly TurnMessage[],
-    precedingUserTimestamp: null | number,
-    options: BuildTranscriptOptions,
-    isTrailingTurn: boolean,
-    previousDroppedThinking: number,
-    trailingStepCache?: TrailingToolStepCache,
-): { readonly nextDroppedThinking: number; readonly turn: null | TranscriptTurnItem } {
+/** Resolve one tool-call block to its step, preferring its persisted result over the live execution. */
+function buildToolCallStepForBlock(input: ToolCallStepInput): TranscriptToolCallStep {
+    const { assistant, block, blockIndex, persistedResult, stepId, stepPrefix, trailingStepCache } = input;
+    // A step without a persisted result can still run only as the last message of an active trailing turn.
+    const stepCanStillRun = persistedResult === undefined && input.canStillRun && input.isLastAssistant;
+    const liveExecution = stepCanStillRun && block.id !== "" ? input.liveToolExecutions?.[block.id] : undefined;
+    const stepInput = { assistant, block, canStillRun: stepCanStillRun, liveExecution, persistedResult, stepId };
+
+    if (trailingStepCache === undefined) {
+        return buildToolCallStep(stepInput);
+    }
+    return resolveCachedTrailingToolStep(
+        trailingStepCache,
+        stepPrefix,
+        { assistantMessage: assistant, blockIndex, canStillRun: stepCanStillRun, liveExecution, persistedResult },
+        () => buildToolCallStep(stepInput),
+    );
+}
+
+function buildTurnItem({
+    isTrailingTurn,
+    messages,
+    options,
+    precedingUserTimestamp,
+    previousDroppedThinking,
+    trailingStepCache,
+}: TurnBuildInput): { readonly nextDroppedThinking: number; readonly turn: null | TranscriptTurnItem } {
     const assistantMessages: AssistantTurnMessage[] = [];
     const toolResults = new Map<string, ViewToolResultMessage>();
 
-    for (const item of turnMessages) {
+    for (const item of messages) {
         if (item.message.role === "assistant") {
             assistantMessages.push({ live: item.live, message: item.message });
         } else if (item.message.toolCallId !== "") {
@@ -554,6 +427,7 @@ function buildTurnItem(
         return { nextDroppedThinking: previousDroppedThinking, turn: null };
     }
 
+    const firstAssistantMs = firstAssistant.message.timestamp;
     const lastMessage = lastAssistant.message;
     const canStillRun = isTrailingTurn && options.runtimeActive === true;
     const isFinalReplyTurn =
@@ -574,11 +448,7 @@ function buildTurnItem(
     let runningDroppedThinking = previousDroppedThinking;
     let noticedDroppedThinking: null | number = null;
 
-    for (let assistantIndex = 0; assistantIndex < assistantMessages.length; assistantIndex += 1) {
-        const entry = assistantMessages[assistantIndex];
-        if (entry === undefined) {
-            continue;
-        }
+    for (const [assistantIndex, entry] of assistantMessages.entries()) {
         const assistant = entry.message;
         const isLastAssistant = assistantIndex === assistantMessages.length - 1;
         const isStreamingAssistant = entry.live && canStillRun;
@@ -592,11 +462,7 @@ function buildTurnItem(
             runningDroppedThinking = totalDropped;
         }
 
-        for (let blockIndex = 0; blockIndex < assistant.content.length; blockIndex += 1) {
-            const block = assistant.content[blockIndex];
-            if (block === undefined) {
-                continue;
-            }
+        for (const [blockIndex, block] of assistant.content.entries()) {
             const isTrailingBlock = isStreamingAssistant && blockIndex === assistant.content.length - 1;
             const stepPrefix = `${assistant.timestamp}-${assistantIndex}-${blockIndex}`;
 
@@ -625,43 +491,20 @@ function buildTurnItem(
                     });
                 }
             } else {
-                const persistedResult = toolResults.get(block.id);
-                const liveExecution =
-                    persistedResult === undefined && canStillRun && isLastAssistant && block.id !== ""
-                        ? options.liveToolExecutions?.[block.id]
-                        : undefined;
-                const stepCanStillRun = persistedResult === undefined && canStillRun && isLastAssistant;
-
-                let stepId = block.id !== "" ? block.id : `${stepPrefix}-tool`;
-                if (seenToolIds.has(stepId)) {
-                    stepId = `${stepId}-${stepPrefix}`;
-                }
-                seenToolIds.add(stepId);
-
-                const stepInput = {
-                    assistant,
-                    block,
-                    canStillRun: stepCanStillRun,
-                    liveExecution,
-                    persistedResult,
-                    stepId,
-                };
-                const step =
-                    trailingStepCache === undefined
-                        ? buildToolCallStep(stepInput)
-                        : resolveCachedTrailingToolStep(
-                              trailingStepCache,
-                              stepPrefix,
-                              {
-                                  assistantMessage: assistant,
-                                  blockIndex,
-                                  canStillRun: stepCanStillRun,
-                                  liveExecution,
-                                  persistedResult,
-                              },
-                              () => buildToolCallStep(stepInput),
-                          );
-                steps.push(step);
+                steps.push(
+                    buildToolCallStepForBlock({
+                        assistant,
+                        block,
+                        blockIndex,
+                        canStillRun,
+                        isLastAssistant,
+                        liveToolExecutions: options.liveToolExecutions,
+                        persistedResult: toolResults.get(block.id),
+                        stepId: uniqueStepId(block.id, stepPrefix, seenToolIds),
+                        stepPrefix,
+                        trailingStepCache,
+                    }),
+                );
             }
         }
 
@@ -679,24 +522,8 @@ function buildTurnItem(
         awaitingNextRound ||
         steps.some((step) => step.kind === "toolCall" && step.status === "running");
 
-    const startMs = precedingUserTimestamp ?? firstAssistant.message.timestamp;
-    let settledDurationMs: null | number = null;
-    if (!streaming) {
-        let endMs = firstAssistant.message.timestamp;
-        for (const turnMessage of turnMessages) {
-            if (turnMessage.message.role === "assistant") {
-                const candidate = turnMessage.message.timestamp + (turnMessage.message.durationMs ?? 0);
-                if (candidate > endMs) {
-                    endMs = candidate;
-                }
-            } else if (turnMessage.message.timestamp > endMs) {
-                endMs = turnMessage.message.timestamp;
-            }
-        }
-        if (endMs >= startMs) {
-            settledDurationMs = endMs - startMs;
-        }
-    }
+    const startMs = precedingUserTimestamp ?? firstAssistantMs;
+    const settledDurationMs = streaming ? null : settledTurnDurationMs(messages, startMs, firstAssistantMs);
 
     const diagnosticsNotice =
         noticedDroppedThinking !== null ? formatThinkingDropNotice(noticedDroppedThinking) : undefined;
@@ -733,6 +560,43 @@ function computeToolDurationMs(
         return result.durationMs;
     }
     return result.timestamp >= assistant.timestamp ? result.timestamp - assistant.timestamp : null;
+}
+
+/** Classify one tool call and extract its single-line primary argument summary. */
+function describeToolCall(name: string, args: TranscriptToolArguments): TranscriptToolMeta {
+    switch (name) {
+        case "bash":
+        case "powershell": {
+            const command = stringArg(args, "command");
+            const timeout = readPositiveNumber(args.timeout);
+            const summary = timeout !== undefined && command !== "" ? `${command} (timeout ${timeout}s)` : command;
+            return { summary, toolKind: name };
+        }
+        case "codemode":
+            return { summary: firstCodeLine(args), toolKind: name };
+        case "edit":
+        case "write":
+            return { summary: readToolFilePath(args) ?? "", toolKind: name };
+        case "find":
+            return { summary: formatSearchSummary(args), toolKind: name };
+        case "grep":
+            return { summary: formatSearchSummary(args, stringArg(args, "glob")), toolKind: name };
+        case "ls": {
+            const path = stringArg(args, "path");
+            const limit = readPositiveNumber(args.limit);
+            const base = path !== "" ? path : ".";
+            return { summary: limit !== undefined ? `${base} (limit ${limit})` : base, toolKind: name };
+        }
+        case "read": {
+            const path = readToolFilePath(args) ?? "";
+            const range = formatReadLineRangeSummary(args.offset, args.limit);
+            return { summary: path !== "" ? `${path}${range}` : "", toolKind: name };
+        }
+        case "tool_search":
+            return { summary: stringArg(args, "query"), toolKind: name };
+        default:
+            return { summary: firstScalarValue(args), toolKind: "generic" };
+    }
 }
 
 function firstCodeLine(args: TranscriptToolArguments): string {
@@ -801,14 +665,14 @@ function materializeTranscript(
 
     const rows = plan.fixedRows.slice();
     if (messages.length > 0) {
-        const { turn } = buildTurnItem(
+        const { turn } = buildTurnItem({
+            isTrailingTurn: true,
             messages,
-            plan.trailingTurn.precedingUserTimestamp,
             options,
-            true,
-            plan.trailingTurn.previousDroppedThinking,
+            precedingUserTimestamp: plan.trailingTurn.precedingUserTimestamp,
+            previousDroppedThinking: plan.trailingTurn.previousDroppedThinking,
             trailingStepCache,
-        );
+        });
         if (turn !== null) {
             const id = uniqueTurnId(turn.id, plan.usedTurnIds);
             rows.push(id === turn.id ? turn : { ...turn, id });
@@ -851,13 +715,13 @@ function planTranscript(items: readonly ProjectedTranscriptItem[]): TranscriptPl
         const warmsToFlush = deferredCacheWarms;
         deferredCacheWarms = [];
         if (pendingTurn.length > 0) {
-            const { nextDroppedThinking, turn } = buildTurnItem(
-                pendingTurn,
-                lastUserTimestamp,
-                SETTLED_TURN_OPTIONS,
-                false,
-                lastDroppedThinking,
-            );
+            const { nextDroppedThinking, turn } = buildTurnItem({
+                isTrailingTurn: false,
+                messages: pendingTurn,
+                options: SETTLED_TURN_OPTIONS,
+                precedingUserTimestamp: lastUserTimestamp,
+                previousDroppedThinking: lastDroppedThinking,
+            });
             pendingTurn = [];
             lastDroppedThinking = nextDroppedThinking;
             lastUserTimestamp = null;
@@ -1126,6 +990,29 @@ function resolveCachedTrailingToolStep(
     return step;
 }
 
+/**
+ * Elapsed time of a settled turn: from its start to the latest assistant end or tool result. The first
+ * assistant message bounds the end from below, so a start after it yields no duration.
+ */
+function settledTurnDurationMs(
+    messages: readonly TurnMessage[],
+    startMs: number,
+    firstAssistantMs: number,
+): null | number {
+    let endMs = firstAssistantMs;
+    for (const turnMessage of messages) {
+        if (turnMessage.message.role === "assistant") {
+            const candidate = turnMessage.message.timestamp + (turnMessage.message.durationMs ?? 0);
+            if (candidate > endMs) {
+                endMs = candidate;
+            }
+        } else if (turnMessage.message.timestamp > endMs) {
+            endMs = turnMessage.message.timestamp;
+        }
+    }
+    return endMs >= startMs ? endMs - startMs : null;
+}
+
 function splitContentBlocks(blocks: readonly NormalizedToolResultBlock[]): {
     readonly images: SessionImageContent[];
     readonly texts: string[];
@@ -1186,6 +1073,16 @@ function toAssistantBlocks(content: unknown): AssistantBlock[] {
         return [{ text: content, type: "text" }];
     }
     return Array.isArray(content) ? content.flatMap((raw) => toAssistantBlock(raw) ?? []) : [];
+}
+
+/** Allocate the step id of one tool-call block, suffixing repeats the same way {@link uniqueTurnId} does. */
+function uniqueStepId(blockId: string, stepPrefix: string, usedStepIds: Set<string>): string {
+    let stepId = blockId !== "" ? blockId : `${stepPrefix}-tool`;
+    if (usedStepIds.has(stepId)) {
+        stepId = `${stepId}-${stepPrefix}`;
+    }
+    usedStepIds.add(stepId);
+    return stepId;
 }
 
 function uniqueTurnId(turnId: string, usedTurnIds: ReadonlySet<string>): string {

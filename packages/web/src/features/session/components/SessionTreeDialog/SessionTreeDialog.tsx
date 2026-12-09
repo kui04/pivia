@@ -41,8 +41,8 @@ import { showError } from "@/core/toast";
 import { useLongPress } from "@/shared/hooks";
 import { Clipboard } from "@/shared/utils";
 
-import { buildSessionTreeLayout, type SessionTreeNodeKind, type SessionTreeRow } from "../../store";
 import styles from "./SessionTreeDialog.module.css";
+import { buildSessionTreeLayout, type SessionTreeNodeKind, type SessionTreeRow } from "./tree";
 
 const KIND_LABELS: Record<SessionTreeNodeKind, string> = {
     assistant: "assistant",

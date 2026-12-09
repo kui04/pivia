@@ -1,1 +1,1 @@
-export { BashExecutionBlock, type BashExecutionBlockProps } from "./BashExecutionBlock";
+export { BashExecutionBlock } from "./BashExecutionBlock";

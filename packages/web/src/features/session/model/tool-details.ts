@@ -63,17 +63,6 @@ export interface TranscriptNestedCallsSummary {
 /** Terminal status of one nested tool call inside `codemode` or persisted records. */
 export type TranscriptNestedCallStatus = "cancelled" | "error" | "ok" | "running" | "unfinished";
 
-/** Normalized view model for one nested tool call. */
-export interface TranscriptNestedToolCall {
-    readonly args: string;
-    readonly cost: null | number;
-    readonly durationMs: null | number;
-    readonly error: null | string;
-    readonly id: string;
-    readonly name: string;
-    readonly status: TranscriptNestedCallStatus;
-}
-
 /** Tool arguments narrowed from an untrusted wire record. */
 export type TranscriptToolArguments = Readonly<Record<string, unknown>>;
 
@@ -115,6 +104,15 @@ export type TranscriptToolStatus = "done" | "error" | "running";
 export type TranscriptToolWarning =
     { readonly kind: "fullOutput"; readonly path: string } | { readonly kind: "notice"; readonly message: string };
 
+/** Limit notice read from one listing tool's result details. */
+interface ListLimitNotice {
+    /** Result field that holds the limit the server reached. */
+    readonly key: "entryLimitReached" | "matchLimitReached" | "resultLimitReached";
+    readonly label: string;
+    /** Additional truncation fact that only some tools report. */
+    readonly note?: string | undefined;
+}
+
 interface ParsedTruncationResult {
     readonly firstLineExceedsLimit: boolean;
     readonly maxBytes: number;
@@ -128,6 +126,17 @@ interface ParsedTruncationResult {
 type ToolExecutionEndEvent = Extract<SessionEvent, { readonly type: "tool_execution_end" }>;
 
 type ToolExecutionStartEvent = Extract<SessionEvent, { readonly type: "tool_execution_start" }>;
+
+/** Normalized view model for one nested tool call. */
+interface TranscriptNestedToolCall {
+    readonly args: string;
+    readonly cost: null | number;
+    readonly durationMs: null | number;
+    readonly error: null | string;
+    readonly id: string;
+    readonly name: string;
+    readonly status: TranscriptNestedCallStatus;
+}
 
 const DEFAULT_MAX_BYTES = 50 * 1024;
 const DEFAULT_MAX_LINES = 2000;
@@ -197,7 +206,10 @@ export function buildToolPresentation(input: BuildToolPresentationInput): Transc
             };
         }
         case "find":
-            return buildLimitedListPresentation(input, nestedCalls, "resultLimitReached", "Result limit");
+            return buildLimitedListPresentation(input, nestedCalls, {
+                key: "resultLimitReached",
+                label: "Result limit",
+            });
         case "generic":
         case "tool_search":
             return {
@@ -208,19 +220,17 @@ export function buildToolPresentation(input: BuildToolPresentationInput): Transc
             };
         case "grep": {
             const details = isRecord(input.details) ? input.details : null;
-            const truncation = parseTruncationResult(details?.truncation) ?? undefined;
-            const matchLimit = readPositiveNumber(details?.matchLimitReached);
-            const limitMessage = matchLimit !== undefined ? `Match limit reached (${matchLimit})` : null;
-            const extraNote = details?.linesTruncated === true ? "some lines truncated" : undefined;
-            return {
-                nestedCalls,
-                output: input.output,
-                preview: { kind: "none" },
-                warnings: buildLimitWarnings(limitMessage, truncation, extraNote),
-            };
+            return buildLimitedListPresentation(input, nestedCalls, {
+                key: "matchLimitReached",
+                label: "Match limit",
+                note: details?.linesTruncated === true ? "some lines truncated" : undefined,
+            });
         }
         case "ls":
-            return buildLimitedListPresentation(input, nestedCalls, "entryLimitReached", "Entry limit");
+            return buildLimitedListPresentation(input, nestedCalls, {
+                key: "entryLimitReached",
+                label: "Entry limit",
+            });
         case "read": {
             const read = buildReadPresentation(input);
             return { ...read, nestedCalls };
@@ -299,18 +309,17 @@ function buildCodePreview(args: TranscriptToolArguments, code: string, startLine
 function buildLimitedListPresentation(
     input: BuildToolPresentationInput,
     nestedCalls: null | TranscriptNestedCallsSummary,
-    limitKey: "entryLimitReached" | "resultLimitReached",
-    limitLabel: string,
+    limit: ListLimitNotice,
 ): TranscriptToolPresentation {
     const details = isRecord(input.details) ? input.details : null;
     const truncation = parseTruncationResult(details?.truncation) ?? undefined;
-    const limit = readPositiveNumber(details?.[limitKey]);
-    const limitMessage = limit !== undefined ? `${limitLabel} reached (${limit})` : null;
+    const reachedLimit = readPositiveNumber(details?.[limit.key]);
+    const limitMessage = reachedLimit !== undefined ? `${limit.label} reached (${reachedLimit})` : null;
     return {
         nestedCalls,
         output: input.output,
         preview: { kind: "none" },
-        warnings: buildLimitWarnings(limitMessage, truncation),
+        warnings: buildLimitWarnings(limitMessage, truncation, limit.note),
     };
 }
 
@@ -490,22 +499,11 @@ function parseCodemodeDetails(
         if (!isRecord(entry)) {
             continue;
         }
-        const id = typeof entry.id === "string" ? entry.id : undefined;
-        const name = readNonEmptyString(entry.name);
-        const args = typeof entry.args === "string" ? entry.args : undefined;
-        const status = parseAllowedStatus(entry.status);
-        if (id === undefined || name === undefined || args === undefined || status === undefined) {
+        const base = readNestedCallBase(entry);
+        if (base === null || typeof entry.args !== "string") {
             continue;
         }
-        calls.push({
-            args,
-            cost: readPositiveNumber(entry.cost) ?? null,
-            durationMs: readNonNegativeNumber(entry.durationMs),
-            error: readNonEmptyString(entry.error) ?? null,
-            id,
-            name,
-            status,
-        });
+        calls.push({ ...base, args: entry.args, cost: readPositiveNumber(entry.cost) ?? null });
     }
     const fullOutputPath = readNonEmptyString(raw.fullOutputPath);
     return {
@@ -534,21 +532,11 @@ function parseRecordedNestedCalls(
         if (!isRecord(entry)) {
             continue;
         }
-        const id = typeof entry.id === "string" ? entry.id : undefined;
-        const name = readNonEmptyString(entry.name);
-        const status = parseAllowedStatus(entry.status);
-        if (id === undefined || name === undefined || status === undefined) {
+        const base = readNestedCallBase(entry);
+        if (base === null) {
             continue;
         }
-        calls.push({
-            args: formatRecordArgs(entry.arguments, entry.argumentsBytes),
-            cost: null,
-            durationMs: readNonNegativeNumber(entry.durationMs),
-            error: readNonEmptyString(entry.error) ?? null,
-            id,
-            name,
-            status,
-        });
+        calls.push({ ...base, args: formatRecordArgs(entry.arguments, entry.argumentsBytes), cost: null });
     }
     return { calls, complete: raw.complete };
 }
@@ -578,5 +566,24 @@ function parseTruncationResult(raw: unknown): null | ParsedTruncationResult {
         totalLines: raw.totalLines,
         truncated: raw.truncated,
         truncatedBy,
+    };
+}
+
+/** Identity and outcome fields shared by every nested-call record, or `null` when the identity is unusable. */
+function readNestedCallBase(
+    entry: Readonly<Record<string, unknown>>,
+): null | Omit<TranscriptNestedToolCall, "args" | "cost"> {
+    const id = typeof entry.id === "string" ? entry.id : undefined;
+    const name = readNonEmptyString(entry.name);
+    const status = parseAllowedStatus(entry.status);
+    if (id === undefined || name === undefined || status === undefined) {
+        return null;
+    }
+    return {
+        durationMs: readNonNegativeNumber(entry.durationMs),
+        error: readNonEmptyString(entry.error) ?? null,
+        id,
+        name,
+        status,
     };
 }

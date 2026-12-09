@@ -1,1 +1,1 @@
-export { FolderSection, type FolderSectionProps } from "./FolderSection";
+export { FolderSection } from "./FolderSection";

@@ -1,17 +1,17 @@
 import { Fuzzy } from "@/shared/utils";
 
-import type { SessionImageContent } from "../../../../store";
+import type { SessionImageContent } from "../../../../model";
 import type { ComposerSubmission, LocalSlashCommandName, SlashCommandRow } from "../../types";
 
 /** Definition of one local slash command executable through `@pivia/protocol`. */
-export interface LocalSlashCommandSpec {
+interface LocalSlashCommandSpec {
     readonly argHint?: string | undefined;
     readonly description: string;
     readonly name: LocalSlashCommandName;
 }
 
 /** Built-in local slash commands mapped directly to session commands. */
-export const LOCAL_SLASH_COMMANDS: readonly LocalSlashCommandSpec[] = [
+const LOCAL_SLASH_COMMANDS: readonly LocalSlashCommandSpec[] = [
     { argHint: "[instructions]", description: "Compact conversation context", name: "compact" },
     { argHint: "<name>", description: "Set session display name", name: "name" },
     { description: "Clear queued steering and follow-up messages", name: "clear-queue" },

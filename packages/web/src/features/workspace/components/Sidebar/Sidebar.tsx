@@ -46,7 +46,7 @@ export interface SidebarProps {
 }
 
 /**
- * Workspace session sidebar connected to {@link WorkspaceProvider}: primary actions (`New session`,
+ * Workspace session sidebar connected to {@link WorkspaceContext}: primary actions (`New session`,
  * inline `Search`, `Settings`), `Pinned` group, collapsible directory sections, and loading skeleton.
  */
 export function Sidebar({

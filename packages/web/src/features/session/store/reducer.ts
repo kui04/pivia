@@ -9,7 +9,33 @@ import type {
     SessionUiWidget,
 } from "@pivia/protocol";
 
+import type { CachedSessionEntry, CachedSessionSnapshot, InlineSessionTranscript } from "@/core/cache";
+
+import type { LiveToolExecutionResult, LiveToolExecutionState } from "../model/tool-details";
+import type {
+    SessionActivityNotice,
+    SessionData,
+    SessionLiveActivity,
+    SessionNotice,
+    SessionRuntimeSnapshot,
+    SessionTranscriptState,
+} from "./types";
+
+import { toToolArguments, toToolResultBlocks } from "../model/tool-details";
+import { isRecord, readNonNegativeNumber } from "../model/transcript-helpers";
+
+const EMPTY_LIVE_TOOL_EXECUTIONS: Readonly<Record<string, LiveToolExecutionState>> = {};
+
+/** Inputs of {@link applyActivityEvent}. */
+interface ActivityEventInput {
+    readonly event: SessionEvent;
+    readonly prevActivity: SessionLiveActivity;
+    readonly prevNotice: null | SessionActivityNotice;
+    readonly stateSummary: SessionRuntimeSnapshot["state"];
+}
+
 type SessionLiveMessage = NonNullable<SessionSnapshot["liveMessage"]>;
+
 /**
  * Pure transition result produced by {@link reduceSessionStreamMessage}.
  *
@@ -21,26 +47,15 @@ interface SessionStreamReduction {
     readonly patch: Partial<SessionData>;
 }
 
-import type { CachedSessionEntry, CachedSessionSnapshot, InlineSessionTranscript } from "@/core/cache";
-
-import type { LiveToolExecutionResult, LiveToolExecutionState } from "./tool-details";
-import type {
-    SessionActivityNotice,
-    SessionData,
-    SessionLiveActivity,
-    SessionNotice,
-    SessionRuntimeSnapshot,
-    SessionTranscriptState,
-} from "./types";
-
-import { toToolArguments, toToolResultBlocks } from "./tool-details";
-import { isRecord, readNonNegativeNumber } from "./transcript-helpers";
-
-const EMPTY_LIVE_TOOL_EXECUTIONS: Readonly<Record<string, LiveToolExecutionState>> = {};
-
 type SessionUiRequest = Extract<SessionStreamMessage, { type: "session:ui-request" }>["request"];
 
-const NO_CHANGE: SessionStreamReduction = { needsTranscriptFetch: false, patch: {} };
+const NO_CHANGE: SessionStreamReduction = statePatch({});
+
+/** Next live activity and banner notice after one agent/summary event. */
+interface ActivityTransition {
+    readonly activity: SessionLiveActivity;
+    readonly notice: null | SessionActivityNotice;
+}
 
 /** Hydrate an empty transcript state from an IndexedDB {@link CachedSessionSnapshot}. */
 export function applyCachedSessionSnapshot(
@@ -95,20 +110,6 @@ export function isInlineTranscript(transcript: SessionTranscript): transcript is
 }
 
 /**
- * True when a session is actively streaming, compacting, or awaiting an extension UI dialog.
- */
-export function isSessionBusy(state: SessionData): boolean {
-    if (state.runtime === null) {
-        return false;
-    }
-    return (
-        state.runtime.state.isStreaming ||
-        state.runtime.state.isCompacting ||
-        state.runtime.pendingUiRequests.length > 0
-    );
-}
-
-/**
  * Apply one multiplexed {@link SessionStreamMessage} to a session store's state.
  *
  * Switches exhaustively over every variant of {@link SessionStreamMessage} without a catch-all
@@ -117,31 +118,22 @@ export function isSessionBusy(state: SessionData): boolean {
 export function reduceSessionStreamMessage(state: SessionData, message: SessionStreamMessage): SessionStreamReduction {
     switch (message.type) {
         case "session:closed":
-            return {
-                needsTranscriptFetch: false,
-                patch: {
-                    attachment: { kind: "closed", message: message.message },
-                },
-            };
+            return statePatch({
+                attachment: { kind: "closed", message: message.message },
+            });
 
         case "session:event":
             return reduceSessionEvent(state, message.event);
 
         case "session:extension-error":
-            return {
-                needsTranscriptFetch: false,
-                patch: {
-                    extensionError: message.error,
-                },
-            };
+            return statePatch({
+                extensionError: message.error,
+            });
 
         case "session:replaced":
-            return {
-                needsTranscriptFetch: false,
-                patch: {
-                    sessionId: message.nextSessionId,
-                },
-            };
+            return statePatch({
+                sessionId: message.nextSessionId,
+            });
 
         case "session:snapshot": {
             const { snapshot } = message;
@@ -179,17 +171,14 @@ export function reduceSessionStreamMessage(state: SessionData, message: SessionS
                 state.runtime.liveActivity ?? snapshotLiveActivity(state.runtime.state),
                 message.state,
             );
-            return {
-                needsTranscriptFetch: false,
-                patch: {
-                    runtime: {
-                        ...state.runtime,
-                        liveActivity: nextActivity,
-                        liveToolExecutions: nextLiveTools,
-                        state: message.state,
-                    },
+            return statePatch({
+                runtime: {
+                    ...state.runtime,
+                    liveActivity: nextActivity,
+                    liveToolExecutions: nextLiveTools,
+                    state: message.state,
                 },
-            };
+            });
         }
 
         case "session:transcript": {
@@ -220,49 +209,30 @@ export function reduceSessionStreamMessage(state: SessionData, message: SessionS
             if (nextPending.length === state.runtime.pendingUiRequests.length) {
                 return NO_CHANGE;
             }
-            return {
-                needsTranscriptFetch: false,
-                patch: {
-                    runtime: {
-                        ...state.runtime,
-                        pendingUiRequests: nextPending,
-                    },
+            return statePatch({
+                runtime: {
+                    ...state.runtime,
+                    pendingUiRequests: nextPending,
                 },
-            };
+            });
         }
     }
 }
 
-function applyActivityEvent(
-    prevActivity: SessionLiveActivity,
-    prevNotice: null | SessionActivityNotice,
-    event: SessionEvent,
-    stateSummary: SessionRuntimeSnapshot["state"],
-): { readonly activity: SessionLiveActivity; readonly notice: null | SessionActivityNotice } {
+function applyActivityEvent({ event, prevActivity, prevNotice, stateSummary }: ActivityEventInput): ActivityTransition {
+    const unchanged: ActivityTransition = { activity: prevActivity, notice: prevNotice };
     switch (event.type) {
         case "agent_end":
-            if (
-                !event.willRetry &&
-                (prevActivity.kind === "working" || (prevActivity.kind === "retrying" && prevActivity.scope === "turn"))
-            ) {
-                return {
-                    activity: stateSummary.isCompacting ? { kind: "compacting", reason: null } : { kind: "idle" },
-                    notice: prevNotice,
-                };
+            if (!event.willRetry && isTurnActivityInFlight(prevActivity)) {
+                return { activity: settledActivity(stateSummary), notice: prevNotice };
             }
-            return { activity: prevActivity, notice: prevNotice };
+            return unchanged;
 
         case "agent_settled":
-            if (
-                prevActivity.kind === "working" ||
-                (prevActivity.kind === "retrying" && prevActivity.scope === "turn")
-            ) {
-                return {
-                    activity: stateSummary.isCompacting ? { kind: "compacting", reason: null } : { kind: "idle" },
-                    notice: prevNotice,
-                };
+            if (isTurnActivityInFlight(prevActivity)) {
+                return { activity: settledActivity(stateSummary), notice: prevNotice };
             }
-            return { activity: prevActivity, notice: prevNotice };
+            return unchanged;
 
         case "agent_start":
             return { activity: { kind: "working" }, notice: null };
@@ -275,7 +245,7 @@ function applyActivityEvent(
                 };
             }
             return {
-                activity: stateSummary.isCompacting ? { kind: "compacting", reason: null } : { kind: "idle" },
+                activity: settledActivity(stateSummary),
                 notice: {
                     message: `Retry failed after ${event.attempt} attempt${event.attempt === 1 ? "" : "s"}: ${event.finalError || "Unknown error"}`,
                     tone: "error",
@@ -284,14 +254,7 @@ function applyActivityEvent(
 
         case "auto_retry_start":
             return {
-                activity: {
-                    attempt: event.attempt,
-                    delayMs: readNonNegativeNumber(event.delayMs) ?? 0,
-                    errorMessage: event.errorMessage,
-                    kind: "retrying",
-                    maxAttempts: event.maxAttempts,
-                    scope: "turn",
-                },
+                activity: retryingActivity(event, "turn"),
                 notice: null,
             };
 
@@ -332,28 +295,21 @@ function applyActivityEvent(
             return prevActivity.kind === "summarizingBranch" ||
                 (prevActivity.kind === "retrying" && prevActivity.scope === "summarization")
                 ? { activity: { kind: "idle" }, notice: prevNotice }
-                : { activity: prevActivity, notice: prevNotice };
+                : unchanged;
 
         case "summarization_retry_scheduled":
             return {
-                activity: {
-                    attempt: event.attempt,
-                    delayMs: readNonNegativeNumber(event.delayMs) ?? 0,
-                    errorMessage: event.errorMessage,
-                    kind: "retrying",
-                    maxAttempts: event.maxAttempts,
-                    scope: "summarization",
-                },
+                activity: retryingActivity(event, "summarization"),
                 notice: null,
             };
 
         case "turn_start":
             return prevActivity.kind === "idle" || (prevActivity.kind === "retrying" && prevActivity.scope === "turn")
                 ? { activity: { kind: "working" }, notice: prevNotice }
-                : { activity: prevActivity, notice: prevNotice };
+                : unchanged;
 
         default:
-            return { activity: prevActivity, notice: prevNotice };
+            return unchanged;
     }
 }
 
@@ -431,14 +387,15 @@ function applyToolExecutionEvent(
     liveTools: Readonly<Record<string, LiveToolExecutionState>>,
     event: SessionEvent,
 ): Readonly<Record<string, LiveToolExecutionState>> {
+    // A nested call is rendered from its parent's result, so it never gets live state of its own.
+    if (isNestedToolExecution(event)) {
+        return liveTools;
+    }
     switch (event.type) {
         case "agent_settled":
             return pruneSettledAfterStream(liveTools);
 
         case "tool_execution_end": {
-            if (typeof event.parentToolCallId === "string" && event.parentToolCallId !== "") {
-                return liveTools;
-            }
             const existing = liveTools[event.toolCallId];
             return {
                 ...liveTools,
@@ -455,9 +412,6 @@ function applyToolExecutionEvent(
         }
 
         case "tool_execution_start":
-            if (typeof event.parentToolCallId === "string" && event.parentToolCallId !== "") {
-                return liveTools;
-            }
             return {
                 ...liveTools,
                 [event.toolCallId]: {
@@ -470,9 +424,6 @@ function applyToolExecutionEvent(
             };
 
         case "tool_execution_update": {
-            if (typeof event.parentToolCallId === "string" && event.parentToolCallId !== "") {
-                return liveTools;
-            }
             const existing = liveTools[event.toolCallId];
             const args =
                 existing !== undefined && Object.keys(existing.args).length > 0
@@ -531,6 +482,23 @@ function extractToolExecutionResult(raw: unknown): LiveToolExecutionResult {
     };
 }
 
+/** Whether a tool-execution event belongs to a call nested inside another tool call. */
+function isNestedToolExecution(event: SessionEvent): boolean {
+    if (
+        event.type !== "tool_execution_end" &&
+        event.type !== "tool_execution_start" &&
+        event.type !== "tool_execution_update"
+    ) {
+        return false;
+    }
+    return typeof event.parentToolCallId === "string" && event.parentToolCallId !== "";
+}
+
+/** Whether a turn is still running or retrying, so `agent_end` and `agent_settled` must settle it. */
+function isTurnActivityInFlight(activity: SessionLiveActivity): boolean {
+    return activity.kind === "working" || (activity.kind === "retrying" && activity.scope === "turn");
+}
+
 function pruneSettledAfterStream(
     liveTools: Readonly<Record<string, LiveToolExecutionState>>,
 ): Readonly<Record<string, LiveToolExecutionState>> {
@@ -579,12 +547,12 @@ function reduceSessionEvent(state: SessionData, event: SessionEvent): SessionStr
     const prevNotice = state.runtime.activityNotice ?? null;
     const prevLiveTools = state.runtime.liveToolExecutions ?? EMPTY_LIVE_TOOL_EXECUTIONS;
 
-    const { activity: nextActivity, notice: nextNotice } = applyActivityEvent(
+    const { activity: nextActivity, notice: nextNotice } = applyActivityEvent({
+        event,
         prevActivity,
         prevNotice,
-        event,
-        state.runtime.state,
-    );
+        stateSummary: state.runtime.state,
+    });
     const nextLiveTools = applyToolExecutionEvent(prevLiveTools, event);
 
     let nextLiveMessage = state.runtime.liveMessage;
@@ -628,18 +596,15 @@ function reduceSessionEvent(state: SessionData, event: SessionEvent): SessionStr
         return NO_CHANGE;
     }
 
-    return {
-        needsTranscriptFetch: false,
-        patch: {
-            runtime: {
-                ...state.runtime,
-                activityNotice: nextNotice,
-                liveActivity: nextActivity,
-                liveMessage: nextLiveMessage,
-                liveToolExecutions: nextLiveTools,
-            },
+    return statePatch({
+        runtime: {
+            ...state.runtime,
+            activityNotice: nextNotice,
+            liveActivity: nextActivity,
+            liveMessage: nextLiveMessage,
+            liveToolExecutions: nextLiveTools,
         },
-    };
+    });
 }
 
 function reduceUiRequest(state: SessionData, request: SessionUiRequest): SessionStreamReduction {
@@ -652,15 +617,12 @@ function reduceUiRequest(state: SessionData, request: SessionUiRequest): Session
                 return NO_CHANGE;
             }
             const nextPending = upsertDialogRequest(state.runtime.pendingUiRequests, request);
-            return {
-                needsTranscriptFetch: false,
-                patch: {
-                    runtime: {
-                        ...state.runtime,
-                        pendingUiRequests: nextPending,
-                    },
+            return statePatch({
+                runtime: {
+                    ...state.runtime,
+                    pendingUiRequests: nextPending,
                 },
-            };
+            });
         }
 
         case "notify": {
@@ -669,38 +631,29 @@ function reduceUiRequest(state: SessionData, request: SessionUiRequest): Session
                 level: request.notifyType ?? "info",
                 message: request.message,
             };
-            return {
-                needsTranscriptFetch: false,
-                patch: {
-                    notices: [...state.notices, notice],
-                },
-            };
+            return statePatch({
+                notices: [...state.notices, notice],
+            });
         }
 
         case "set_editor_text":
-            return {
-                needsTranscriptFetch: false,
-                patch: {
-                    editorText: {
-                        sequence: (state.editorText?.sequence ?? 0) + 1,
-                        text: request.text,
-                    },
+            return statePatch({
+                editorText: {
+                    sequence: (state.editorText?.sequence ?? 0) + 1,
+                    text: request.text,
                 },
-            };
+            });
 
         case "setStatus": {
             if (state.runtime === null) {
                 return NO_CHANGE;
             }
-            return {
-                needsTranscriptFetch: false,
-                patch: {
-                    runtime: updateUiState(state.runtime, (ui) => ({
-                        ...ui,
-                        statuses: updateStatuses(ui.statuses, request.statusKey, request.statusText),
-                    })),
-                },
-            };
+            return statePatch({
+                runtime: updateUiState(state.runtime, (ui) => ({
+                    ...ui,
+                    statuses: updateStatuses(ui.statuses, request.statusKey, request.statusText),
+                })),
+            });
         }
 
         case "setTitle": {
@@ -708,37 +661,51 @@ function reduceUiRequest(state: SessionData, request: SessionUiRequest): Session
                 return NO_CHANGE;
             }
             const title = request.title.length > 0 ? request.title : null;
-            return {
-                needsTranscriptFetch: false,
-                patch: {
-                    runtime: updateUiState(state.runtime, (ui) => ({
-                        ...ui,
-                        title,
-                    })),
-                },
-            };
+            return statePatch({
+                runtime: updateUiState(state.runtime, (ui) => ({
+                    ...ui,
+                    title,
+                })),
+            });
         }
 
         case "setWidget": {
             if (state.runtime === null) {
                 return NO_CHANGE;
             }
-            return {
-                needsTranscriptFetch: false,
-                patch: {
-                    runtime: updateUiState(state.runtime, (ui) => ({
-                        ...ui,
-                        widgets: updateWidgets(
-                            ui.widgets,
-                            request.widgetKey,
-                            request.widgetLines,
-                            request.widgetPlacement ?? "aboveEditor",
-                        ),
-                    })),
-                },
-            };
+            return statePatch({
+                runtime: updateUiState(state.runtime, (ui) => ({
+                    ...ui,
+                    widgets: updateWidgets(
+                        ui.widgets,
+                        request.widgetKey,
+                        request.widgetLines,
+                        request.widgetPlacement ?? "aboveEditor",
+                    ),
+                })),
+            });
         }
     }
+}
+
+/** Retry activity of the turn or summarization scope, shown until the retry settles. */
+function retryingActivity(
+    event: Extract<SessionEvent, { readonly type: "auto_retry_start" | "summarization_retry_scheduled" }>,
+    scope: "summarization" | "turn",
+): SessionLiveActivity {
+    return {
+        attempt: event.attempt,
+        delayMs: readNonNegativeNumber(event.delayMs) ?? 0,
+        errorMessage: event.errorMessage,
+        kind: "retrying",
+        maxAttempts: event.maxAttempts,
+        scope,
+    };
+}
+
+/** Activity after a turn settles: compaction keeps running, otherwise the session is idle. */
+function settledActivity(state: SessionRuntimeSnapshot["state"]): SessionLiveActivity {
+    return state.isCompacting ? { kind: "compacting", reason: null } : { kind: "idle" };
 }
 
 function snapshotLiveActivity(state: SessionRuntimeSnapshot["state"]): SessionLiveActivity {
@@ -746,6 +713,11 @@ function snapshotLiveActivity(state: SessionRuntimeSnapshot["state"]): SessionLi
         return { kind: "compacting", reason: null };
     }
     return state.isStreaming ? { kind: "working" } : { kind: "idle" };
+}
+
+/** Build a reduction that only patches state; a transcript fetch has its own result shape. */
+function statePatch(patch: Partial<SessionData>): SessionStreamReduction {
+    return { needsTranscriptFetch: false, patch };
 }
 
 function updateStatuses(

@@ -1,1 +1,1 @@
-export { Disclosure, type DisclosureIndicator, type DisclosureProps } from "./Disclosure";
+export { Disclosure, type DisclosureIndicator } from "./Disclosure";

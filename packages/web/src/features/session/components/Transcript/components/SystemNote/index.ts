@@ -1,1 +1,1 @@
-export { SystemNote, type SystemNoteProps } from "./SystemNote";
+export { SystemNote } from "./SystemNote";

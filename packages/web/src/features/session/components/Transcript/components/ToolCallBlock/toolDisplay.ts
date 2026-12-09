@@ -1,6 +1,6 @@
 import type { LoadingIndicatorKind } from "@components";
 
-import type { TranscriptToolKind } from "../../../../store";
+import type { TranscriptToolKind } from "../../../../model";
 
 interface ToolDisplay {
     readonly indicatorKind: LoadingIndicatorKind;

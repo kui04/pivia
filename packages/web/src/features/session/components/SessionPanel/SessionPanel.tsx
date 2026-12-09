@@ -2,41 +2,31 @@ import type {
     SessionCommand,
     SessionExtensionError,
     SessionId,
+    SessionUiDialogRequest,
     SessionUiResponse,
     SessionUiState,
 } from "@pivia/protocol";
 
 import { Button, LoadingIndicator } from "@components";
-import {
-    type DragEvent,
-    type DragEventHandler,
-    memo,
-    type ReactElement,
-    useCallback,
-    useEffect,
-    useMemo,
-    useRef,
-    useState,
-} from "react";
+import { memo, type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { CachedSessionEntry } from "@/core/cache";
+import type { PanelHeaderChromeProps } from "@/shared/types";
 
 import { showError, showInfo, showWarning, toastManager } from "@/core/toast";
 import { type FrameCoalesceOptions, useFrameCoalescedValue } from "@/shared/hooks";
 import { Clipboard, cn } from "@/shared/utils";
 
+import type { SessionLiveActivity, SessionNotice, SessionRuntimeSnapshot, SessionStore } from "../../store";
+
 import { SessionProvider, useSessionActions, useSessionStore } from "../../context";
 import {
+    assertNever,
     createTranscriptRowBuilder,
     type LiveToolExecutionState,
     projectSessionTranscript,
-    type SessionLiveActivity,
-    type SessionNotice,
-    type SessionRuntimeSnapshot,
-    type SessionStore,
     type TranscriptItem,
-} from "../../store";
-import { assertNever } from "../../store/transcript-helpers";
+} from "../../model";
 import { Composer, type ComposerNotice } from "../Composer";
 import { ExtensionUiChrome, ExtensionUiPrompt } from "../ExtensionUi";
 import { SessionTreeDialog } from "../SessionTreeDialog";
@@ -45,27 +35,8 @@ import { collectQueuedEntries, type QueuedEntry, Transcript } from "../Transcrip
 import styles from "./SessionPanel.module.css";
 import { selectSessionPanelStageView } from "./stage";
 
-/** Workspace-owned header metadata and pane callbacks forwarded into {@link Topbar}. */
-export interface SessionPanelHeaderProps {
-    readonly closing?: boolean | undefined;
-    readonly draggable?: boolean | undefined;
-    readonly focused?: boolean | undefined;
-    readonly headingLevel?: 1 | 2 | undefined;
-    readonly onClosePanel?: (() => void) | undefined;
-    readonly onCompactSession?: ((id: SessionId) => void) | undefined;
-    readonly onCopySessionId?: ((id: SessionId) => Promise<void> | void) | undefined;
-    readonly onDetachSession?: ((id: SessionId) => void) | undefined;
-    readonly onDragEnd?: DragEventHandler<HTMLElement> | undefined;
-    readonly onDragStart?: ((event: DragEvent<HTMLElement>) => void) | undefined;
-    readonly onReattachSession?: ((id: SessionId) => Promise<void> | void) | undefined;
-    readonly onRenameSession?: ((id: SessionId) => void) | undefined;
-    readonly onToggleSidebar: () => void;
-    readonly panelCount?: number | undefined;
-    readonly session?: null | TopbarSessionInfo | undefined;
-    readonly showSidebarToggle?: boolean | undefined;
-    readonly sidebarExpanded: boolean;
-    readonly sidebarHasPopup?: boolean | undefined;
-}
+/** Workspace-owned header metadata and panel callbacks forwarded into {@link Topbar}. */
+export type SessionPanelHeaderProps = PanelHeaderChromeProps;
 
 /** Props for {@link SessionPanel}. */
 export interface SessionPanelProps {
@@ -78,7 +49,7 @@ export interface SessionPanelProps {
     readonly onRetryAttach?: ((sessionId: SessionId) => Promise<void> | void) | undefined;
     readonly sessionId: null | SessionId;
     readonly socketConnected?: boolean | undefined;
-    /** Optional standalone store for tests and Storybook; omit inside {@link SessionPoolProvider}. */
+    /** Optional standalone store for tests and Storybook; omit inside {@link SessionPoolContext}. */
     readonly store?: SessionStore | undefined;
 }
 
@@ -90,6 +61,7 @@ interface CoalescedLiveStreamInput {
 
 const EMPTY_ENTRIES: readonly CachedSessionEntry[] = [];
 const EMPTY_LIVE_TOOLS: Readonly<Record<string, LiveToolExecutionState>> = {};
+const EMPTY_PENDING_UI_REQUESTS: readonly SessionUiDialogRequest[] = [];
 const EMPTY_QUEUE: string[] = [];
 const EMPTY_QUEUED_ENTRIES: readonly QueuedEntry[] = [];
 const EMPTY_UI_STATE: SessionUiState = { statuses: [], title: null, widgets: [] };
@@ -370,7 +342,10 @@ function SessionPanelBody({
     const actions = useSessionActions();
     const sessionId = useSessionStore((state) => state.sessionId);
     const attachment = useSessionStore((state) => state.attachment);
-    const runtime = useSessionStore((state) => state.runtime);
+    const runtimeConfig = useSessionStore((state) => state.runtime?.config ?? null);
+    const runtimeState = useSessionStore((state) => state.runtime?.state ?? null);
+    const uiState = useSessionStore((state) => state.runtime?.ui ?? EMPTY_UI_STATE);
+    const pendingUiRequests = useSessionStore((state) => state.runtime?.pendingUiRequests ?? EMPTY_PENDING_UI_REQUESTS);
     const transcript = useSessionStore((state) => state.transcript);
     const editorText = useSessionStore((state) => state.editorText);
     const notices = useSessionStore((state) => state.notices);
@@ -385,12 +360,10 @@ function SessionPanelBody({
     const lastExtensionErrorRef = useRef<null | SessionExtensionError>(null);
     const promptIdRef = useRef<string | undefined>(undefined);
 
-    const paneFocused = header?.focused ?? true;
+    const panelFocused = header?.focused ?? true;
     const composerConnected = socketConnected && attachment.kind === "attached";
-    const pendingUiRequests = runtime?.pendingUiRequests ?? [];
     const prompt = pendingUiRequests[0];
     const promptId = prompt?.id;
-    const uiState = runtime?.ui ?? EMPTY_UI_STATE;
     const entries = transcript.kind === "loaded" ? transcript.entries : EMPTY_ENTRIES;
     const leafId = transcript.kind === "loaded" ? transcript.leafId : null;
 
@@ -451,7 +424,7 @@ function SessionPanelBody({
     }, [extensionError, sessionId]);
 
     useEffect(() => {
-        if (!paneFocused || uiState.title === null) {
+        if (!panelFocused || uiState.title === null) {
             return undefined;
         }
         const previousTitle = document.title;
@@ -459,7 +432,7 @@ function SessionPanelBody({
         return () => {
             document.title = previousTitle;
         };
-    }, [paneFocused, uiState.title]);
+    }, [panelFocused, uiState.title]);
 
     const handleSendCommand = useCallback(
         async (command: SessionCommand): Promise<Record<string, unknown>> => {
@@ -582,10 +555,10 @@ function SessionPanelBody({
         >
             <Topbar
                 closing={header?.closing}
-                compacting={composerConnected && runtime?.state.isCompacting === true}
+                compacting={composerConnected && runtimeState?.isCompacting === true}
                 draggable={header?.draggable}
                 entries={entries}
-                focused={paneFocused}
+                focused={panelFocused}
                 headingLevel={header?.headingLevel}
                 onClosePanel={header?.onClosePanel}
                 onCompactSession={handleCompactSession}
@@ -603,7 +576,7 @@ function SessionPanelBody({
                 showSidebarToggle={header?.showSidebarToggle ?? false}
                 sidebarExpanded={header?.sidebarExpanded ?? false}
                 sidebarHasPopup={header?.sidebarHasPopup}
-                state={runtime?.state ?? null}
+                state={runtimeState}
             />
             <div className={styles.stage}>
                 <ConnectedTranscriptStage
@@ -619,7 +592,7 @@ function SessionPanelBody({
                     <div className={styles.composerStack}>
                         <ExtensionUiChrome uiState={uiState} />
                         <Composer
-                            config={runtime?.config ?? null}
+                            config={runtimeConfig}
                             connected={composerConnected}
                             editorTextRequest={editorText}
                             extensionPrompt={
@@ -637,7 +610,7 @@ function SessionPanelBody({
                             onEditorTextApplied={actions.acknowledgeEditorText}
                             onNotify={handleComposerNotify}
                             onSendCommand={handleSendCommand}
-                            state={runtime?.state ?? null}
+                            state={runtimeState}
                         />
                     </div>
                 </div>
@@ -660,7 +633,7 @@ function SessionPanelBody({
                         setPromptMinimized(true);
                     }}
                     onReply={handlePromptReply}
-                    open={paneFocused && !promptMinimized}
+                    open={panelFocused && !promptMinimized}
                     pending={answeringPromptId === prompt.id || !composerConnected}
                     request={prompt}
                 />

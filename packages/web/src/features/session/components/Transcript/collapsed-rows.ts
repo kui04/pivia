@@ -1,4 +1,4 @@
-import type { TranscriptItem } from "../../store";
+import type { TranscriptItem } from "../../model";
 
 /** Turn rows the reader explicitly collapsed, keyed by row id. */
 export type CollapsedRows = ReadonlySet<string>;

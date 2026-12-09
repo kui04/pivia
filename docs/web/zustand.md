@@ -4,13 +4,13 @@ Guidelines for client state management with Zustand v5, React 19, and strict Typ
 
 ## 1. Where State Belongs
 
-| State kind                     | Owner                                          | Examples                                                               |
-| ------------------------------ | ---------------------------------------------- | ---------------------------------------------------------------------- |
-| Local, ephemeral UI state      | React `useState` / `useReducer`                | Dialog open flag, hover state, input focus, draft form fields          |
-| Navigable route state          | Router URL params / search params              | Active entity ID, route path, query parameters                         |
-| Shared client or domain state  | Vanilla Zustand store                          | Auth and connection state, shared lists and filters, user preferences  |
-| Dynamic multi-instance streams | Pooled vanilla sub-stores (registry/flyweight) | Concurrent live streams, per-document or per-pane high-frequency state |
-| Mutable runtime handles        | Closures or controllers outside reactive state | Sockets, timers, `AbortController`, operation counters                 |
+| State kind                     | Owner                                          | Examples                                                                |
+| ------------------------------ | ---------------------------------------------- | ----------------------------------------------------------------------- |
+| Local, ephemeral UI state      | React `useState` / `useReducer`                | Dialog open flag, hover state, input focus, draft form fields           |
+| Navigable route state          | Router URL params / search params              | Active entity ID, route path, query parameters                          |
+| Shared client or domain state  | Vanilla Zustand store                          | Auth and connection state, shared lists and filters, user preferences   |
+| Dynamic multi-instance streams | Pooled vanilla sub-stores (registry/flyweight) | Concurrent live streams, per-document or per-panel high-frequency state |
+| Mutable runtime handles        | Closures or controllers outside reactive state | Sockets, timers, `AbortController`, operation counters                  |
 
 - Do not store class instances, sockets, timers, `AbortController`, or cheaply derived projections in reactive Zustand fields.
 
@@ -23,28 +23,26 @@ Guidelines for client state management with Zustand v5, React 19, and strict Typ
 - **Store Boundaries (Split vs Merge)**:
     - Draw one store per cohesive domain along four axes: **lifecycle** (app-wide `ConnectionStore` vs host-scoped `WorkspaceStore` vs per-session `SessionStore`), **update frequency** (high-frequency streaming isolated in `SessionPool`, low-frequency summaries in `SessionPoolIndexStore`), **persistence strategy** (`localStorage` preferences vs IndexedDB caches vs memory-only state), and **single write ownership**.
     - If two stores only react at coarse lifecycle transitions (connect, disconnect, host switch, session replace), keep them separate. If they frequently mirror or mutate the same fields back and forth, merge them into one store (and use slices if the file grows large).
-- **Lifecycle-Scoped Feature Providers and Core Services**:
-    - Core infrastructure (`PiviaClient`, `AppCache`) lives at the application root in `src/app/services.ts` (`createAppServices`) and is exposed only inside `src/app/` via `AppServicesContext` (`useAppServices()`). Feature modules must never import `AppServicesContext`.
-    - Mount domain stores through their own feature Providers according to four lifecycle tiers:
-        1. **App tier** (`ConnectionProvider` in `src/app/providers.tsx`): lives for the full SPA lifetime and manages host connection, auth, socket status sync, and handshake probes.
-        2. **Connected / Host tier** (`WorkspaceProvider` and `SessionPoolProvider` in `src/app/App.tsx`): mounted only when `status.phase === "connected"` and keyed by `hostId`, so host switches and disconnects automatically unmount, clean up, and recreate host-scoped stores.
-        3. **Pane / Session tier** (`SessionProvider`): binds a single `SessionStore` from `SessionPool` to a pane subtree and reports pane visibility via ref-counted `pool.retainVisibility(sessionId)` inside `useEffect` (reading the store via `useStore(pool.index, () => pool.getStore(sessionId))` so `attach` never runs during render). Background sessions that are busy or hold pending UI stay alive in `SessionPool` until idle/detached or host disposal.
-        4. **Local UI tier**: component `useState` / `useReducer`, or a local Provider scoped to one dialog or panel.
+- **Standalone Non-React Runtime + Thin Feature Context Shells**:
+    - Long-lived infrastructure (`PiviaClient`, `AppCache`) and singleton domain stores (`ConnectionStore`, `WorkspaceStore`, `SessionPool`) are created and coordinated outside React in `src/app/runtime.ts` (`createAppRuntime` / lazy `getAppRuntime()`).
+    - `createAppRuntime()` wires transport streams (`subscribeSocketStatus`, `subscribeSocketHandshakeFailure`, `subscribeCatalog`, `subscribeSession`) and reacts to `ConnectionStore` host-boundary transitions directly via `connection.store.subscribe(...)` (activating/resetting `WorkspaceStore` and `SessionPool` and clearing `AppCache` on disconnect), eliminating React `useEffect` transport bindings and late-binding `StrictMode` workarounds.
+    - `AppProviders` (`src/app/providers.tsx`) exposes the runtime via `AppRuntimeContext` (`useAppRuntime()`, internal to `src/app/`) and renders React 19 feature Contexts directly (`<ConnectionContext value={...}>`, `<WorkspaceContext value={...}>`, `<SessionPoolContext value={...}>`) once at the root—no wrapper Provider components needed.
+    - **Panel / Session tier (`SessionProvider`)** remains lifecycle-scoped per split panel: it binds a single `SessionStore` from `SessionPool` to a panel subtree and reports panel visibility via ref-counted `pool.retainVisibility(sessionId)` inside `useEffect` (reading the store via `useStore(pool.index, () => pool.getStore(sessionId))` so `attach` never runs during render). Background sessions that are busy or hold pending UI stay alive in `SessionPool` until idle/detached or host disposal.
+    - **Local UI tier**: component `useState` / `useReducer`, or a local Provider scoped to one dialog or panel.
 - **High-Cohesion `store/` + `context/` and Non-Props-First Feature Components**:
     - Keep `features/<domain>/store/` pure TypeScript (no React, UI, or CSS) so Node unit tests run directly.
-    - Colocate `features/<domain>/context/` with `<XxxProvider>`, `useXxxStore(selector)`, and `useXxxActions()` (and `useXxxStoreApi()` only when an imperative `subscribe` is required, such as `startViewTransition` in `App.tsx`). Keep the Context value reference stable (`{ actions, store }`) so updates only notify matching `useXxxStore` selectors.
-    - Every `<XxxProvider>` (and `SessionProvider`) accepts an injected `store` (or `pool`) prop so Storybook stories and component tests run isolated without transport or upstream providers.
+    - Colocate `features/<domain>/context/` with a React 19 `XxxContext` (rendered directly as `<XxxContext value={...}>`), `useXxxStore(selector)`, and `useXxxActions()` (and `useXxxStoreApi()` only when an imperative `subscribe` is required, such as `startViewTransition` in `App.tsx`). Keep the Context value reference stable (`{ actions, store }`) so updates only notify matching `useXxxStore` selectors.
+    - Storybook stories and component tests wrap feature components directly in `<XxxContext value={mockStore}>` (or `<SessionProvider store={mockStore}>`) without transport, global singletons, or upstream providers.
     - Feature components (`features/<domain>/components/`) read and update their own feature store directly through `context/` hooks instead of prop-drilling store fields and actions from `app/`. Reserve props on feature components for:
         1. Cross-feature values or callbacks injected by `app/` containers.
         2. List item data or IDs when rendering collections.
         3. Composition and styling (`children`, slots, `className`).
     - `shared/components/` remain 100% prop-driven.
-- **Cross-Context Communication**:
+- **Cross-Feature Communication**:
     - Keep ESLint strict feature isolation (`features/` never import from `app/` or other features).
-    - Use three cross-boundary patterns:
-        1. **Direct infrastructure subscriptions in Providers**: each mounted Provider subscribes to its narrow `client` stream (`subscribeCatalog`, `subscribeSession`, `subscribeSocketStatus`, `subscribeSocketHandshakeFailure`) and cleans up on unmount.
-        2. **Narrow Provider callbacks and late-bound ports**: pass minimal callbacks such as `bindClient`, `bindPinnedSessions`, `onSessionCleared`, or `onSessionReplaced` from `app/` into Providers. Store identity-checked unbind functions (`if (active === binding) active = null`) so React StrictMode double-effects never clobber a newer mount.
-        3. **UI-layer composition in `app/`**: read multiple feature hooks inside `app/` pages/containers (inside all relevant Providers) to combine cross-feature views and actions without duplicating state across stores.
+    - Use two cross-boundary patterns:
+        1. **Non-React runtime coordination in `src/app/runtime.ts`**: read `store.getState()` directly from infrastructure callbacks and coordinate host-lifecycle reactions via `store.subscribe(...)`.
+        2. **UI-layer composition in `app/`**: read multiple feature hooks inside `app/` pages/containers (inside `AppProviders`) to combine cross-feature views and actions without duplicating state across stores.
 - **Pooled Vanilla Sub-Stores (Flyweight / Registry)**:
     - Do not place high-frequency, multi-instance streaming entities in one root store object.
     - Give each active instance its own vanilla `StoreApi` inside a registry so updates to one instance notify only subscribers of that instance.
@@ -94,24 +92,24 @@ Zustand v5 uses `useSyncExternalStore` and compares selector outputs with `Objec
     - In v5, `persist` does not write initial state on store creation; writes happen only after a state update.
     - Use a distinct storage key and `version` per persisted domain store.
 - **Testing**:
-    - Node unit tests call domain factories (`createXxxStore`, `createSessionPool`) or `createAppServices` with an in-memory `StateStorage` and fake clients, then call `dispose()` in cleanup.
-    - Component tests and stories pass props directly to `shared/components/`, wrap feature components in `<XxxProvider store={mockStore}>` (or `<SessionProvider store={mockStore}>`), and wrap `app/` containers in `AppProviders` with an isolated `AppServices`.
+    - Node unit tests call domain factories (`createXxxStore`, `createSessionPool`) or `createAppRuntime` with an in-memory `StateStorage` and fake clients, then call `dispose()` in cleanup.
+    - Component tests and stories pass props directly to `shared/components/`, wrap feature components in `<XxxContext value={mockStore}>` (or `<SessionProvider store={mockStore}>`), and wrap `app/` containers in `AppProviders` with an isolated `AppRuntime`.
 
 ## 6. Anti-Patterns
 
-| Avoid                                                 | Use instead                                                        |
-| ----------------------------------------------------- | ------------------------------------------------------------------ |
-| `useStore(store)` without a selector                  | Atomic selector hook or `useShallow`                               |
-| `useStore(store, (s) => ({ a: s.a, b: s.b }))`        | Wrap with `useShallow(...)` or split into atomic hooks             |
-| Putting all high-frequency streams in one root store  | Pooled per-instance vanilla `StoreApi`s in a registry              |
-| Module-level singletons imported inside components    | `createStore` + feature `<XxxProvider>` + `useXxxStore(selector)`  |
-| One global context holding all domain stores          | Lifecycle-scoped feature Providers (`App` / `Host` / `Pane` tiers) |
-| Prop-drilling feature store state/actions from `app/` | Read/write directly via `useXxxStore` / `useXxxActions`            |
-| Calling `pool.attach` during React render             | `useStore(pool.index, ...)` + `pool.retainVisibility` in `effect`  |
-| Feature modules importing from `app/` or peers        | Strict feature isolation; compose across features in `app/`        |
-| Sockets, timers, or `AbortController` in state        | Closure variables or controllers outside reactive store state      |
-| `persist` without `partialize` or `merge` validation  | Minimal `partialize` + `version` + runtime validation in `merge`   |
-| Cross-store imports inside domain store modules       | Inject narrow ports and wire cross-domain reactions in a mediator  |
+| Avoid                                                 | Use instead                                                                   |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `useStore(store)` without a selector                  | Atomic selector hook or `useShallow`                                          |
+| `useStore(store, (s) => ({ a: s.a, b: s.b }))`        | Wrap with `useShallow(...)` or split into atomic hooks                        |
+| Putting all high-frequency streams in one root store  | Pooled per-instance vanilla `StoreApi`s in a registry                         |
+| Wiring transport/WebSocket subscriptions in Providers | Coordinate singleton stores and transport in `src/app/runtime.ts`             |
+| Module-level singletons imported inside components    | `createStore` + React 19 `<XxxContext value={...}>` + `useXxxStore(selector)` |
+| Prop-drilling feature store state/actions from `app/` | Read/write directly via `useXxxStore` / `useXxxActions`                       |
+| Calling `pool.attach` during React render             | `useStore(pool.index, ...)` + `pool.retainVisibility` in `effect`             |
+| Feature modules importing from `app/` or peers        | Strict feature isolation; compose across features in `app/`                   |
+| Sockets, timers, or `AbortController` in state        | Closure variables or controllers outside reactive store state                 |
+| `persist` without `partialize` or `merge` validation  | Minimal `partialize` + `version` + runtime validation in `merge`              |
+| Cross-store imports inside domain store modules       | Inject narrow ports and wire cross-domain reactions in `runtime.ts`           |
 
 ## 7. References
 

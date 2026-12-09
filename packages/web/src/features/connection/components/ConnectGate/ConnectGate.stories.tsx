@@ -7,7 +7,7 @@ import type { NormalizedHost } from "@/core/api";
 
 import { createMemoryStateStorage } from "@/core/storage";
 
-import { ConnectionProvider } from "../../context";
+import { ConnectionContext } from "../../context";
 import {
     type ConnectionState,
     type ConnectionStatus,
@@ -33,9 +33,9 @@ const DEMO_HOST: NormalizedHost = {
 function ConnectGateHarness(args: ConnectGateStoryArgs) {
     const [store] = useState(() => createStoryConnectionStore(args));
     return (
-        <ConnectionProvider store={store}>
+        <ConnectionContext value={store}>
             <ConnectGate />
-        </ConnectionProvider>
+        </ConnectionContext>
     );
 }
 

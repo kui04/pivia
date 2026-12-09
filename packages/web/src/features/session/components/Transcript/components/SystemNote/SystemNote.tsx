@@ -4,7 +4,7 @@ import { memo, type ReactElement } from "react";
 
 import { cn } from "@/shared/utils";
 
-import { formatSystemNoteMeta, type TranscriptNoteItem } from "../../../../store";
+import { formatSystemNoteMeta, type TranscriptNoteItem } from "../../../../model";
 import { CollapsibleBlock } from "../CollapsibleBlock";
 import styles from "./SystemNote.module.css";
 

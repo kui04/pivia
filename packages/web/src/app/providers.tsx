@@ -1,53 +1,49 @@
-import { createContext, type ReactElement, type ReactNode, useCallback, useContext, useState } from "react";
+import { createContext, type ReactElement, type ReactNode, useContext, useState } from "react";
 
 import { toastManager } from "@/core/toast";
-import { ConnectionProvider } from "@/features/connection";
+import { ConnectionContext } from "@/features/connection";
+import { SessionPoolContext } from "@/features/session";
+import { WorkspaceContext } from "@/features/workspace";
 import { ToastProvider } from "@components/Toast";
 
-import { type AppServices, createAppServices } from "./services";
+import { type AppRuntime, getAppRuntime } from "./runtime";
 
-const AppServicesContext = createContext<AppServices | null>(null);
+const AppRuntimeContext = createContext<AppRuntime | null>(null);
 
 /** Props for {@link AppProviders}. */
 export interface AppProvidersProps {
-    readonly autoRestore?: boolean | undefined;
     readonly children: ReactNode;
-    /** Optional isolated infrastructure services for Storybook stories and component tests. */
-    readonly services?: AppServices | undefined;
+    /** Optional isolated runtime for Storybook stories and component tests. */
+    readonly runtime?: AppRuntime | undefined;
 }
 
 /**
- * Mount the application's long-lived infrastructure services, root {@link ConnectionProvider},
+ * Mount the application's standalone {@link AppRuntime}, React 19 feature Contexts,
  * and single {@link ToastProvider}.
  */
-export function AppProviders({ autoRestore, children, services }: AppProvidersProps): ReactElement {
-    const [resolved] = useState<AppServices>(() => services ?? createAppServices());
-
-    const handleSessionCleared = useCallback(() => {
-        void resolved.cache.clearAll().catch(() => {});
-    }, [resolved]);
+export function AppProviders({ children, runtime }: AppProvidersProps): ReactElement {
+    const [resolved] = useState<AppRuntime>(() => runtime ?? getAppRuntime());
 
     return (
-        <AppServicesContext value={resolved}>
-            <ConnectionProvider
-                autoRestore={autoRestore}
-                bindClient={resolved.bindConnection}
-                client={resolved.client}
-                onSessionCleared={handleSessionCleared}
-            >
-                <ToastProvider position="top-center" toastManager={toastManager}>
-                    {children}
-                </ToastProvider>
-            </ConnectionProvider>
-        </AppServicesContext>
+        <AppRuntimeContext value={resolved}>
+            <ConnectionContext value={resolved.connection}>
+                <WorkspaceContext value={resolved.workspace}>
+                    <SessionPoolContext value={resolved.sessionPool}>
+                        <ToastProvider position="top-center" toastManager={toastManager}>
+                            {children}
+                        </ToastProvider>
+                    </SessionPoolContext>
+                </WorkspaceContext>
+            </ConnectionContext>
+        </AppRuntimeContext>
     );
 }
 
-/** Read the active {@link AppServices} inside `src/app/` containers. */
-export function useAppServices(): AppServices {
-    const services = useContext(AppServicesContext);
-    if (services === null) {
-        throw new Error("useAppServices must be used inside <AppProviders>.");
+/** Read the active {@link AppRuntime} inside `src/app/` containers. */
+export function useAppRuntime(): AppRuntime {
+    const runtime = useContext(AppRuntimeContext);
+    if (runtime === null) {
+        throw new Error("useAppRuntime must be used inside <AppProviders>.");
     }
-    return services;
+    return runtime;
 }

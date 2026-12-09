@@ -30,17 +30,7 @@ export function selectSessionPanelStageView({
         if (hasLiveStream) {
             return { kind: "transcript", syncError: null };
         }
-        switch (attachment.kind) {
-            case "attached":
-                return { kind: "empty" };
-            case "attaching":
-            case "hydrating":
-                return { kind: "loading" };
-            case "closed":
-                return { closed: true, kind: "terminalError", message: attachment.message };
-            case "error":
-                return { closed: false, kind: "terminalError", message: attachment.message };
-        }
+        return attachmentStageView(attachment);
     }
 
     const syncError =
@@ -58,6 +48,11 @@ export function selectSessionPanelStageView({
         return { kind: "syncError", message: transcript.sync.message };
     }
 
+    return attachmentStageView(attachment);
+}
+
+/** Stage view implied by the attachment alone, once the transcript cannot decide it. */
+function attachmentStageView(attachment: SessionAttachmentState): SessionPanelStageView {
     switch (attachment.kind) {
         case "attached":
             return { kind: "empty" };

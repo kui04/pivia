@@ -6,33 +6,33 @@ import { useStore } from "zustand";
 import type { SessionStore } from "../store";
 import type { SessionActions, SessionData } from "../store/types";
 
-import { useSessionPool } from "./SessionPoolProvider";
+import { useSessionPool } from "./SessionPoolContext";
+
+/** Props for {@link SessionProvider}. */
+export type SessionProviderProps = SessionProviderInjectedProps | SessionProviderPoolProps;
 
 /** Props for {@link SessionProvider} using an externally supplied {@link SessionStore} (tests/stories). */
-export interface SessionProviderInjectedProps {
+interface SessionProviderInjectedProps {
     readonly children: ReactNode;
     readonly store: SessionStore;
 }
 
-/** Props for {@link SessionProvider} binding a pooled session from {@link SessionPoolProvider}. */
-export interface SessionProviderPoolProps {
+/** Props for {@link SessionProvider} binding a pooled session from {@link SessionPoolContext}. */
+interface SessionProviderPoolProps {
     readonly children: ReactNode;
     readonly fallback?: ReactNode | undefined;
     readonly sessionId: SessionId;
     readonly store?: undefined;
 }
 
-/** Props for {@link SessionProvider}. */
-export type SessionProviderProps = SessionProviderInjectedProps | SessionProviderPoolProps;
-
 const SessionContext = createContext<null | SessionStore>(null);
 
 /**
- * Bind one {@link SessionStore} to a pane subtree.
+ * Bind one {@link SessionStore} to a panel subtree.
  *
  * Pass `store` directly in tests and Storybook stories to render standalone without
- * `SessionPoolProvider`, or pass `sessionId` inside `SessionPoolProvider` to attach the pooled
- * store and retain pane visibility while mounted.
+ * `SessionPoolContext`, or pass `sessionId` inside `SessionPoolContext` to attach the pooled
+ * store and retain panel visibility while mounted.
  */
 export function SessionProvider(props: SessionProviderProps): ReactElement {
     if (props.store !== undefined) {

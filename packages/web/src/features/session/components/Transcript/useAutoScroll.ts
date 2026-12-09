@@ -11,9 +11,6 @@ const SETTLE_QUIET_MS = 100;
 /** Auto-follow pin state of the viewport. */
 export type BottomPin = "pinned" | "released" | "settling";
 
-/** Imperative scroll offset adjustment required by a resolution. */
-export type ScrollAction = { readonly kind: "follow"; readonly top: number } | { readonly kind: "hold" };
-
 /** Which edges hide overflow content, and whether the bottom edge is reached. */
 export interface ScrollEdges {
     readonly atBottom: boolean;
@@ -45,14 +42,6 @@ export interface ScrollResolutionInput {
     readonly streaming: boolean;
 }
 
-/** Signal triggering a new scroll resolution pass. */
-export type ScrollSignal =
-    | { readonly kind: "attach" }
-    | { readonly kind: "layout" }
-    | { readonly kind: "scroll"; readonly previousScrollTop: number }
-    | { readonly kind: "settled" }
-    | { readonly kind: "stream-started" };
-
 /** Options of {@link useAutoScroll}. */
 export interface UseAutoScrollOptions {
     readonly enabled?: boolean | undefined;
@@ -71,6 +60,17 @@ export interface UseAutoScrollResult {
     readonly settled: boolean;
     readonly viewportRef: (node: HTMLDivElement | null) => void;
 }
+
+/** Imperative scroll offset adjustment required by a resolution. */
+type ScrollAction = { readonly kind: "follow"; readonly top: number } | { readonly kind: "hold" };
+
+/** Signal triggering a new scroll resolution pass. */
+type ScrollSignal =
+    | { readonly kind: "attach" }
+    | { readonly kind: "layout" }
+    | { readonly kind: "scroll"; readonly previousScrollTop: number }
+    | { readonly kind: "settled" }
+    | { readonly kind: "stream-started" };
 
 const HIDDEN_EDGES: ScrollEdges = {
     atBottom: true,

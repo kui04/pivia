@@ -7,8 +7,11 @@ import {
     dockExternalData,
     dockLayoutPanel,
     findLayoutPanel,
+    findLayoutPanelBy,
+    firstLayoutPanelId,
     focusLayoutPanel,
     listLayoutPanels,
+    mapLayoutPanelData,
     MAX_SPLIT_PANELS,
     splitLayoutPanel,
     type SplitTreeNode,
@@ -51,6 +54,32 @@ describe("SplitLayout tree", () => {
         expect(focusedFirst.focusedPanelId).toBe(panels[0]?.id);
         expect(focusLayoutPanel(focusedFirst, panels[0]!.id)).toBe(focusedFirst);
         expect(focusLayoutPanel(focusedFirst, "nonexistent")).toBe(focusedFirst);
+    });
+
+    it("finds panels by predicate, resolves the first panel id, and maps panel payloads with structural sharing", () => {
+        const nextId = createDeterministicIdGenerator("m");
+        const initial = createSplitLayout<null | string>("s-1", { createId: nextId });
+        const withSecond = splitLayoutPanel(initial, initial.focusedPanelId, "horizontal", "s-2", {
+            createId: nextId,
+        });
+        const withThird = splitLayoutPanel(withSecond, withSecond.focusedPanelId, "vertical", "s-3", {
+            createId: nextId,
+        });
+
+        expect(firstLayoutPanelId(withThird.root)).toBe("m-1");
+        expect(findLayoutPanelBy(withThird.root, (panel) => panel.data === "s-2")?.id).toBe("m-2");
+        expect(findLayoutPanelBy(withThird.root, (panel) => panel.data === "missing")).toBeNull();
+
+        // No-op mapping returns the exact same state reference.
+        expect(mapLayoutPanelData(withThird, (data) => data)).toBe(withThird);
+
+        const replaced = mapLayoutPanelData(withThird, (data) => (data === "s-2" ? "s-2b" : data));
+        expect(replaced).not.toBe(withThird);
+        expect(listLayoutPanels(replaced.root).map((panel) => panel.data)).toEqual(["s-1", "s-2b", "s-3"]);
+        expect(replaced.focusedPanelId).toBe(withThird.focusedPanelId);
+
+        const cleared = mapLayoutPanelData(replaced, (data) => (data === "s-3" ? null : data));
+        expect(listLayoutPanels(cleared.root).map((panel) => panel.data)).toEqual(["s-1", "s-2b", null]);
     });
 
     it("splits before or after the target panel and enforces valid maxPanels", () => {

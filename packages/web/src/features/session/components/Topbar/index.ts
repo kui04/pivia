@@ -1,1 +1,1 @@
-export { Topbar, type TopbarProps, type TopbarSessionInfo } from "./Topbar";
+export { Topbar, type TopbarSessionInfo } from "./Topbar";

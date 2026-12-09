@@ -1,1 +1,1 @@
-export { RenameSessionDialog, type RenameSessionDialogProps } from "./RenameSessionDialog";
+export { RenameSessionDialog } from "./RenameSessionDialog";
