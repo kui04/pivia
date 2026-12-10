@@ -48,9 +48,9 @@ export default defineConfig({
                     },
                 ],
                 id: basePath,
-                name: "Pivia",
+                name: "Pie",
                 scope: basePath,
-                short_name: "Pivia",
+                short_name: "Pie",
                 start_url: basePath,
                 theme_color: "#181818",
             },
@@ -75,7 +75,7 @@ export default defineConfig({
                             cacheableResponse: {
                                 statuses: [0, 200],
                             },
-                            cacheName: "pivia-lazy-assets",
+                            cacheName: "pie-lazy-assets",
                             expiration: {
                                 maxAgeSeconds: 60 * 60 * 24 * 30,
                                 maxEntries: 250,
@@ -92,7 +92,7 @@ export default defineConfig({
             "@": fileURLToPath(new URL("./src", import.meta.url)),
             "@components": fileURLToPath(new URL("./src/shared/components", import.meta.url)),
         },
-        conditions: ["@pivia/source", ...defaultClientConditions],
+        conditions: ["@pie/source", ...defaultClientConditions],
     },
     worker: {
         // Shiki splits language grammars into dynamic ES chunks inside CodeBlock/highlight/worker.ts.

@@ -1,7 +1,7 @@
-import type { SessionBranchResponse, SessionTranscript } from "@pivia/protocol";
+import type { SessionBranchResponse, SessionTranscript } from "@pie/protocol";
 
 import { SessionManager } from "@earendil-works/pi-coding-agent";
-import { buildEndpointUrl, sessionHttpEndpoints } from "@pivia/protocol";
+import { buildEndpointUrl, sessionHttpEndpoints } from "@pie/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { ServerApp } from "../http/app.ts";

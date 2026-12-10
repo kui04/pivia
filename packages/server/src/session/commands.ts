@@ -1,5 +1,5 @@
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
-import type { PromptDisposition, SessionCommand, SessionCommandResponse, SessionModelInfo } from "@pivia/protocol";
+import type { PromptDisposition, SessionCommand, SessionCommandResponse, SessionModelInfo } from "@pie/protocol";
 
 import { toSessionModelInfo } from "./wire/index.ts";
 

@@ -5,9 +5,9 @@ import type {
     SessionSnapshot,
     SessionStreamMessage,
     SessionTranscriptQuery,
-} from "@pivia/protocol";
+} from "@pie/protocol";
 
-import { SESSION_TRANSCRIPT_INLINE_MAX_BYTES } from "@pivia/protocol";
+import { SESSION_TRANSCRIPT_INLINE_MAX_BYTES } from "@pie/protocol";
 
 import type { WsChannelContext } from "../ws/route.ts";
 import type { SessionAttachment, SessionRegistry } from "./registry.ts";

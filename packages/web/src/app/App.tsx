@@ -1,4 +1,4 @@
-import type { SessionId } from "@pivia/protocol";
+import type { SessionId } from "@pie/protocol";
 
 import { type ReactElement, useCallback, useEffect, useMemo, useState } from "react";
 

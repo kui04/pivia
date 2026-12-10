@@ -1,10 +1,10 @@
-import type { HostId, SessionEntriesVersion, SessionEntryId, SessionId, SessionSummary } from "@pivia/protocol";
+import type { HostId, SessionEntriesVersion, SessionEntryId, SessionId, SessionSummary } from "@pie/protocol";
 import type { DBSchema, IDBPDatabase } from "idb";
 
 import type { CachedSessionEntry } from "../types";
 
 /** Default IndexedDB database name for the client cache. */
-export const DEFAULT_APP_CACHE_DB_NAME = "pivia-cache";
+export const DEFAULT_APP_CACHE_DB_NAME = "pie-cache";
 
 /** Schema version for {@link AppCacheDbSchema}. */
 export const APP_CACHE_DB_VERSION = 1;

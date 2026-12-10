@@ -1,4 +1,4 @@
-import { WS_AUTH_TOKEN_PROTOCOL_PREFIX, WS_SUBPROTOCOL } from "@pivia/protocol";
+import { WS_AUTH_TOKEN_PROTOCOL_PREFIX, WS_SUBPROTOCOL } from "@pie/protocol";
 import { describe, expect, it } from "vitest";
 
 import { readBearerToken, readRequestSessionToken, readWsSubprotocolToken } from "./token.ts";

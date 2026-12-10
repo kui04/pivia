@@ -1,7 +1,7 @@
 import type { SessionInfo } from "@earendil-works/pi-coding-agent";
-import type { SessionSummary } from "@pivia/protocol";
+import type { SessionSummary } from "@pie/protocol";
 
-import { SessionIdSchema } from "@pivia/protocol";
+import { SessionIdSchema } from "@pie/protocol";
 import { Value } from "typebox/value";
 
 /**

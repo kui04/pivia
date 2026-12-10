@@ -5,7 +5,7 @@ import { observeSessionAppends, SESSION_APPEND_METHODS } from "./appends.ts";
 
 describe("observeSessionAppends", () => {
     it("can wrap every method the protocol relies on", () => {
-        const manager = SessionManager.inMemory("/repo/pivia");
+        const manager = SessionManager.inMemory("/repo/pie");
         const missing = SESSION_APPEND_METHODS.filter(
             (methodName) => typeof (manager as unknown as Record<string, unknown>)[methodName] !== "function",
         );
@@ -14,7 +14,7 @@ describe("observeSessionAppends", () => {
     });
 
     it("reports an append that emits no session event", () => {
-        const manager = SessionManager.inMemory("/repo/pivia");
+        const manager = SessionManager.inMemory("/repo/pie");
         let appends = 0;
         const stop = observeSessionAppends(manager, () => {
             appends += 1;
@@ -28,7 +28,7 @@ describe("observeSessionAppends", () => {
     });
 
     it("restores every method when it stops", () => {
-        const manager = SessionManager.inMemory("/repo/pivia");
+        const manager = SessionManager.inMemory("/repo/pie");
         let appends = 0;
         const stop = observeSessionAppends(manager, () => {
             appends += 1;
@@ -43,7 +43,7 @@ describe("observeSessionAppends", () => {
     });
 
     it("keeps the SDK receiver, so private state still works", () => {
-        const manager = SessionManager.inMemory("/repo/pivia");
+        const manager = SessionManager.inMemory("/repo/pie");
         const stop = observeSessionAppends(manager, () => {});
 
         manager.appendModelChange("anthropic", "claude-sonnet-4");

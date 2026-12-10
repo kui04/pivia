@@ -1,6 +1,6 @@
-import type { WsClientMessage, WsErrorCode, WsRequestId, WsServerMessage } from "@pivia/protocol";
+import type { WsClientMessage, WsErrorCode, WsRequestId, WsServerMessage } from "@pie/protocol";
 
-import { WS_ENDPOINTS, WS_HEARTBEAT_RELEASE_TIMEOUT_MS, WsClientMessageSchema } from "@pivia/protocol";
+import { WS_ENDPOINTS, WS_HEARTBEAT_RELEASE_TIMEOUT_MS, WsClientMessageSchema } from "@pie/protocol";
 import { Value } from "typebox/value";
 
 import type { ServerApp } from "../http/app.ts";

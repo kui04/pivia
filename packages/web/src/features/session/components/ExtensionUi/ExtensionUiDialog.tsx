@@ -1,4 +1,4 @@
-import type { SessionUiDialogRequest, SessionUiResponse } from "@pivia/protocol";
+import type { SessionUiDialogRequest, SessionUiResponse } from "@pie/protocol";
 
 import {
     Button,

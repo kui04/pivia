@@ -12,7 +12,7 @@ function makeRow(overrides: Partial<SessionRowView> = {}): SessionRowView {
     return {
         attachedClients: 0,
         createdAtMs: NOW_MS - 12 * 60_000,
-        cwd: "/home/dev/pivia-rewrite",
+        cwd: "/home/dev/pie-rewrite",
         id: "session-1",
         named: true,
         pinned: false,

@@ -1,4 +1,4 @@
-import type { CatalogStreamMessage, HostId, SessionId, SessionSummary } from "@pivia/protocol";
+import type { CatalogStreamMessage, HostId, SessionId, SessionSummary } from "@pie/protocol";
 
 import type { PinsByHost, WorkspaceState } from "./types";
 

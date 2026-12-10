@@ -32,13 +32,13 @@ export interface CreateProgramOptions {
 }
 
 /**
- * Build the `pivia` command without parsing anything.
+ * Build the `pie` command without parsing anything.
  *
  * Validation lives in the option definitions: commander rejects a bad port or an unknown log
  * level before the action runs, and reports it as a usage error (exit code 1) naming the flag.
  */
 export function createProgram(options: CreateProgramOptions): Command {
-    const program = new Command("pivia")
+    const program = new Command("pie")
         .description("Self-hosted web UI for the Pi coding agent.")
         .version(options.version, "-V, --version");
 
@@ -140,9 +140,9 @@ export async function runServer(options: ServeOptions): Promise<void> {
     try {
         const address = await app.listen({ host: options.host, port: options.port });
         if (password !== null) {
-            process.stderr.write(`pivia: login password: ${password}\n`);
+            process.stderr.write(`pie: login password: ${password}\n`);
         }
-        logger.info({ address, auth: options.auth.kind }, "pivia server listening");
+        logger.info({ address, auth: options.auth.kind }, "pie server listening");
     } catch (error) {
         process.off("SIGINT", shutdown);
         process.off("SIGTERM", shutdown);

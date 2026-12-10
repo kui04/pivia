@@ -1,6 +1,6 @@
-import type { HttpEndpoint, PathParams } from "@pivia/protocol";
+import type { HttpEndpoint, PathParams } from "@pie/protocol";
 
-import { buildEndpointUrl, HttpErrorResponseSchema } from "@pivia/protocol";
+import { buildEndpointUrl, HttpErrorResponseSchema } from "@pie/protocol";
 import { Value } from "typebox/value";
 
 import { ApiError } from "./errors";
@@ -35,7 +35,7 @@ export interface HttpRequestOptions<TPattern extends string = string> {
     readonly tokenOverride?: string | undefined;
 }
 
-/** Create a typed HTTP client that targets the server's `@pivia/protocol` endpoints. */
+/** Create a typed HTTP client that targets the server's `@pie/protocol` endpoints. */
 export function createHttpClient(options: HttpClientOptions): HttpClient {
     const fetchImpl = options.fetchImpl ?? globalThis.fetch;
 
@@ -166,5 +166,5 @@ function readRetryAfterSeconds(response: Response): number | undefined {
 
 /** Describe a response that the endpoint schema cannot explain. */
 function unexpectedResponse(endpoint: { readonly method: string; readonly path: string }): Error {
-    return new Error(`${endpoint.method} ${endpoint.path} returned a response that does not match the Pivia protocol.`);
+    return new Error(`${endpoint.method} ${endpoint.path} returned a response that does not match the Pie protocol.`);
 }

@@ -1,4 +1,4 @@
-import type { SessionSnapshot, SessionStreamMessage, SessionTranscriptQuery } from "@pivia/protocol";
+import type { SessionSnapshot, SessionStreamMessage, SessionTranscriptQuery } from "@pie/protocol";
 
 import type { Sender } from "../../ws/socket.ts";
 

@@ -1,4 +1,4 @@
-import type { SessionRuntimeFacts, SessionState } from "@pivia/protocol";
+import type { SessionRuntimeFacts, SessionState } from "@pie/protocol";
 
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -131,7 +131,7 @@ function lastFacts(harness: Harness): SessionRuntimeFacts | undefined {
 }
 
 function makeDir(): string {
-    const dir = mkdtempSync(join(tmpdir(), "pivia-registry-test-"));
+    const dir = mkdtempSync(join(tmpdir(), "pie-registry-test-"));
     dirs.push(dir);
     return dir;
 }

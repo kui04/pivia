@@ -22,7 +22,7 @@ export function registerPwaUpdater(): () => void {
 
     const applyUpdate = registerSW({
         onNeedRefresh() {
-            Logger.info("New Pivia version available");
+            Logger.info("New Pie version available");
             showInfo({
                 action: {
                     label: "Reload",
@@ -38,7 +38,7 @@ export function registerPwaUpdater(): () => void {
                         });
                     },
                 },
-                description: "A new version of Pivia is ready.",
+                description: "A new version of Pie is ready.",
                 id: PWA_UPDATE_TOAST_ID,
                 timeout: 0,
                 title: "Update available",

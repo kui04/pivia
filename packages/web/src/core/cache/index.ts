@@ -1,4 +1,4 @@
-import type { HostId } from "@pivia/protocol";
+import type { HostId } from "@pie/protocol";
 
 import type { AppCacheOptions, CacheBudget, CacheLifecycle, CacheStatus, CatalogCache, SessionCache } from "./types";
 

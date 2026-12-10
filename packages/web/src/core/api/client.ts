@@ -13,9 +13,9 @@ import type {
     SessionTranscriptQuery,
     SessionUiResponse,
     WsErrorMessage,
-} from "@pivia/protocol";
+} from "@pie/protocol";
 
-import { HTTP_ENDPOINTS } from "@pivia/protocol";
+import { HTTP_ENDPOINTS } from "@pie/protocol";
 
 import type { NormalizedHost } from "./host";
 import type { WsClientOptions, WsConnectionStatus, WsPushMessage, WsResponseByRequestType } from "./ws";
@@ -30,8 +30,8 @@ export interface HostRequestOptions {
     readonly token?: string | undefined;
 }
 
-/** Semantic API facade over the Pivia HTTP endpoints and multiplexed `/ws` socket. */
-export interface PiviaClient {
+/** Semantic API facade over the Pie HTTP endpoints and multiplexed `/ws` socket. */
+export interface PieClient {
     attachSession(
         sessionId: string,
         cursor?: SessionTranscriptQuery,
@@ -71,8 +71,8 @@ export interface PiviaClient {
     subscribeWsError(listener: (message: WsErrorMessage) => void): () => void;
 }
 
-/** Dependencies and overrides for {@link createPiviaClient}. */
-export interface PiviaClientOptions {
+/** Dependencies and overrides for {@link createPieClient}. */
+export interface PieClientOptions {
     readonly fetchImpl?: typeof fetch | undefined;
     /** Returns the active normalized host URLs; `undefined` until a host is selected. */
     readonly getHost: () => NormalizedHost | undefined;
@@ -87,7 +87,7 @@ export interface PiviaClientOptions {
 }
 
 /** Create the unified HTTP + WebSocket client consumed by stores. */
-export function createPiviaClient(options: PiviaClientOptions): PiviaClient {
+export function createPieClient(options: PieClientOptions): PieClient {
     const catalogListeners = new Set<(message: CatalogStreamMessage) => void>();
     const handshakeFailureListeners = new Set<() => void>();
     const sessionListeners = new Set<(message: SessionStreamMessage) => void>();

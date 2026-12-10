@@ -1,7 +1,7 @@
 import type { Api, Model } from "@earendil-works/pi-ai";
 import type { PromptTemplate, ResolvedCommand, Skill } from "@earendil-works/pi-coding-agent";
 
-import { SessionConfigSchema } from "@pivia/protocol";
+import { SessionConfigSchema } from "@pie/protocol";
 import { Value } from "typebox/value";
 import { describe, expect, it } from "vitest";
 

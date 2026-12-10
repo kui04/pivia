@@ -1,4 +1,4 @@
-import type { DirectoryListResponse } from "@pivia/protocol";
+import type { DirectoryListResponse } from "@pie/protocol";
 
 import {
     Breadcrumb,

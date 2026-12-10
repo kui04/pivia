@@ -1,6 +1,6 @@
-import type { DirectoryListResponse } from "@pivia/protocol";
+import type { DirectoryListResponse } from "@pie/protocol";
 
-import { buildEndpointUrl, fsHttpEndpoints } from "@pivia/protocol";
+import { buildEndpointUrl, fsHttpEndpoints } from "@pie/protocol";
 import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -40,7 +40,7 @@ describe("fs routes", () => {
 
     /** Tree with two real directories, a file, and a link to a directory. */
     const createTree = (): string => {
-        const root = mkdtempSync(join(tmpdir(), "pivia-fs-"));
+        const root = mkdtempSync(join(tmpdir(), "pie-fs-"));
         mkdirSync(join(root, "beta"));
         mkdirSync(join(root, "Alpha"));
         writeFileSync(join(root, "file.txt"), "");
@@ -118,7 +118,7 @@ describe("fs routes", () => {
     });
 
     it("caps a listing and reports that it is truncated", async () => {
-        const root = mkdtempSync(join(tmpdir(), "pivia-fs-many-"));
+        const root = mkdtempSync(join(tmpdir(), "pie-fs-many-"));
         for (let index = 0; index < 1001; index += 1) {
             mkdirSync(join(root, `d${String(index).padStart(4, "0")}`));
         }

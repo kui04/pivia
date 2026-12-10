@@ -1,4 +1,4 @@
-import type { SessionModelInfo, SessionModelOption } from "@pivia/protocol";
+import type { SessionModelInfo, SessionModelOption } from "@pie/protocol";
 
 import { describe, expect, it } from "vitest";
 

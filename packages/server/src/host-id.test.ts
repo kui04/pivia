@@ -10,7 +10,7 @@ describe("resolveHostId", () => {
     const tempDirs: string[] = [];
 
     const makeTempDir = (): string => {
-        const dir = mkdtempSync(join(tmpdir(), "pivia-host-id-"));
+        const dir = mkdtempSync(join(tmpdir(), "pie-host-id-"));
         tempDirs.push(dir);
         return dir;
     };

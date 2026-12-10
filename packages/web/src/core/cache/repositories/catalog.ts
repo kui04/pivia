@@ -1,4 +1,4 @@
-import type { CatalogSnapshot, HostId, SessionId, SessionSummary } from "@pivia/protocol";
+import type { CatalogSnapshot, HostId, SessionId, SessionSummary } from "@pie/protocol";
 
 import type { CacheExecutor } from "../storage/executor";
 import type { CatalogRecord } from "../storage/schema";

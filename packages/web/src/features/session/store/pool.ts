@@ -1,4 +1,4 @@
-import type { HostId, SessionId, SessionSnapshot, SessionStreamMessage } from "@pivia/protocol";
+import type { HostId, SessionId, SessionSnapshot, SessionStreamMessage } from "@pie/protocol";
 
 import { subscribeWithSelector } from "zustand/middleware";
 import { createStore } from "zustand/vanilla";

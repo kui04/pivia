@@ -1,4 +1,4 @@
-import type { SessionSummary } from "@pivia/protocol";
+import type { SessionSummary } from "@pie/protocol";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
 import { type ReactElement, useState } from "react";
@@ -17,7 +17,7 @@ const SAMPLE_SESSIONS: readonly SessionSummary[] = [
     {
         attachedClients: 1,
         createdAtMs: NOW_MS - 5 * 60_000,
-        cwd: "/home/dev/pivia-rewrite",
+        cwd: "/home/dev/pie-rewrite",
         firstMessage: "Implement the workspace sidebar",
         id: "s-1",
         name: "Sidebar UI rewrite",
@@ -26,7 +26,7 @@ const SAMPLE_SESSIONS: readonly SessionSummary[] = [
     {
         attachedClients: 0,
         createdAtMs: NOW_MS - 35 * 60_000,
-        cwd: "/home/dev/pivia-rewrite",
+        cwd: "/home/dev/pie-rewrite",
         firstMessage: "Verify protocol schema compatibility across packages",
         id: "s-2",
         name: null,
@@ -108,7 +108,7 @@ export const Default: Story = {
         const canvas = within(canvasElement);
 
         await expect(canvas.getByRole("heading", { name: "Pinned" })).toBeVisible();
-        await expect(canvas.getByRole("heading", { name: /pivia-rewrite/ })).toBeVisible();
+        await expect(canvas.getByRole("heading", { name: /pie-rewrite/ })).toBeVisible();
 
         await userEvent.click(canvas.getByRole("button", { name: "Search" }));
         const input = canvas.getByRole("searchbox", { name: "Search sessions" });

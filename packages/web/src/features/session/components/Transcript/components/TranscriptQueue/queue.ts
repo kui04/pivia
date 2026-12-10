@@ -1,4 +1,4 @@
-import type { SessionState } from "@pivia/protocol";
+import type { SessionState } from "@pie/protocol";
 
 /** Single queued steering or follow-up prompt ready for rendering. */
 export interface QueuedEntry {

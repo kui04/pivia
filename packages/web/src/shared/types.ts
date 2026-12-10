@@ -1,4 +1,4 @@
-import type { SessionId } from "@pivia/protocol";
+import type { SessionId } from "@pie/protocol";
 import type { DragEvent, DragEventHandler } from "react";
 
 /** Workspace-owned panel header chrome metadata and callbacks shared between Workspace, SessionPanel, and Topbar. */

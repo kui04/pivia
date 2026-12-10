@@ -1,4 +1,4 @@
-import type { HttpErrorResponse } from "@pivia/protocol";
+import type { HttpErrorResponse } from "@pie/protocol";
 import type { FastifyReply } from "fastify";
 
 /**

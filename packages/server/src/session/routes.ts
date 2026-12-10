@@ -1,6 +1,6 @@
-import type { SessionBranchResponse, SessionTranscript } from "@pivia/protocol";
+import type { SessionBranchResponse, SessionTranscript } from "@pie/protocol";
 
-import { sessionHttpEndpoints } from "@pivia/protocol";
+import { sessionHttpEndpoints } from "@pie/protocol";
 
 import type { ServerApp } from "../http/app.ts";
 import type { SessionRegistry } from "./registry.ts";

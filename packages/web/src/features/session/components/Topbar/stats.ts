@@ -26,7 +26,7 @@ export interface SessionStatsSummary {
     /** Uncached prompt tokens (`input + cacheWrite`). */
     readonly uncachedInput: number;
     readonly userMessages: number;
-    // TODO(protocol): add cacheWarmingStatus, cacheWaste, and provider usage quotas when exposed by @pivia/protocol.
+    // TODO(protocol): add cacheWarmingStatus, cacheWaste, and provider usage quotas when exposed by @pie/protocol.
 }
 
 interface MutableUsageTotals {

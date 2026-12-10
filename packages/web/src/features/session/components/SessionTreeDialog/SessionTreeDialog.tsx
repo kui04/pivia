@@ -90,14 +90,14 @@ export interface SessionTreeDialogProps {
     readonly onCopyEntry?: ((text: string, row: SessionTreeRow) => void) | undefined;
     /**
      * TODO(protocol): Wire to Pi `AgentSession.navigateTree(targetId, { summarize, customInstructions, label })`
-     * returning `{ editorText, cancelled }` once exposed via `@pivia/protocol` and `packages/server`.
+     * returning `{ editorText, cancelled }` once exposed via `@pie/protocol` and `packages/server`.
      */
     readonly onNavigateTree?: ((entryId: string) => Promise<void> | void) | undefined;
     /** Controlled open state callback for the modal dialog. */
     readonly onOpenChange: (open: boolean) => void;
     /**
      * TODO(protocol): Wire to Pi `SessionManager.appendLabelChange` once label mutation exists in
-     * `@pivia/protocol` and `packages/server`.
+     * `@pie/protocol` and `packages/server`.
      */
     readonly onUpdateLabel?: ((entryId: string, label: string | undefined) => Promise<void> | void) | undefined;
     /** Controlled open state of the modal dialog. */
@@ -483,7 +483,7 @@ export const SessionTreeDialog = memo(function SessionTreeDialog({
                 return;
             }
 
-            // TODO(protocol): Persist label changes via server RPC once supported by `@pivia/protocol`.
+            // TODO(protocol): Persist label changes via server RPC once supported by `@pie/protocol`.
             setDraftLabels((prev) => {
                 const next = new Map(prev);
                 next.set(targetId, nextLabel ?? null);

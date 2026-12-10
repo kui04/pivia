@@ -35,7 +35,7 @@ export const Basic: Story = {
                 </BreadcrumbItem>
                 <BreadcrumbSeparator />
                 <BreadcrumbItem>
-                    <BreadcrumbPage>pivia-rewrite</BreadcrumbPage>
+                    <BreadcrumbPage>pie-rewrite</BreadcrumbPage>
                 </BreadcrumbItem>
             </BreadcrumbList>
         </Breadcrumb>
@@ -101,7 +101,7 @@ export const WithEllipsisMenu: Story = {
                     </BreadcrumbItem>
                     <BreadcrumbSeparator />
                     <BreadcrumbItem>
-                        <BreadcrumbPage>pivia-rewrite</BreadcrumbPage>
+                        <BreadcrumbPage>pie-rewrite</BreadcrumbPage>
                     </BreadcrumbItem>
                 </BreadcrumbList>
             </Breadcrumb>

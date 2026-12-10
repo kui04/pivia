@@ -1,6 +1,6 @@
 import type { UserMessage } from "@earendil-works/pi-ai";
 import type { SessionManager } from "@earendil-works/pi-coding-agent";
-import type { SessionBranchRequest, SessionBranchResponse, SessionId } from "@pivia/protocol";
+import type { SessionBranchRequest, SessionBranchResponse, SessionId } from "@pie/protocol";
 
 /** Options for {@link branchSession}. */
 export interface SessionBranchOptions {

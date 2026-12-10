@@ -13,9 +13,9 @@ import type {
     SessionUiDialogRequest,
     SessionUiResponse,
     SessionUiState,
-} from "@pivia/protocol";
+} from "@pie/protocol";
 
-import type { PiviaClient, WsResponseByRequestType } from "@/core/api";
+import type { PieClient, WsResponseByRequestType } from "@/core/api";
 import type { CachedSessionEntry, SessionCache } from "@/core/cache";
 
 import type { LiveToolExecutionState } from "../model/tool-details";
@@ -58,7 +58,7 @@ export type SessionAttachmentState =
 
 /** Narrow API surface consumed by individual per-session stores. */
 export type SessionClient = Pick<
-    PiviaClient,
+    PieClient,
     "attachSession" | "detachSession" | "getTranscript" | "sendSessionCommand" | "sendSessionUiResponse"
 >;
 
@@ -102,7 +102,7 @@ export interface SessionNotice {
 }
 
 /** Narrow API surface consumed by {@link SessionPool} including session creation and branching. */
-export type SessionPoolClient = Pick<PiviaClient, "branchSession" | "createSession"> & SessionClient;
+export type SessionPoolClient = Pick<PieClient, "branchSession" | "createSession"> & SessionClient;
 
 /** Lightweight cross-session summary held by the pool's reactive index store. */
 export interface SessionPoolIndexState {

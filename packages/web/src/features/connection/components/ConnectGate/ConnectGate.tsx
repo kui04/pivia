@@ -49,7 +49,7 @@ export function ConnectGate(): null | ReactElement {
         <main className={styles.root}>
             <section aria-labelledby={titleId} className={styles.panel}>
                 <h1 className={styles.title} id={titleId}>
-                    Connect to Pivia
+                    Connect to Pie
                 </h1>
                 <p className={styles.lead}>
                     Enter your server address and optional password. Saved sessions and passwordless servers connect

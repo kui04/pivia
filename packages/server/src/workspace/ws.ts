@@ -1,4 +1,4 @@
-import type { CatalogStreamMessage } from "@pivia/protocol";
+import type { CatalogStreamMessage } from "@pie/protocol";
 
 import type { WsChannelContext } from "../ws/route.ts";
 import type { SessionCatalog } from "./catalog.ts";

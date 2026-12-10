@@ -7,7 +7,7 @@ import type {
     SessionTranscriptQuery,
     WsErrorCode,
     WsRequestId,
-} from "@pivia/protocol";
+} from "@pie/protocol";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 

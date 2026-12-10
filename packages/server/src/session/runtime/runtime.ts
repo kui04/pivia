@@ -18,7 +18,7 @@ import type {
     SessionState,
     SessionTranscript,
     SessionTranscriptQuery,
-} from "@pivia/protocol";
+} from "@pie/protocol";
 
 import {
     createAgentSessionFromServices,
@@ -30,7 +30,7 @@ import {
     CURRENT_SESSION_VERSION,
     VERSION,
 } from "@earendil-works/pi-coding-agent";
-import { SESSION_TRANSCRIPT_INLINE_MAX_BYTES } from "@pivia/protocol";
+import { SESSION_TRANSCRIPT_INLINE_MAX_BYTES } from "@pie/protocol";
 
 import { toSessionConfig, toSessionEntries, toSessionState, toSessionTranscript } from "../wire/index.ts";
 import { observeSessionAppends } from "./appends.ts";

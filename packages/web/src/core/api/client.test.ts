@@ -1,13 +1,13 @@
-import type { CatalogStreamMessage, SessionStreamMessage, WsErrorMessage } from "@pivia/protocol";
+import type { CatalogStreamMessage, SessionStreamMessage, WsErrorMessage } from "@pie/protocol";
 
 import { describe, expect, it, vi } from "vitest";
 
 import type { WsSocketLike } from "./ws";
 
-import { createPiviaClient } from "./client";
+import { createPieClient } from "./client";
 import { normalizeHostAddress } from "./host";
 
-describe("createPiviaClient", () => {
+describe("createPieClient", () => {
     it("routes catalog, session, and ws:error stream messages to subscribers", async () => {
         let activeSocket: undefined | WsSocketLike;
         const fetchMock = vi
@@ -16,7 +16,7 @@ describe("createPiviaClient", () => {
                 new Response(JSON.stringify({ hostId: "host-1", status: "ok", version: "0.1.0" }), { status: 200 }),
             );
 
-        const client = createPiviaClient({
+        const client = createPieClient({
             fetchImpl: fetchMock,
             getHost: () => normalizeHostAddress("localhost:3000"),
             getToken: () => "tok",

@@ -1,4 +1,4 @@
-import type { SessionId, SessionRuntimeState, SessionSummary } from "@pivia/protocol";
+import type { SessionId, SessionRuntimeState, SessionSummary } from "@pie/protocol";
 
 /** Trailing status slot of a {@link SessionRowView}: idle relative age or active status dot. */
 export type SessionRowStatus =

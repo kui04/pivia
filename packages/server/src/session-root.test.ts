@@ -13,7 +13,7 @@ const roots: string[] = [];
 const savedEnv = new Map<string, string | undefined>();
 
 function makeRoot(): string {
-    const dir = mkdtempSync(join(tmpdir(), "pivia-session-dir-test-"));
+    const dir = mkdtempSync(join(tmpdir(), "pie-session-dir-test-"));
     roots.push(dir);
     return dir;
 }
@@ -52,9 +52,9 @@ describe("resolveSessionRoot", () => {
     });
 
     it("expands a leading tilde in the environment value", () => {
-        process.env[ENV_SESSION_DIR] = "~/pivia-sessions";
+        process.env[ENV_SESSION_DIR] = "~/pie-sessions";
 
-        expect(resolveSessionRoot(makeRoot()).listDir).toBe(join(homedir(), "pivia-sessions"));
+        expect(resolveSessionRoot(makeRoot()).listDir).toBe(join(homedir(), "pie-sessions"));
     });
 
     it("falls back to the agent directory when nothing is configured", () => {
@@ -77,11 +77,11 @@ describe("resolveSessionRoot", () => {
     });
 
     it("normalizes the environment value like Pi", () => {
-        process.env[ENV_SESSION_DIR] = "file:///tmp/pivia-sessions";
+        process.env[ENV_SESSION_DIR] = "file:///tmp/pie-sessions";
 
         expect(resolveSessionRoot(makeRoot())).toEqual({
-            listDir: "/tmp/pivia-sessions",
-            watchDir: "/tmp/pivia-sessions",
+            listDir: "/tmp/pie-sessions",
+            watchDir: "/tmp/pie-sessions",
         });
     });
 

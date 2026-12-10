@@ -17,6 +17,6 @@
         "resolveJsonModule": true,
         "esModuleInterop": true,
         "skipLibCheck": true,
-        "customConditions": ["@pivia/source"]
+        "customConditions": ["@pie/source"]
     }
 }

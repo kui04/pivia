@@ -1,4 +1,4 @@
-import { type HostId, HostIdSchema, type SessionId, SessionIdSchema } from "@pivia/protocol";
+import { type HostId, HostIdSchema, type SessionId, SessionIdSchema } from "@pie/protocol";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
 

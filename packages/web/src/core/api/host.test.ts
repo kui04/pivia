@@ -40,18 +40,18 @@ describe("parseHostAddress", () => {
     });
 
     it("preserves explicit schemes and non-root base paths without trailing slashes", () => {
-        expect(parseHostAddress("http://192.168.1.10:3000/pivia///")).toEqual({
+        expect(parseHostAddress("http://192.168.1.10:3000/pie///")).toEqual({
             host: {
-                httpBaseUrl: "http://192.168.1.10:3000/pivia",
-                wsUrl: "ws://192.168.1.10:3000/pivia/ws",
+                httpBaseUrl: "http://192.168.1.10:3000/pie",
+                wsUrl: "ws://192.168.1.10:3000/pie/ws",
             },
             ok: true,
         });
 
-        expect(parseHostAddress("https://pivia.example.com/sub")).toEqual({
+        expect(parseHostAddress("https://pie.example.com/sub")).toEqual({
             host: {
-                httpBaseUrl: "https://pivia.example.com/sub",
-                wsUrl: "wss://pivia.example.com/sub/ws",
+                httpBaseUrl: "https://pie.example.com/sub",
+                wsUrl: "wss://pie.example.com/sub/ws",
             },
             ok: true,
         });

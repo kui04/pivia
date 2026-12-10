@@ -12,13 +12,13 @@ const NOW_MS = 1_700_000_000_000;
 
 const SAMPLE_FOLDER: SidebarFolderSection = {
     collapsed: false,
-    cwd: "/home/dev/pivia-rewrite",
-    label: "pivia-rewrite",
+    cwd: "/home/dev/pie-rewrite",
+    label: "pie-rewrite",
     sessions: [
         {
             attachedClients: 1,
             createdAtMs: NOW_MS - 5 * 60_000,
-            cwd: "/home/dev/pivia-rewrite",
+            cwd: "/home/dev/pie-rewrite",
             id: "s-1",
             named: true,
             pinned: false,
@@ -29,7 +29,7 @@ const SAMPLE_FOLDER: SidebarFolderSection = {
         {
             attachedClients: 0,
             createdAtMs: NOW_MS - 42 * 60_000,
-            cwd: "/home/dev/pivia-rewrite",
+            cwd: "/home/dev/pie-rewrite",
             id: "s-2",
             named: false,
             pinned: false,
@@ -98,9 +98,9 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {
     play: async ({ args, canvasElement }) => {
         const canvas = within(canvasElement);
-        const toggle = canvas.getByRole("button", { name: /^pivia-rewrite/ });
+        const toggle = canvas.getByRole("button", { name: /^pie-rewrite/ });
 
-        const createButton = canvas.getByRole("button", { name: "New session in pivia-rewrite" });
+        const createButton = canvas.getByRole("button", { name: "New session in pie-rewrite" });
         await expect(canvas.getByRole("button", { name: /Build workspace sidebar/ })).toBeVisible();
         await expect(createButton).not.toBeVisible();
         await userEvent.tab();
@@ -108,7 +108,7 @@ export const Default: Story = {
             await expect(createButton).toBeVisible();
         });
         await userEvent.click(createButton);
-        await expect(args.onNewSession).toHaveBeenCalledWith("/home/dev/pivia-rewrite");
+        await expect(args.onNewSession).toHaveBeenCalledWith("/home/dev/pie-rewrite");
 
         await userEvent.click(toggle);
         await expect(args.onToggle).toHaveBeenCalledTimes(1);

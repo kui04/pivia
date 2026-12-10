@@ -1,4 +1,4 @@
-import type { SessionState } from "@pivia/protocol";
+import type { SessionState } from "@pie/protocol";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
@@ -8,7 +8,7 @@ import type { CachedSessionEntry } from "@/core/cache";
 import { Topbar, type TopbarProps, type TopbarSessionInfo } from "./Topbar";
 
 const SAMPLE_SESSION: TopbarSessionInfo = {
-    cwd: "/home/dev/pivia-rewrite",
+    cwd: "/home/dev/pie-rewrite",
     id: "sess_01JQ8V9XYZ3K2M",
     title: "Sidebar UI rewrite",
 };

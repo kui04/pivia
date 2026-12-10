@@ -1,4 +1,4 @@
-import type { SessionId, SessionSummary } from "@pivia/protocol";
+import type { SessionId, SessionSummary } from "@pie/protocol";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
 import { IconButton } from "@components";
@@ -20,7 +20,7 @@ const SAMPLE_SESSIONS: readonly SessionSummary[] = [
     {
         attachedClients: 1,
         createdAtMs: NOW_MS - 5 * 60_000,
-        cwd: "/home/dev/pivia-rewrite",
+        cwd: "/home/dev/pie-rewrite",
         firstMessage: "Implement the workspace sidebar",
         id: "s-1",
         name: "Sidebar UI rewrite",
@@ -29,7 +29,7 @@ const SAMPLE_SESSIONS: readonly SessionSummary[] = [
     {
         attachedClients: 0,
         createdAtMs: NOW_MS - 45 * 60_000,
-        cwd: "/home/dev/pivia-rewrite",
+        cwd: "/home/dev/pie-rewrite",
         firstMessage: "Audit protocol contract",
         id: "s-2",
         name: null,
@@ -119,7 +119,7 @@ const listDirectoriesStub: WorkspaceProps["onListDirectories"] = (path) =>
     Promise.resolve({
         directories: ["packages", "docs"],
         parent: "/home/dev",
-        path: path ?? "/home/dev/pivia-rewrite",
+        path: path ?? "/home/dev/pie-rewrite",
         truncated: false,
     });
 

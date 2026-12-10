@@ -1,11 +1,11 @@
 {
-    "name": "@pivia/protocol",
+    "name": "@pie/protocol",
     "private": true,
     "version": "0.1.0",
     "type": "module",
     "exports": {
         ".": {
-            "@pivia/source": "./src/index.ts",
+            "@pie/source": "./src/index.ts",
             "types": "./dist/index.d.ts",
             "default": "./dist/index.js"
         }

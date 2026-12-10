@@ -11,7 +11,7 @@ const PROVIDER_LOGO_TTL_MS = 24 * 60 * 60 * 1000;
 const PROVIDER_LOGO_RETRY_MS = 30 * 60 * 1000;
 
 const PROVIDER_SLUG_RE = /^[A-Za-z0-9._-]+$/;
-const STORAGE_PREFIX = "pivia.provider-logo.v1:";
+const STORAGE_PREFIX = "pie.provider-logo.v1:";
 const MODELS_DEV_PLACEHOLDER_PATH = "M9.8132 15.9038L9 18.75L8.1868 15.9038";
 
 /** In-memory + localStorage TTL cache for provider logos backed by `models.dev/logos`. */

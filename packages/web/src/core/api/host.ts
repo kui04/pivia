@@ -1,4 +1,4 @@
-import { WS_ENDPOINTS } from "@pivia/protocol";
+import { WS_ENDPOINTS } from "@pie/protocol";
 
 /** Normalized HTTP and WebSocket base endpoints derived from a user-supplied host address. */
 export interface NormalizedHost {

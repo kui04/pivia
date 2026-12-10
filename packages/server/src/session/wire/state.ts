@@ -1,7 +1,7 @@
 import type { QueueMode, ThinkingLevel } from "@earendil-works/pi-agent-core";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import type { ContextUsage } from "@earendil-works/pi-coding-agent";
-import type { SessionModelInfo, SessionState } from "@pivia/protocol";
+import type { SessionModelInfo, SessionState } from "@pie/protocol";
 
 /** Everything {@link toSessionState} reads from an open runtime. */
 export interface SessionStateInput {

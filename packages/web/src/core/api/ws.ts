@@ -6,7 +6,7 @@ import type {
     WsErrorMessage,
     WsRequestId,
     WsServerMessage,
-} from "@pivia/protocol";
+} from "@pie/protocol";
 
 import {
     SessionResponseMessageSchema,
@@ -16,7 +16,7 @@ import {
     WS_HEARTBEAT_TIMEOUT_MS,
     WS_SUBPROTOCOL,
     WsServerMessageSchema,
-} from "@pivia/protocol";
+} from "@pie/protocol";
 import { Value } from "typebox/value";
 
 import { Logger } from "@/core/logger";
@@ -107,7 +107,7 @@ const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 const WS_READY_STATE_OPEN = 1;
 
 /**
- * Create a multiplexed `/ws` client following the `@pivia/protocol` socket contract.
+ * Create a multiplexed `/ws` client following the `@pie/protocol` socket contract.
  *
  * Each inbound frame is validated against the protocol schema of server messages. A frame that fails is
  * dropped with a warning; it never reaches {@link WsClientOptions.onMessage} or a pending request.

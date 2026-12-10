@@ -1,4 +1,4 @@
-import type { SessionId, SessionState } from "@pivia/protocol";
+import type { SessionId, SessionState } from "@pie/protocol";
 
 import {
     AlertDialog,
@@ -130,7 +130,7 @@ function ContextDashboardContent({
     };
 
     // TODO(protocol): surface Instructions vs Conversation breakdown, cacheWarmingStatus, cacheWaste,
-    // and provider usage quotas once @pivia/protocol exposes them.
+    // and provider usage quotas once @pie/protocol exposes them.
 
     return (
         <div className={styles.dashboard}>

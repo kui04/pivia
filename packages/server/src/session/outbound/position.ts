@@ -4,7 +4,7 @@ import type {
     SessionStreamMessage,
     SessionTranscript,
     SessionTranscriptQuery,
-} from "@pivia/protocol";
+} from "@pie/protocol";
 
 /**
  * Position in the session log that one client has been handed.

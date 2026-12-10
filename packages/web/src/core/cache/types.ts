@@ -6,7 +6,7 @@ import type {
     SessionId,
     SessionSummary,
     SessionTranscript,
-} from "@pivia/protocol";
+} from "@pie/protocol";
 
 /** Configuration options for {@link AppCache}. */
 export interface AppCacheOptions {
@@ -44,7 +44,7 @@ export interface CachedCatalogSnapshot {
 /** Why client caching was disabled for the current page session. */
 export type CacheDisableReason = "blocked" | "denied" | "error" | "quota_exceeded" | "unsupported";
 
-/** One append-only transcript entry, derived from the `@pivia/protocol` inline slice. */
+/** One append-only transcript entry, derived from the `@pie/protocol` inline slice. */
 export type CachedSessionEntry = Extract<SessionTranscript["entries"], { readonly mode: "inline" }>["data"][number];
 
 /** Complete cached transcript state for one session. */

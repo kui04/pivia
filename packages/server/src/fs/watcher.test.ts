@@ -19,7 +19,7 @@ async function armWatcher(): Promise<void> {
 }
 
 function makeRoot(): string {
-    const dir = mkdtempSync(join(tmpdir(), "pivia-watcher-test-"));
+    const dir = mkdtempSync(join(tmpdir(), "pie-watcher-test-"));
     roots.push(dir);
     return dir;
 }

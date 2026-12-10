@@ -1,4 +1,4 @@
-import type { SessionModelInfo, SessionModelOption } from "@pivia/protocol";
+import type { SessionModelInfo, SessionModelOption } from "@pie/protocol";
 
 import { Icon, ScrollArea } from "@components";
 import { Bot, Check, Search } from "lucide-react";

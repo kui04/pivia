@@ -1,6 +1,6 @@
 import type { IncomingHttpHeaders } from "node:http";
 
-import { WS_AUTH_TOKEN_PROTOCOL_PREFIX } from "@pivia/protocol";
+import { WS_AUTH_TOKEN_PROTOCOL_PREFIX } from "@pie/protocol";
 
 /**
  * Parse a `Bearer <token>` Authorization header value.
@@ -20,7 +20,7 @@ export function readBearerToken(header: string | undefined): string | undefined 
  * Extract the session token from incoming HTTP or WebSocket upgrade headers.
  *
  * Precedence is `Authorization: Bearer`, falling back to `Sec-WebSocket-Protocol`
- * (`pivia.token.<token>`) only on WebSocket upgrade requests.
+ * (`pie.token.<token>`) only on WebSocket upgrade requests.
  */
 export function readRequestSessionToken(headers: IncomingHttpHeaders): string | undefined {
     const bearer = readBearerToken(headers.authorization);
@@ -34,7 +34,7 @@ export function readRequestSessionToken(headers: IncomingHttpHeaders): string | 
 }
 
 /**
- * Extract a session token passed via `Sec-WebSocket-Protocol` (`pivia.token.<token>`).
+ * Extract a session token passed via `Sec-WebSocket-Protocol` (`pie.token.<token>`).
  *
  * Browsers cannot attach `Authorization` headers to `new WebSocket()`, so cross-origin clients
  * pass their bearer token in the subprotocol list instead of a URL query parameter.

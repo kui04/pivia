@@ -1,4 +1,4 @@
-import type { SessionSnapshot, SessionState, SessionUiDialogRequest, SessionUiState } from "@pivia/protocol";
+import type { SessionSnapshot, SessionState, SessionUiDialogRequest, SessionUiState } from "@pie/protocol";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
 import { ToastProvider } from "@components";
@@ -258,7 +258,7 @@ const DEFAULT_HEADER: NonNullable<SessionPanelProps["header"]> = {
     onToggleSidebar: fn(),
     panelCount: 1,
     session: {
-        cwd: "/home/dev/pivia-rewrite",
+        cwd: "/home/dev/pie-rewrite",
         id: SESSION_ID,
         title: "SessionPanel assembly",
     },

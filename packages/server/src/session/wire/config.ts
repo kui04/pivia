@@ -1,6 +1,6 @@
 import type { Api, Model } from "@earendil-works/pi-ai";
 import type { PromptTemplate, ResolvedCommand, Skill } from "@earendil-works/pi-coding-agent";
-import type { SessionConfig, SessionModelOption, SessionSkill, SessionSlashCommand } from "@pivia/protocol";
+import type { SessionConfig, SessionModelOption, SessionSkill, SessionSlashCommand } from "@pie/protocol";
 
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai/models";
 

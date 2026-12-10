@@ -5,7 +5,7 @@ import type {
     SessionUiDialogRequest,
     SessionUiResponse,
     SessionUiState,
-} from "@pivia/protocol";
+} from "@pie/protocol";
 
 import { Button, LoadingIndicator } from "@components";
 import { memo, type ReactElement, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";

@@ -7,7 +7,7 @@ import type {
     SessionUiState,
     SessionUiStatus,
     SessionUiWidget,
-} from "@pivia/protocol";
+} from "@pie/protocol";
 
 import type { CachedSessionEntry, CachedSessionSnapshot, InlineSessionTranscript } from "@/core/cache";
 

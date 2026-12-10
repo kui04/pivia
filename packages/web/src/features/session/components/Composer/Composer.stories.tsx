@@ -1,4 +1,4 @@
-import type { SessionCommand, SessionConfig, SessionModelOption, SessionState } from "@pivia/protocol";
+import type { SessionCommand, SessionConfig, SessionModelOption, SessionState } from "@pie/protocol";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
 import { Button } from "@components";

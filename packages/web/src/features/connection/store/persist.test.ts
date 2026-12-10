@@ -15,11 +15,11 @@ describe("parsePersistedConnection", () => {
         expect(
             parsePersistedConnection({
                 lastHostUrl: "  http://localhost:3000//  ",
-                recentHosts: [{ httpBaseUrl: "https://pivia.example.com/sub/", lastConnectedAtMs: 5 }],
+                recentHosts: [{ httpBaseUrl: "https://pie.example.com/sub/", lastConnectedAtMs: 5 }],
             }),
         ).toEqual({
             lastHostUrl: "http://localhost:3000",
-            recentHosts: [{ httpBaseUrl: "https://pivia.example.com/sub", lastConnectedAtMs: 5 }],
+            recentHosts: [{ httpBaseUrl: "https://pie.example.com/sub", lastConnectedAtMs: 5 }],
         });
     });
 

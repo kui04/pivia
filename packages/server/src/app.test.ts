@@ -1,4 +1,4 @@
-import { type HealthResponse, HTTP_ENDPOINTS } from "@pivia/protocol";
+import { type HealthResponse, HTTP_ENDPOINTS } from "@pie/protocol";
 import { Type } from "typebox";
 import { afterEach, describe, expect, it } from "vitest";
 

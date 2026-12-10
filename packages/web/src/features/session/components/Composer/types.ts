@@ -1,4 +1,4 @@
-import type { SessionCommand, SessionModelInfo, SessionState, SessionThinkingLevel } from "@pivia/protocol";
+import type { SessionCommand, SessionModelInfo, SessionState, SessionThinkingLevel } from "@pie/protocol";
 
 import type { SessionImageContent } from "../../model";
 
@@ -46,7 +46,7 @@ export type ComposerSubmission =
     | { readonly hint: string; readonly kind: "blocked_command"; readonly name: string }
     | { readonly kind: "empty" };
 
-/** Local slash commands mapped onto `@pivia/protocol` {@link SessionCommand} operations. */
+/** Local slash commands mapped onto `@pie/protocol` {@link SessionCommand} operations. */
 export type LocalSlashCommandName = "clear-queue" | "compact" | "name";
 
 /** One row displayed in the slash command autocomplete popup. */

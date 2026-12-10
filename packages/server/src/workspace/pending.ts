@@ -1,4 +1,4 @@
-import type { CatalogStreamMessage, SessionId } from "@pivia/protocol";
+import type { CatalogStreamMessage, SessionId } from "@pie/protocol";
 
 import type { PendingMessages } from "../ws/queue.ts";
 

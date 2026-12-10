@@ -4,7 +4,7 @@ import {
     SessionEntryIdSchema,
     SessionIdSchema,
     SessionSummarySchema,
-} from "@pivia/protocol";
+} from "@pie/protocol";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
 
@@ -57,7 +57,7 @@ const SessionMetaRecordSchema = Type.Union([
 /**
  * One stored session entry.
  *
- * `@pivia/protocol` leaves `SessionEntrySchema` unconstrained because the Pi SDK owns the entry shape,
+ * `@pie/protocol` leaves `SessionEntrySchema` unconstrained because the Pi SDK owns the entry shape,
  * so `Type.Unsafe<CachedSessionEntry>` carries that type and only the fields the cache indexes by are
  * checked at the trust boundary.
  */

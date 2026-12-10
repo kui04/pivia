@@ -30,7 +30,7 @@ interface LoafScriptSample {
 declare global {
     interface Window {
         /** Samples collected by `?perf=loaf`; undefined unless the switch is enabled. */
-        __piviaPerf?: {
+        __piePerf?: {
             readonly loaf: readonly LoafSample[];
             readonly observer: PerformanceObserver;
         };
@@ -41,7 +41,7 @@ declare global {
  * Install Long Animation Frame diagnostics when the page uses `?perf=loaf`.
  *
  * The observer is inert without the query flag. Samples stay in a bounded array on
- * `window.__piviaPerf.loaf` for the retest harness, and each frame logs one compact line.
+ * `window.__piePerf.loaf` for the retest harness, and each frame logs one compact line.
  */
 export function installLoafDiagnostics(): void {
     if (!isLoafDiagnosticsRequested(window.location.search)) {
@@ -75,7 +75,7 @@ export function installLoafDiagnostics(): void {
         }
     });
     observer.observe({ buffered: true, type: "long-animation-frame" });
-    window.__piviaPerf = { loaf: samples, observer };
+    window.__piePerf = { loaf: samples, observer };
     Logger.debug("Long Animation Frame diagnostics installed");
 }
 

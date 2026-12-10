@@ -1,4 +1,4 @@
-import { WS_HEARTBEAT_INTERVAL_MS, WS_HEARTBEAT_RELEASE_TIMEOUT_MS } from "@pivia/protocol";
+import { WS_HEARTBEAT_INTERVAL_MS, WS_HEARTBEAT_RELEASE_TIMEOUT_MS } from "@pie/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { HeartbeatSocket } from "./heartbeat.ts";

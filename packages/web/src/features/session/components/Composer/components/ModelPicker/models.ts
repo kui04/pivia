@@ -1,4 +1,4 @@
-import type { SessionModelInfo, SessionModelOption, SessionThinkingLevel } from "@pivia/protocol";
+import type { SessionModelInfo, SessionModelOption, SessionThinkingLevel } from "@pie/protocol";
 
 import { Fuzzy } from "@/shared/utils";
 

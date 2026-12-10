@@ -1,4 +1,4 @@
-import type { SessionCommand, SessionEvent } from "@pivia/protocol";
+import type { SessionCommand, SessionEvent } from "@pie/protocol";
 
 import { Formatter } from "@/shared/utils";
 

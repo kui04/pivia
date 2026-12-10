@@ -1,7 +1,7 @@
 import type { RpcExtensionUIRequest } from "@earendil-works/pi-coding-agent";
 
 import { SessionManager } from "@earendil-works/pi-coding-agent";
-import { SESSION_TRANSCRIPT_INLINE_MAX_BYTES, SessionStateSchema } from "@pivia/protocol";
+import { SESSION_TRANSCRIPT_INLINE_MAX_BYTES, SessionStateSchema } from "@pie/protocol";
 import { Value } from "typebox/value";
 import { describe, expect, it } from "vitest";
 

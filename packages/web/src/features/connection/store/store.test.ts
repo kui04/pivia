@@ -102,21 +102,21 @@ describe("createConnectionStore", () => {
             storage: createMemoryStateStorage(),
         });
 
-        await connection.actions.connectToHost("pivia.example.com");
+        await connection.actions.connectToHost("pie.example.com");
         expect(connection.store.getState().status).toEqual({
             failure: { field: "password", message: "This server requires a password." },
             phase: "idle",
-            prefillHost: "https://pivia.example.com",
+            prefillHost: "https://pie.example.com",
         });
 
-        await connection.actions.connectToHost("pivia.example.com", "bad");
+        await connection.actions.connectToHost("pie.example.com", "bad");
         expect(connection.store.getState().status).toEqual({
             failure: { field: "password", message: "Invalid password." },
             phase: "idle",
-            prefillHost: "https://pivia.example.com",
+            prefillHost: "https://pie.example.com",
         });
 
-        await connection.actions.connectToHost("pivia.example.com", "bad-again");
+        await connection.actions.connectToHost("pie.example.com", "bad-again");
         expect(connection.store.getState().status).toEqual({
             failure: {
                 field: "password",
@@ -124,16 +124,16 @@ describe("createConnectionStore", () => {
                 retryAfterSeconds: 30,
             },
             phase: "idle",
-            prefillHost: "https://pivia.example.com",
+            prefillHost: "https://pie.example.com",
         });
 
-        await connection.actions.connectToHost("pivia.example.com", "good");
+        await connection.actions.connectToHost("pie.example.com", "good");
         expect(connectSocket).toHaveBeenCalledTimes(1);
         expect(connection.store.getState()).toMatchObject({
-            lastHostUrl: "https://pivia.example.com",
+            lastHostUrl: "https://pie.example.com",
             recentHosts: [
                 {
-                    httpBaseUrl: "https://pivia.example.com",
+                    httpBaseUrl: "https://pie.example.com",
                     lastConnectedAtMs: 2000,
                     token: "tok-1",
                 },
@@ -141,8 +141,8 @@ describe("createConnectionStore", () => {
             status: {
                 auth: { kind: "token", token: "tok-1" },
                 host: {
-                    httpBaseUrl: "https://pivia.example.com",
-                    wsUrl: "wss://pivia.example.com/ws",
+                    httpBaseUrl: "https://pie.example.com",
+                    wsUrl: "wss://pie.example.com/ws",
                 },
                 phase: "connected",
                 serverVersion: "0.1.0",

@@ -1,4 +1,4 @@
-import type { SessionSnapshot, SessionStreamMessage, SessionTranscriptQuery } from "@pivia/protocol";
+import type { SessionSnapshot, SessionStreamMessage, SessionTranscriptQuery } from "@pie/protocol";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 

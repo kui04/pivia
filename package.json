@@ -1,5 +1,5 @@
 {
-    "name": "pivia",
+    "name": "pie",
     "private": true,
     "version": "0.1.0",
     "type": "module",
@@ -8,8 +8,8 @@
         "build": "pnpm -r --if-present build",
         "typecheck": "pnpm -r --if-present typecheck",
         "test": "pnpm -r --if-present test",
-        "test:storybook": "pnpm --filter @pivia/web test:storybook",
-        "storybook": "pnpm --filter @pivia/web storybook",
+        "test:storybook": "pnpm --filter @pie/web test:storybook",
+        "storybook": "pnpm --filter @pie/web storybook",
         "lint": "eslint .",
         "lint:fix": "eslint . --fix",
         "knip": "knip",

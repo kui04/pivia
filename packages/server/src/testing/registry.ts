@@ -8,7 +8,7 @@ import { createLogger } from "../logger.ts";
 import { SessionRegistry } from "../session/registry.ts";
 
 /** Empty global config directory shared by test registries, so nothing reads a developer setting. */
-const EMPTY_AGENT_DIR = mkdtempSync(join(tmpdir(), "pivia-test-agent-"));
+const EMPTY_AGENT_DIR = mkdtempSync(join(tmpdir(), "pie-test-agent-"));
 
 const SILENT_LOGGER = createLogger({ level: "silent" });
 

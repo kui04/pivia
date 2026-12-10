@@ -1,4 +1,4 @@
-import type { WsErrorCode, WsRequestId } from "@pivia/protocol";
+import type { WsErrorCode, WsRequestId } from "@pie/protocol";
 
 import { Type } from "typebox";
 import { Value } from "typebox/value";
@@ -9,7 +9,7 @@ const AbortErrorSchema = Type.Object({ name: Type.Literal("AbortError") });
 /** Failure codes produced by a WebSocket RPC call. */
 export type WsRequestErrorCode = "disconnected" | "timeout" | WsErrorCode;
 
-/** HTTP failure raised by the Pivia API client. */
+/** HTTP failure raised by the Pie API client. */
 export class ApiError extends Error {
     readonly retryAfterSeconds?: number | undefined;
     readonly status: number;

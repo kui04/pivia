@@ -1,4 +1,4 @@
-import type { SessionEntriesVersion } from "@pivia/protocol";
+import type { SessionEntriesVersion } from "@pie/protocol";
 
 import type {
     ApplyTranscriptResult,

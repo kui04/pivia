@@ -1,4 +1,4 @@
-import type { DirectoryListResponse } from "@pivia/protocol";
+import type { DirectoryListResponse } from "@pie/protocol";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
 import { useState } from "react";
@@ -20,21 +20,21 @@ const TREE: Record<string, DirectoryListResponse> = {
         truncated: false,
     },
     "/home/dev": {
-        directories: ["notes", "pivia-rewrite", "sandbox"],
+        directories: ["notes", "pie-rewrite", "sandbox"],
         parent: "/home",
         path: "/home/dev",
         truncated: false,
     },
-    "/home/dev/pivia-rewrite": {
+    "/home/dev/pie-rewrite": {
         directories: [".agents", "docs", "packages"],
         parent: "/home/dev",
-        path: "/home/dev/pivia-rewrite",
+        path: "/home/dev/pie-rewrite",
         truncated: false,
     },
-    "/home/dev/pivia-rewrite/packages": {
+    "/home/dev/pie-rewrite/packages": {
         directories: ["protocol", "server", "web"],
-        parent: "/home/dev/pivia-rewrite",
-        path: "/home/dev/pivia-rewrite/packages",
+        parent: "/home/dev/pie-rewrite",
+        path: "/home/dev/pie-rewrite/packages",
         truncated: false,
     },
 };
@@ -66,7 +66,7 @@ function CreateSessionHarness(props: CreateSessionDialogProps) {
 
 const meta = {
     args: {
-        defaultCwd: "/home/dev/pivia-rewrite",
+        defaultCwd: "/home/dev/pie-rewrite",
         narrow: false,
         onCreate: fn(() => Promise.resolve()),
         onListDirectories: fn(listDirectoriesStub),
@@ -90,11 +90,11 @@ export const Default: Story = {
         const ui = within(dialog);
 
         const input = ui.getByLabelText("Working directory");
-        await waitFor(() => expect(input).toHaveValue("/home/dev/pivia-rewrite"));
+        await waitFor(() => expect(input).toHaveValue("/home/dev/pie-rewrite"));
 
         await ui.findByRole("button", { name: "packages" });
         await userEvent.click(ui.getByRole("button", { name: "packages" }));
-        await waitFor(() => expect(input).toHaveValue("/home/dev/pivia-rewrite/packages"));
+        await waitFor(() => expect(input).toHaveValue("/home/dev/pie-rewrite/packages"));
         await ui.findByRole("button", { name: "web" });
 
         // Open collapsed parent segments via BreadcrumbEllipsis menu and jump back to /home
@@ -108,7 +108,7 @@ export const Default: Story = {
         await userEvent.click(ui.getByRole("button", { name: "Create session" }));
         await expect(await ui.findByRole("alert")).toHaveTextContent("Enter a working directory path.");
 
-        await userEvent.type(input, "/home/dev/pivia-rewrite");
+        await userEvent.type(input, "/home/dev/pie-rewrite");
         await userEvent.click(ui.getByRole("button", { name: "Create session" }));
 
         await waitFor(() => expect(screen.queryByRole("dialog", { name: "New session" })).not.toBeInTheDocument());
@@ -133,7 +133,7 @@ export const NarrowSheet: Story = {
 
 export const Errors: Story = {
     args: {
-        defaultCwd: "/home/dev/pivia-rewrite",
+        defaultCwd: "/home/dev/pie-rewrite",
         onCreate: fn(() => Promise.reject(new Error("Directory does not exist on server."))),
         onListDirectories: fn(() => Promise.reject(new Error("Permission denied reading directory."))),
     },

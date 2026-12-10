@@ -1,6 +1,6 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 
-import { HTTP_ENDPOINTS } from "@pivia/protocol";
+import { HTTP_ENDPOINTS } from "@pie/protocol";
 
 import type { AuthService } from "./service.ts";
 

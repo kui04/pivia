@@ -11,7 +11,7 @@ import { parsePersistedWorkspace } from "./persist";
 import { reduceCatalogMessage, toggleCollapsedFolder, togglePinForHost } from "./reducer";
 
 /** Default `localStorage` key used for per-host pinned session IDs. */
-export const DEFAULT_WORKSPACE_STORAGE_KEY = "pivia.workspace.v1";
+export const DEFAULT_WORKSPACE_STORAGE_KEY = "pie.workspace.v1";
 
 const initialWorkspaceState: WorkspaceState = {
     collapsedFolders: [],

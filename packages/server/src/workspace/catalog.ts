@@ -5,7 +5,7 @@ import type {
     SessionId,
     SessionRuntimeFacts,
     SessionSummary,
-} from "@pivia/protocol";
+} from "@pie/protocol";
 
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 

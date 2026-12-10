@@ -1,14 +1,14 @@
 {
-    "name": "@pivia/server",
+    "name": "@pie/server",
     "private": true,
     "version": "0.1.0",
     "type": "module",
     "bin": {
-        "pivia": "./dist/cli/index.js"
+        "pie": "./dist/cli/index.js"
     },
     "exports": {
         ".": {
-            "@pivia/source": "./src/app.ts",
+            "@pie/source": "./src/app.ts",
             "types": "./dist/app.d.ts",
             "default": "./dist/app.js"
         }
@@ -22,7 +22,7 @@
         "@earendil-works/pi-coding-agent": "1.7.0",
         "@fastify/type-provider-typebox": "^6.3.0",
         "@fastify/websocket": "^11.3.7",
-        "@pivia/protocol": "workspace:*",
+        "@pie/protocol": "workspace:*",
         "ajv-formats": "^3.0.1",
         "chokidar": "^6.0.0",
         "commander": "^15.1.0",

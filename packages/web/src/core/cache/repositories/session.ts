@@ -1,4 +1,4 @@
-import type { HostId, SessionId } from "@pivia/protocol";
+import type { HostId, SessionId } from "@pie/protocol";
 
 import type { CacheExecutor } from "../storage/executor";
 

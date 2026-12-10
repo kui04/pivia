@@ -1,4 +1,4 @@
-import type { SessionUiState, SessionUiWidget } from "@pivia/protocol";
+import type { SessionUiState, SessionUiWidget } from "@pie/protocol";
 
 import {
     Icon,

@@ -1,7 +1,7 @@
-import type { HostId } from "@pivia/protocol";
+import type { HostId } from "@pie/protocol";
 import type { StateStorage } from "zustand/middleware";
 
-import type { NormalizedHost, PiviaClient, WsConnectionStatus } from "@/core/api";
+import type { NormalizedHost, PieClient, WsConnectionStatus } from "@/core/api";
 
 /** Imperative actions exposed by the connection store. */
 export interface ConnectionActions {
@@ -21,7 +21,7 @@ export type ConnectionAuth = { readonly kind: "none" } | { readonly kind: "token
 
 /** Narrow API surface consumed by {@link createConnectionStore}. */
 export type ConnectionClient = Pick<
-    PiviaClient,
+    PieClient,
     "authStatus" | "connectSocket" | "disconnectSocket" | "health" | "login" | "logout"
 >;
 
@@ -74,11 +74,11 @@ export interface ConnectionStoreOptions {
     readonly nowMs?: (() => number) | undefined;
     /** Custom storage backend; defaults to safe `localStorage`. */
     readonly storage?: StateStorage | undefined;
-    /** Persistence key; defaults to `pivia.connection.v1`. */
+    /** Persistence key; defaults to `pie.connection.v1`. */
     readonly storageKey?: string | undefined;
 }
 
-/** Persisted entry for a previously contacted Pivia server. */
+/** Persisted entry for a previously contacted Pie server. */
 export interface SavedHost {
     readonly httpBaseUrl: string;
     readonly lastConnectedAtMs: number;

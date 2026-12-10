@@ -1,4 +1,4 @@
-import type { CatalogStreamMessage, HostId, SessionId, SessionSummary } from "@pivia/protocol";
+import type { CatalogStreamMessage, HostId, SessionId, SessionSummary } from "@pie/protocol";
 import type { StateStorage } from "zustand/middleware";
 
 import type { CatalogCache } from "@/core/cache";
@@ -51,6 +51,6 @@ export interface WorkspaceStoreOptions {
     readonly cache?: CatalogCache | undefined;
     /** Custom storage backend for `pinsByHost`; defaults to safe `localStorage`. */
     readonly storage?: StateStorage | undefined;
-    /** Persistence key; defaults to `pivia.workspace.v1`. */
+    /** Persistence key; defaults to `pie.workspace.v1`. */
     readonly storageKey?: string | undefined;
 }

@@ -173,7 +173,7 @@ export function createSessionFixture(content = "hello"): SessionFixture {
  * points both at a temporary tree stays off the developer's settings and extensions.
  */
 function createIsolatedProject(): IsolatedProject {
-    const root = mkdtempSync(join(tmpdir(), "pivia-session-"));
+    const root = mkdtempSync(join(tmpdir(), "pie-session-"));
     const project = {
         agentDir: join(root, "agent"),
         cwd: join(root, "project"),

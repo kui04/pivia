@@ -1,4 +1,4 @@
-import type { SessionThinkingLevel } from "@pivia/protocol";
+import type { SessionThinkingLevel } from "@pie/protocol";
 
 import { Icon, ScrollArea } from "@components";
 import { Brain, Check } from "lucide-react";

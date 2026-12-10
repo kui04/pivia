@@ -1,6 +1,6 @@
-import type { WsServerMessage } from "@pivia/protocol";
+import type { WsServerMessage } from "@pie/protocol";
 
-import { WS_AUTH_TOKEN_PROTOCOL_PREFIX, WS_CLOSE_CODE, WS_SUBPROTOCOL } from "@pivia/protocol";
+import { WS_AUTH_TOKEN_PROTOCOL_PREFIX, WS_CLOSE_CODE, WS_SUBPROTOCOL } from "@pie/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { WsRequestError } from "./errors";

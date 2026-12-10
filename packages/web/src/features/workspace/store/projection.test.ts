@@ -1,4 +1,4 @@
-import type { SessionSummary } from "@pivia/protocol";
+import type { SessionSummary } from "@pie/protocol";
 
 import { describe, expect, it } from "vitest";
 
@@ -33,7 +33,7 @@ describe("workspace sidebar projection", () => {
             title: "Untitled session",
         });
 
-        expect(folderLabel("/home/dev/pivia-rewrite/")).toBe("pivia-rewrite");
+        expect(folderLabel("/home/dev/pie-rewrite/")).toBe("pie-rewrite");
         expect(folderLabel("C:\\work\\app\\")).toBe("app");
         expect(folderLabel("/")).toBe("/");
         expect(folderLabel("")).toBe("Unknown directory");

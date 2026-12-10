@@ -5,7 +5,7 @@ import type {
     RpcExtensionUIRequest,
     RpcExtensionUIResponse,
 } from "@earendil-works/pi-coding-agent";
-import type { SessionUiDialogRequest, SessionUiState, SessionUiWidget } from "@pivia/protocol";
+import type { SessionUiDialogRequest, SessionUiState, SessionUiWidget } from "@pie/protocol";
 
 import { randomUUID } from "node:crypto";
 

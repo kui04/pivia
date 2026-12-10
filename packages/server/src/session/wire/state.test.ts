@@ -1,6 +1,6 @@
 import type { Api, Model } from "@earendil-works/pi-ai";
 
-import { SessionStateSchema } from "@pivia/protocol";
+import { SessionStateSchema } from "@pie/protocol";
 import { Value } from "typebox/value";
 import { describe, expect, it } from "vitest";
 

@@ -9,8 +9,7 @@ const messages = Array.from(
     (_, index) => `Message ${index + 1}: the transcript keeps its scroll position while tokens stream in.`,
 );
 
-const command =
-    "$ pnpm --filter @pivia/web test:storybook --project=storybook --reporter=verbose --no-file-parallelism";
+const command = "$ pnpm --filter @pie/web test:storybook --project=storybook --reporter=verbose --no-file-parallelism";
 
 function requireElement(element: Element | null, name: string): HTMLElement {
     if (!(element instanceof HTMLElement)) {

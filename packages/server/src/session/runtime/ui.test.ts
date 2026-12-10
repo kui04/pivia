@@ -39,12 +39,12 @@ describe("SessionUiBridge", () => {
 
         ui.setStatus("build", "running");
         ui.setWidget("notes", ["line 1", "line 2"], { placement: "belowEditor" });
-        ui.setTitle("pivia");
+        ui.setTitle("pie");
         ui.notify("saved", "info");
 
         expect(bridge.state()).toEqual({
             statuses: [{ key: "build", text: "running" }],
-            title: "pivia",
+            title: "pie",
             widgets: [{ key: "notes", lines: ["line 1", "line 2"], placement: "belowEditor" }],
         });
         expect(requestEvents(events)).toEqual([
@@ -55,7 +55,7 @@ describe("SessionUiBridge", () => {
                 widgetLines: ["line 1", "line 2"],
                 widgetPlacement: "belowEditor",
             }),
-            expect.objectContaining({ method: "setTitle", title: "pivia" }),
+            expect.objectContaining({ method: "setTitle", title: "pie" }),
             expect.objectContaining({ message: "saved", method: "notify", notifyType: "info" }),
         ]);
         // None of these wait for an answer.
@@ -179,7 +179,7 @@ describe("SessionUiBridge", () => {
     it("drops the chrome and cancels every dialog when the session is replaced", async () => {
         const { bridge, events } = createBridge();
         const ui = bridge.context;
-        ui.setTitle("pivia");
+        ui.setTitle("pie");
         ui.setWidget("notes", ["line 1"]);
         const confirm = ui.confirm("Delete?", "This cannot be undone.");
         const input = ui.input("Name");

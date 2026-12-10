@@ -1,4 +1,4 @@
-import { HTTP_ENDPOINTS } from "@pivia/protocol";
+import { HTTP_ENDPOINTS } from "@pie/protocol";
 import { describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "./errors";
@@ -233,7 +233,7 @@ describe("createHttpClient", () => {
         });
 
         await expect(client.request({ endpoint: HTTP_ENDPOINTS.health })).rejects.toThrow(
-            "GET /api/health returned a response that does not match the Pivia protocol.",
+            "GET /api/health returned a response that does not match the Pie protocol.",
         );
     });
 
@@ -246,7 +246,7 @@ describe("createHttpClient", () => {
         });
 
         await expect(client.request({ endpoint: HTTP_ENDPOINTS.health })).rejects.toThrow(
-            "GET /api/health returned a response that does not match the Pivia protocol.",
+            "GET /api/health returned a response that does not match the Pie protocol.",
         );
     });
 
@@ -261,7 +261,7 @@ describe("createHttpClient", () => {
         });
 
         await expect(client.request({ endpoint: HTTP_ENDPOINTS.health })).rejects.toThrow(
-            "GET /api/health returned a response that does not match the Pivia protocol.",
+            "GET /api/health returned a response that does not match the Pie protocol.",
         );
     });
 });

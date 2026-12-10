@@ -1,4 +1,4 @@
-import type { HostId } from "@pivia/protocol";
+import type { HostId } from "@pie/protocol";
 
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -7,7 +7,7 @@ import { join } from "node:path";
 import type { Logger } from "./logger.ts";
 
 /** Filename inside the server data directory holding the persistent unique host identifier. */
-export const HOST_ID_FILENAME = ".pivia-host-id";
+export const HOST_ID_FILENAME = ".pie-host-id";
 
 type ReadHostIdResult =
     { readonly hostId: HostId; readonly kind: "present" } | { readonly kind: "empty" } | { readonly kind: "missing" };

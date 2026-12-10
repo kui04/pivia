@@ -1,4 +1,4 @@
-import type { SessionStreamMessage } from "@pivia/protocol";
+import type { SessionStreamMessage } from "@pie/protocol";
 
 import { describe, expect, it } from "vitest";
 

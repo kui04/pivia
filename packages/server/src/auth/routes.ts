@@ -3,7 +3,7 @@ import {
     type AuthLoginResponse,
     type AuthLogoutResponse,
     type AuthStatusResponse,
-} from "@pivia/protocol";
+} from "@pie/protocol";
 
 import type { ServerApp } from "../http/app.ts";
 import type { AuthService } from "./service.ts";

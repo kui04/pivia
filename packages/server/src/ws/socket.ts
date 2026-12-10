@@ -1,4 +1,4 @@
-import { WS_CLOSE_CODE } from "@pivia/protocol";
+import { WS_CLOSE_CODE } from "@pie/protocol";
 
 /** `ws` reports an open connection as ready state 1. */
 export const WS_READY_STATE_OPEN = 1;

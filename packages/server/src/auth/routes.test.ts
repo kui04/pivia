@@ -1,4 +1,4 @@
-import { HTTP_ENDPOINTS } from "@pivia/protocol";
+import { HTTP_ENDPOINTS } from "@pie/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { ServerApp } from "../http/app.ts";

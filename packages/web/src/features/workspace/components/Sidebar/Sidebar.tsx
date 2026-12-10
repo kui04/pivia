@@ -1,4 +1,4 @@
-import type { SessionId } from "@pivia/protocol";
+import type { SessionId } from "@pie/protocol";
 
 import { Button, Icon, IconButton, Input, ScrollArea, type SplitAxis, VisuallyHidden } from "@components";
 import { Pin, Plus, Search, Settings, X } from "lucide-react";

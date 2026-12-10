@@ -1,6 +1,6 @@
 import type { AssistantMessageEvent } from "@earendil-works/pi-ai";
 import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
-import type { SessionEvent } from "@pivia/protocol";
+import type { SessionEvent } from "@pie/protocol";
 
 /** One `session:event` payload, whose shape is the Pi JSON event. */
 type MessageUpdate = Extract<SessionEvent, { type: "message_update" }>;

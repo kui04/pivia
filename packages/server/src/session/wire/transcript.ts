@@ -5,7 +5,7 @@ import type {
     SessionEntryId,
     SessionTranscript,
     SessionTranscriptQuery,
-} from "@pivia/protocol";
+} from "@pie/protocol";
 
 /** Everything {@link toSessionTranscript} reads to build one transcript. */
 export interface SessionTranscriptInput {

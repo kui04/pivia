@@ -4,7 +4,7 @@ import type {
     SessionRuntimeFacts,
     SessionRuntimeState,
     SessionState,
-} from "@pivia/protocol";
+} from "@pie/protocol";
 
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { resolve } from "node:path";

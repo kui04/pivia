@@ -1,4 +1,4 @@
-import type { SessionId } from "@pivia/protocol";
+import type { SessionId } from "@pie/protocol";
 
 import { IconButton, Menu, MenuItem, MenuSeparator, type SplitAxis } from "@components";
 import {

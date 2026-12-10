@@ -1,4 +1,4 @@
-import type { SessionConfig, SessionSlashCommand, SessionState } from "@pivia/protocol";
+import type { SessionConfig, SessionSlashCommand, SessionState } from "@pie/protocol";
 
 import { IconButton, Popover, ScrollArea, Tabular, VisuallyHidden } from "@components";
 import { ArrowUp, MessageCircleQuestion, Paperclip, Square } from "lucide-react";

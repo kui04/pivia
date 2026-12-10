@@ -65,7 +65,7 @@ export const WS_CLOSE_CODE = {
     slowConsumer: 1013,
 } as const;
 
-/** One known standard WebSocket close code used by Pivia routes. */
+/** One known standard WebSocket close code used by Pie routes. */
 export type WsCloseCode = (typeof WS_CLOSE_CODE)[keyof typeof WS_CLOSE_CODE];
 
 /** Correlation identifier attached to client WebSocket requests and their replies. */
@@ -102,7 +102,7 @@ export const WsErrorMessageSchema = Type.Object(
 export type WsErrorMessage = Static<typeof WsErrorMessageSchema>;
 
 /** Primary WebSocket subprotocol selected by the server during handshake. */
-export const WS_SUBPROTOCOL = "pivia.v1";
+export const WS_SUBPROTOCOL = "pie.v1";
 
 /** Prefix for passing a session token inside `Sec-WebSocket-Protocol` during handshake. */
-export const WS_AUTH_TOKEN_PROTOCOL_PREFIX = "pivia.token.";
+export const WS_AUTH_TOKEN_PROTOCOL_PREFIX = "pie.token.";

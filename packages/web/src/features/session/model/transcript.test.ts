@@ -1,4 +1,4 @@
-import type { SessionSnapshot } from "@pivia/protocol";
+import type { SessionSnapshot } from "@pie/protocol";
 
 import { describe, expect, it } from "vitest";
 

@@ -145,7 +145,7 @@ const DEFAULT_EXPANSION_ITEMS: TranscriptItem[] = [
         timing: { durationMs: 3_200, kind: "static" },
     },
     {
-        command: "pnpm --filter @pivia/web test",
+        command: "pnpm --filter @pie/web test",
         excludeFromContext: true,
         id: "bash-1",
         kind: "bash",

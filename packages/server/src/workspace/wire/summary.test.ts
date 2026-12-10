@@ -1,6 +1,6 @@
 import type { SessionInfo } from "@earendil-works/pi-coding-agent";
 
-import { SessionSummarySchema } from "@pivia/protocol";
+import { SessionSummarySchema } from "@pie/protocol";
 import { Value } from "typebox/value";
 import { describe, expect, it } from "vitest";
 
@@ -13,12 +13,12 @@ function sessionInfo(overrides: Partial<SessionInfo> = {}): SessionInfo {
     return {
         allMessagesText: "hello world",
         created: CREATED,
-        cwd: "/repo/pivia",
+        cwd: "/repo/pie",
         firstMessage: "hello world",
         id: "01a22aea-8c06-7036-9eca-38acba6542f6",
         messageCount: 2,
         modified: MODIFIED,
-        path: "/home/user/.pi/agent/sessions/-repo-pivia/2026-01-02T03-04-05-000Z_01a22aea.jsonl",
+        path: "/home/user/.pi/agent/sessions/-repo-pie/2026-01-02T03-04-05-000Z_01a22aea.jsonl",
         ...overrides,
     };
 }
@@ -30,7 +30,7 @@ describe("toSessionSummary", () => {
         expect(summary).toEqual({
             attachedClients: 0,
             createdAtMs: CREATED.getTime(),
-            cwd: "/repo/pivia",
+            cwd: "/repo/pie",
             firstMessage: "hello world",
             id: "01a22aea-8c06-7036-9eca-38acba6542f6",
             name: "fix tests",

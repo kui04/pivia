@@ -8,7 +8,7 @@ A domain builds the objects of its wire contract in `<domain>/wire/`. A wire bui
 
 The `/ws` client socket route writes through `createSender`. `ws/queue.ts` owns the frame and the backpressure gate: it writes only while the sender reports `writable: true`, and otherwise holds the domain's `PendingMessages` (`session/outbound/`, `workspace/pending.ts`). A stream whose conflation is lossless has no recovery (`workspace/pending.ts`); a lossy one replaces a dropped backlog with one message instead of replaying it (`session/outbound/`).
 
-Pi types come from the SDK, wire types come from `@pivia/protocol`, and this package declares only what exists on the server alone.
+Pi types come from the SDK, wire types come from `@pie/protocol`, and this package declares only what exists on the server alone.
 
 A name ending in `Options` is configuration handed to a constructor, factory, registrar, or stateful operation and kept or acted on by the target; `Input` is data one pure function or projection consumes; `Flags` is a raw command-line value that is not validated yet.
 

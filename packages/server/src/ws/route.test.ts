@@ -1,7 +1,7 @@
-import type { WsClientMessage, WsServerMessage } from "@pivia/protocol";
+import type { WsClientMessage, WsServerMessage } from "@pie/protocol";
 
 import { SessionManager } from "@earendil-works/pi-coding-agent";
-import { SessionConfigSchema, WS_AUTH_TOKEN_PROTOCOL_PREFIX, WS_ENDPOINTS, WS_SUBPROTOCOL } from "@pivia/protocol";
+import { SessionConfigSchema, WS_AUTH_TOKEN_PROTOCOL_PREFIX, WS_ENDPOINTS, WS_SUBPROTOCOL } from "@pie/protocol";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -85,7 +85,7 @@ function frameText(data: unknown): string {
 }
 
 function makeTempDir(): string {
-    const dir = mkdtempSync(join(tmpdir(), "pivia-ws-test-"));
+    const dir = mkdtempSync(join(tmpdir(), "pie-ws-test-"));
     dirs.push(dir);
     return dir;
 }
@@ -186,7 +186,7 @@ afterEach(async () => {
 });
 
 describe("multiplexed client socket (/ws)", () => {
-    it("enforces authentication on upgrade via Sec-WebSocket-Protocol, selects pivia.v1, and streams the catalog snapshot", async () => {
+    it("enforces authentication on upgrade via Sec-WebSocket-Protocol, selects pie.v1, and streams the catalog snapshot", async () => {
         const auth = new AuthService({ kind: "password", password: "secret" });
         const target = await startApp({ auth });
 

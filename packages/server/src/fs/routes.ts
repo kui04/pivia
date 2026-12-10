@@ -1,6 +1,6 @@
-import type { DirectoryListResponse } from "@pivia/protocol";
+import type { DirectoryListResponse } from "@pie/protocol";
 
-import { fsHttpEndpoints } from "@pivia/protocol";
+import { fsHttpEndpoints } from "@pie/protocol";
 import { readdir, realpath, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 

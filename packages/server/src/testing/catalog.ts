@@ -8,7 +8,7 @@ import { createLogger } from "../logger.ts";
 import { SessionCatalog } from "../workspace/catalog.ts";
 
 /** Empty directory shared by test catalogs, so no test ever scans the developer's sessions. */
-const EMPTY_SESSION_DIR = mkdtempSync(join(tmpdir(), "pivia-test-sessions-"));
+const EMPTY_SESSION_DIR = mkdtempSync(join(tmpdir(), "pie-test-sessions-"));
 
 const SILENT_LOGGER = createLogger({ level: "silent" });
 

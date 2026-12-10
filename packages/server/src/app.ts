@@ -7,7 +7,7 @@ import {
     HTTP_ENDPOINTS,
     WS_HEARTBEAT_INTERVAL_MS,
     WS_SUBPROTOCOL,
-} from "@pivia/protocol";
+} from "@pie/protocol";
 import Fastify, { type FastifyBaseLogger, type FastifyError } from "fastify";
 import { randomUUID } from "node:crypto";
 
@@ -108,7 +108,7 @@ export function buildApp(options: BuildAppOptions): ServerApp {
     // per-message zlib state fragments the heap under sustained use.
     app.register(websocket, {
         options: {
-            // Select `pivia.v1` explicitly so token-bearing subprotocols are never echoed back.
+            // Select `pie.v1` explicitly so token-bearing subprotocols are never echoed back.
             handleProtocols: (protocols) => (protocols.has(WS_SUBPROTOCOL) ? WS_SUBPROTOCOL : false),
             maxPayload: MAX_WS_PAYLOAD_BYTES,
             perMessageDeflate: false,

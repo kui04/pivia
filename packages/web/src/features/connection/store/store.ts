@@ -1,4 +1,4 @@
-import type { HostId } from "@pivia/protocol";
+import type { HostId } from "@pie/protocol";
 
 import { createJSONStorage, persist, subscribeWithSelector } from "zustand/middleware";
 import { createStore } from "zustand/vanilla";
@@ -19,7 +19,7 @@ import type {
 import { clearHostToken, findSavedToken, parsePersistedConnection, removeHostEntry, upsertRecentHost } from "./persist";
 
 /** Default `localStorage` key used for persisted host history and tokens. */
-export const DEFAULT_CONNECTION_STORAGE_KEY = "pivia.connection.v1";
+export const DEFAULT_CONNECTION_STORAGE_KEY = "pie.connection.v1";
 
 const initialConnectionState: ConnectionState = {
     lastHostUrl: null,

@@ -1,7 +1,7 @@
-import type { CatalogSnapshot, CatalogStreamMessage } from "@pivia/protocol";
+import type { CatalogSnapshot, CatalogStreamMessage } from "@pie/protocol";
 
 import { SessionManager } from "@earendil-works/pi-coding-agent";
-import { CatalogStreamMessageSchema } from "@pivia/protocol";
+import { CatalogStreamMessageSchema } from "@pie/protocol";
 import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -70,7 +70,7 @@ function makeCatalog(dir: string, throttleMs?: number): TestCatalog {
 }
 
 function makeRoot(): string {
-    const dir = mkdtempSync(join(tmpdir(), "pivia-catalog-test-"));
+    const dir = mkdtempSync(join(tmpdir(), "pie-catalog-test-"));
     roots.push(dir);
     return dir;
 }

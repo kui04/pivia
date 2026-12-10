@@ -1,4 +1,4 @@
-import type { HostId } from "@pivia/protocol";
+import type { HostId } from "@pie/protocol";
 import type { IDBPDatabase, IDBPTransaction, StoreNames } from "idb";
 
 import { openDB } from "idb";

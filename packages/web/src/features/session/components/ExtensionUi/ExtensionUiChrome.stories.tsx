@@ -1,4 +1,4 @@
-import type { SessionConfig, SessionState, SessionUiState } from "@pivia/protocol";
+import type { SessionConfig, SessionState, SessionUiState } from "@pie/protocol";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";

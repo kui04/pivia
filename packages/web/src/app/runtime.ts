@@ -1,7 +1,7 @@
-import type { HostId } from "@pivia/protocol";
+import type { HostId } from "@pie/protocol";
 import type { StateStorage } from "zustand/middleware";
 
-import { createPiviaClient, type PiviaClient, type PiviaClientOptions } from "@/core/api";
+import { createPieClient, type PieClient, type PieClientOptions } from "@/core/api";
 import { AppCache, type PinnedSessionKey } from "@/core/cache";
 import { showError, showWarning, toastManager } from "@/core/toast";
 import {
@@ -16,7 +16,7 @@ import { createWorkspaceStore, type PinsByHost, type WorkspaceStore } from "@/fe
 /** Standalone non-React runtime holding app-wide infrastructure and singleton domain stores. */
 export interface AppRuntime {
     readonly cache: AppCache;
-    readonly client: PiviaClient;
+    readonly client: PieClient;
     readonly connection: ConnectionStore;
     readonly dispose: () => void;
     readonly sessionPool: SessionPool;
@@ -33,7 +33,7 @@ export interface AppRuntimeOptions {
     readonly nowMs?: (() => number) | undefined;
     readonly workspaceStorage?: StateStorage | undefined;
     readonly workspaceStorageKey?: string | undefined;
-    readonly wsOptions?: PiviaClientOptions["wsOptions"] | undefined;
+    readonly wsOptions?: PieClientOptions["wsOptions"] | undefined;
 }
 
 const CONNECTION_ERROR_TOAST_ID = "connection-error";
@@ -42,7 +42,7 @@ const SOCKET_DISCONNECT_TOAST_ID = "socket-disconnected";
 let defaultRuntime: AppRuntime | null = null;
 
 /**
- * Create the application's standalone non-React runtime (`PiviaClient`, `AppCache`,
+ * Create the application's standalone non-React runtime (`PieClient`, `AppCache`,
  * `ConnectionStore`, `WorkspaceStore`, and `SessionPool`) and wire all transport and
  * host-lifecycle subscriptions outside React.
  */
@@ -51,7 +51,7 @@ export function createAppRuntime(options: AppRuntimeOptions = {}): AppRuntime {
     let connectionRef: ConnectionStore | null = null;
     let workspaceRef: null | WorkspaceStore = null;
 
-    const client = createPiviaClient({
+    const client = createPieClient({
         fetchImpl: options.fetchImpl,
         getHost: () => {
             const status = connectionRef?.store.getState().status;

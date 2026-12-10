@@ -3,7 +3,7 @@ import { Fuzzy } from "@/shared/utils";
 import type { SessionImageContent } from "../../../../model";
 import type { ComposerSubmission, LocalSlashCommandName, SlashCommandRow } from "../../types";
 
-/** Definition of one local slash command executable through `@pivia/protocol`. */
+/** Definition of one local slash command executable through `@pie/protocol`. */
 interface LocalSlashCommandSpec {
     readonly argHint?: string | undefined;
     readonly description: string;
