@@ -1,26 +1,10 @@
 {
     pkgs,
-    config,
     inputs,
     ...
 }:
 
 let
-    # pi keeps project MCP servers in .pi/mcp.json, untracked because it is personal
-    # agent configuration. The shell seeds a missing file and never replaces it.
-    mcpCommand = "chrome-devtools-mcp";
-
-    mcpConfig = pkgs.writeText "pi-mcp.json" ''
-        {
-            "mcpServers": {
-                "chrome-devtools": {
-                    "command": "${mcpCommand}",
-                    "description": "Drive and inspect the Chromium build of this dev shell through the Chrome DevTools protocol."
-                }
-            }
-        }
-    '';
-
     # Follows the playwright revision that devenv.lock pins.
     chrome = "${pkgs.playwright-driver.browsers}/chromium-*/chrome-linux64/chrome";
 
@@ -48,23 +32,23 @@ in
         PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1";
     };
 
-    # pi does not expand environment variables in MCP arguments, so this wrapper passes
-    # the Chrome path. The pnpx cache and the Chrome profile stay in the project state.
-    scripts.${mcpCommand}.exec = ''
+    # Browser state can hold cookies and tokens, so keep every path in the project
+    # state. The user config and the runtime directory would leave the project.
+    scripts.agent-browser.exec = ''
         : "''${DEVENV_STATE:?DEVENV_STATE is unset, run inside the devenv shell}"
+        state="$DEVENV_STATE/agent-browser"
+        mkdir -p "$state/home" "$state/run" "$state/sockets" "$state/profile" "$state/downloads" "$state/screenshots"
+        chmod 700 "$state/run"
+        export HOME="$state/home"
+        export XDG_RUNTIME_DIR="$state/run"
+        export AGENT_BROWSER_SOCKET_DIR="$state/sockets"
+        export AGENT_BROWSER_PROFILE="$state/profile"
+        export AGENT_BROWSER_DOWNLOAD_PATH="$state/downloads"
+        export AGENT_BROWSER_SCREENSHOT_DIR="$state/screenshots"
         chromePath="$(echo ${chrome})"
         [ -x "$chromePath" ] || { echo "no Chromium matches ${chrome}" >&2; exit 1; }
-        export XDG_CACHE_HOME="$DEVENV_STATE/cache"
-        export XDG_CONFIG_HOME="$DEVENV_STATE/config"
-        export XDG_DATA_HOME="$DEVENV_STATE/share"
-        exec ${config.languages.javascript.pnpm.package}/bin/pnpx chrome-devtools-mcp@1.14.0 \
-            --executablePath="$chromePath" \
-            --userDataDir "$DEVENV_STATE/chrome-devtools-mcp/profile" \
-            "$@"
-    '';
-
-    enterShell = ''
-        [ -f "$DEVENV_ROOT/.pi/mcp.json" ] || install -Dm644 ${mcpConfig} "$DEVENV_ROOT/.pi/mcp.json"
+        export AGENT_BROWSER_EXECUTABLE_PATH="$chromePath"
+        exec ${pkgs.agent-browser}/bin/agent-browser "$@"
     '';
 
     git-hooks.hooks = {

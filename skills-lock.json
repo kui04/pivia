@@ -1,68 +1,19 @@
 {
-    "version": 2,
     "skills": {
-        "a11y-debugging": {
-            "source": "https://github.com/ChromeDevTools/chrome-devtools-mcp/archive/refs/tags/chrome-devtools-mcp-v1.14.0.tar.gz",
-            "sourceUrl": "https://github.com/ChromeDevTools/chrome-devtools-mcp/archive/refs/tags/chrome-devtools-mcp-v1.14.0.tar.gz",
-            "sourceType": "download",
-            "skillPath": "skills/a11y-debugging/SKILL.md",
-            "computedHash": "6171db1f81edc051f5759c49f4b41c3f80fc1b5cc0ed281bcaf0eb07735c4c4a"
-        },
-        "chrome-devtools": {
-            "source": "https://github.com/ChromeDevTools/chrome-devtools-mcp/archive/refs/tags/chrome-devtools-mcp-v1.14.0.tar.gz",
-            "sourceUrl": "https://github.com/ChromeDevTools/chrome-devtools-mcp/archive/refs/tags/chrome-devtools-mcp-v1.14.0.tar.gz",
-            "sourceType": "download",
-            "skillPath": "skills/chrome-devtools/SKILL.md",
-            "computedHash": "51e765a66ed0df59a20c4e129a6cca1d605e0c943f88ab047de22e7b17dcc4b0"
-        },
-        "chrome-devtools-cli": {
-            "source": "https://github.com/ChromeDevTools/chrome-devtools-mcp/archive/refs/tags/chrome-devtools-mcp-v1.14.0.tar.gz",
-            "sourceUrl": "https://github.com/ChromeDevTools/chrome-devtools-mcp/archive/refs/tags/chrome-devtools-mcp-v1.14.0.tar.gz",
-            "sourceType": "download",
-            "skillPath": "skills/chrome-devtools-cli/SKILL.md",
-            "computedHash": "7eb57509117677a815f130e0c253c241cfbe5a6df2d8ffc5c3a2af0e52e5c66d"
-        },
-        "cookie-debugging": {
-            "source": "https://github.com/ChromeDevTools/chrome-devtools-mcp/archive/refs/tags/chrome-devtools-mcp-v1.14.0.tar.gz",
-            "sourceUrl": "https://github.com/ChromeDevTools/chrome-devtools-mcp/archive/refs/tags/chrome-devtools-mcp-v1.14.0.tar.gz",
-            "sourceType": "download",
-            "skillPath": "skills/cookie-debugging/SKILL.md",
-            "computedHash": "764da47233e1ec9cdfa3152560b916d44a984be5d7a198aca18407e581b02c2e"
-        },
-        "debug-optimize-lcp": {
-            "source": "https://github.com/ChromeDevTools/chrome-devtools-mcp/archive/refs/tags/chrome-devtools-mcp-v1.14.0.tar.gz",
-            "sourceUrl": "https://github.com/ChromeDevTools/chrome-devtools-mcp/archive/refs/tags/chrome-devtools-mcp-v1.14.0.tar.gz",
-            "sourceType": "download",
-            "skillPath": "skills/debug-optimize-lcp/SKILL.md",
-            "computedHash": "ab3fd933455c3c130c1e9fefebff3d5c29180d5718487ae7b0e68e3035faf362"
-        },
-        "inspect-in-devtools": {
-            "source": "https://github.com/ChromeDevTools/chrome-devtools-mcp/archive/refs/tags/chrome-devtools-mcp-v1.14.0.tar.gz",
-            "sourceUrl": "https://github.com/ChromeDevTools/chrome-devtools-mcp/archive/refs/tags/chrome-devtools-mcp-v1.14.0.tar.gz",
-            "sourceType": "download",
-            "skillPath": "skills/inspect-in-devtools/SKILL.md",
-            "computedHash": "c63064a31b5b92379e179c37f329c69f599680f028de8fb84923624068f0ac8b"
-        },
-        "memory-leak-debugging": {
-            "source": "https://github.com/ChromeDevTools/chrome-devtools-mcp/archive/refs/tags/chrome-devtools-mcp-v1.14.0.tar.gz",
-            "sourceUrl": "https://github.com/ChromeDevTools/chrome-devtools-mcp/archive/refs/tags/chrome-devtools-mcp-v1.14.0.tar.gz",
-            "sourceType": "download",
-            "skillPath": "skills/memory-leak-debugging/SKILL.md",
-            "computedHash": "9de492427bd28a4fe20ef559a3758073ab92726e82d5226541497a1f95f3e707"
+        "agent-browser": {
+            "commit": "fd77245d0d287c96cf6810a1ef0baa41d11cf9bb",
+            "computedHash": "a0dfac7503f69bcf529b2660fc79964064c4f179eb65695904ddc45fc0d99d20",
+            "skillPath": "skills/agent-browser/SKILL.md",
+            "source": "vercel-labs/agent-browser",
+            "sourceType": "github"
         },
         "modern-web-guidance": {
-            "source": "GoogleChrome/modern-web-guidance",
-            "sourceType": "github",
+            "commit": "583b65a74d801452949eee62242c1e432b804b1e",
+            "computedHash": "43dcfbde51ea1f9a77ba9bc5ff3ab80bd7326fcc3a2551e0a06b8e99643f0fbd",
             "skillPath": "skills/modern-web-guidance/SKILL.md",
-            "computedHash": "1a97aea5d1c5abbf1b7b022ae7a2833a014627f741ba3cbd8cb6249a3ab359db",
-            "commit": "2b4aa13a72dd47cd135b06ce5abfccd92e19b24f"
-        },
-        "troubleshooting": {
-            "source": "https://github.com/ChromeDevTools/chrome-devtools-mcp/archive/refs/tags/chrome-devtools-mcp-v1.14.0.tar.gz",
-            "sourceUrl": "https://github.com/ChromeDevTools/chrome-devtools-mcp/archive/refs/tags/chrome-devtools-mcp-v1.14.0.tar.gz",
-            "sourceType": "download",
-            "skillPath": "skills/troubleshooting/SKILL.md",
-            "computedHash": "2bc9b1c7e87c48155deadf1688fb4244718822691030fdf252c70f7712091eae"
+            "source": "GoogleChrome/modern-web-guidance",
+            "sourceType": "github"
         }
-    }
+    },
+    "version": 2
 }
