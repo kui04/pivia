@@ -42,7 +42,13 @@ import { useLongPress } from "@/shared/hooks";
 import { Clipboard } from "@/shared/utils";
 
 import styles from "./SessionTreeDialog.module.css";
-import { buildSessionTreeLayout, type SessionTreeNodeKind, type SessionTreeRow } from "./tree";
+import { buildSessionTreeLayout, type SessionTreeLayout, type SessionTreeNodeKind, type SessionTreeRow } from "./tree";
+
+const EMPTY_SESSION_TREE_LAYOUT: SessionTreeLayout = {
+    foldableBranchIds: [],
+    maxLane: 0,
+    rows: [],
+};
 
 const KIND_LABELS: Record<SessionTreeNodeKind, string> = {
     assistant: "assistant",
@@ -384,17 +390,21 @@ export const SessionTreeDialog = memo(function SessionTreeDialog({
         [onOpenChange],
     );
 
+    // The dialog stays mounted while closed; rebuilding the full tree on every transcript entry
+    // is wasted work and dominates commit time under CPU throttling.
     const layout = useMemo(
         () =>
-            buildSessionTreeLayout({
-                entries,
-                filter: "default",
-                foldedIds,
-                labelOverrides: draftLabels,
-                leafId,
-                search,
-            }),
-        [draftLabels, entries, foldedIds, leafId, search],
+            open
+                ? buildSessionTreeLayout({
+                      entries,
+                      filter: "default",
+                      foldedIds,
+                      labelOverrides: draftLabels,
+                      leafId,
+                      search,
+                  })
+                : EMPTY_SESSION_TREE_LAYOUT,
+        [draftLabels, entries, foldedIds, leafId, open, search],
     );
 
     const rows = layout.rows;

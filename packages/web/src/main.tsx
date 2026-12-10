@@ -10,8 +10,10 @@ import "@/shared/styles/fonts/newsreader.css";
 import "@/shared/styles/fonts/jetbrains-mono.css";
 import { AppProviders } from "@/app/providers";
 import { router } from "@/app/router";
+import { installLoafDiagnostics } from "@/core/perf";
 import { installViewportMetrics, registerPwaUpdater } from "@/core/pwa";
 
+installLoafDiagnostics();
 installViewportMetrics();
 registerPwaUpdater();
 

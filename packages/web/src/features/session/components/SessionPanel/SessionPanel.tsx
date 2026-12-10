@@ -8,7 +8,7 @@ import type {
 } from "@pivia/protocol";
 
 import { Button, LoadingIndicator } from "@components";
-import { memo, type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, type ReactElement, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 
 import type { CachedSessionEntry } from "@/core/cache";
 import type { PanelHeaderChromeProps } from "@/shared/types";
@@ -131,7 +131,15 @@ function ConnectedTranscriptStage({
     const entries = transcript.kind === "loaded" ? transcript.entries : EMPTY_ENTRIES;
     const leafId = transcript.kind === "loaded" ? transcript.leafId : null;
 
-    const projectedItems = useMemo(() => projectSessionTranscript(entries, { leafId }), [entries, leafId]);
+    // Deferring the transcript input keeps urgent renders on the previous rows; the projection and
+    // its DOM commit run in a deferred pass, while live tokens stay frame-coalesced above.
+    const transcriptInput = useMemo(() => ({ entries, leafId }), [entries, leafId]);
+    const deferredTranscript = useDeferredValue(transcriptInput);
+
+    const projectedItems = useMemo(
+        () => projectSessionTranscript(deferredTranscript.entries, { leafId: deferredTranscript.leafId }),
+        [deferredTranscript],
+    );
 
     const rowBuilder = useMemo(() => createTranscriptRowBuilder(), []);
     const transcriptItems: readonly TranscriptItem[] = useMemo(

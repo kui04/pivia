@@ -3,6 +3,10 @@ import { WS_CLOSE_CODE } from "@pivia/protocol";
 /** `ws` reports an open connection as ready state 1. */
 export const WS_READY_STATE_OPEN = 1;
 
+// TODO: One `/ws` carries transcript frames and command responses. On Slow 3G the kernel accepted
+// about 2.1MB before `bufferedAmount` reached this mark, so a `set_model` response waited behind
+// the stream and hit the client's 30s timeout. Lowering this mark alone cannot drain bytes already
+// accepted by the kernel; commands need a separate channel or an acknowledged stream window.
 /**
  * Backlog above which a producer stops feeding one socket.
  *
