@@ -1,0 +1,8 @@
+[package]
+name = "pie_local_server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+pie_protocol.workspace = true

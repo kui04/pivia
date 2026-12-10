@@ -1,0 +1,65 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/pie_app",
+    "crates/pie_client",
+    "crates/pie_desktop",
+    "crates/pie_local_server",
+    "crates/pie_protocol",
+    "crates/pie_ui",
+    "crates/pie_web",
+]
+# pie_web needs the wasm32 target, so keep it out of target-less workspace commands.
+default-members = [
+    "crates/pie_app",
+    "crates/pie_client",
+    "crates/pie_desktop",
+    "crates/pie_local_server",
+    "crates/pie_protocol",
+    "crates/pie_ui",
+]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+license = "MIT"
+
+[workspace.dependencies]
+# internal crates
+pie_protocol = { path = "crates/pie_protocol" }
+pie_client = { path = "crates/pie_client" }
+pie_local_server = { path = "crates/pie_local_server" }
+pie_ui = { path = "crates/pie_ui" }
+pie_app = { path = "crates/pie_app" }
+
+# GPUI 0.3.0; only the two shells may depend on gpui_platform
+gpui = "0.3.0"
+gpui_platform = { version = "0.3.0", default-features = false }
+
+# wasm entry point
+wasm-bindgen = "0.2.130"
+
+# Keep incremental business builds fast; only the graphics and shaping crates get O3.
+[profile.dev.package.gpui]
+opt-level = 3
+
+[profile.dev.package.gpui_platform]
+opt-level = 3
+
+[profile.dev.package.taffy]
+opt-level = 3
+
+[profile.dev.package.resvg]
+opt-level = 3
+
+[profile.dev.package.ttf-parser]
+opt-level = 3
+
+[profile.release]
+strip = "symbols"
+
+# Cargo ignores [patch] sections inside dependencies, so repeat the patches that the
+# gpui 0.3.0 README recommends here.
+[patch.crates-io]
+calloop = { git = "https://github.com/zed-industries/calloop", rev = "3759371fee14c40066d64777e2a36b6ffcc22590" }
+khronos-egl = { git = "https://github.com/zed-industries/khronos-egl", rev = "42214b36347b108fd9630ca6254b96dde59e04fe" }

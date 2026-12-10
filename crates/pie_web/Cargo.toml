@@ -1,0 +1,17 @@
+[package]
+name = "pie_web"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+gpui.workspace = true
+gpui_platform.workspace = true
+pie_app.workspace = true
+pie_client.workspace = true
+pie_protocol.workspace = true
+pie_ui.workspace = true
+wasm-bindgen.workspace = true

@@ -1,0 +1,11 @@
+[package]
+name = "pie_app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+gpui.workspace = true
+pie_client.workspace = true
+pie_protocol.workspace = true
+pie_ui.workspace = true

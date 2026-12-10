@@ -1,0 +1,14 @@
+[package]
+name = "pie_desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+gpui.workspace = true
+gpui_platform = { workspace = true, features = ["font-kit", "wayland", "x11"] }
+pie_app.workspace = true
+pie_client.workspace = true
+pie_local_server.workspace = true
+pie_protocol.workspace = true
+pie_ui.workspace = true

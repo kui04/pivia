@@ -4,5 +4,12 @@
     "printWidth": 120,
     "singleQuote": false,
     "semi": true,
-    "trailingComma": "all"
+    "trailingComma": "all",
+    "plugins": ["prettier-plugin-toml"],
+    "overrides": [
+        {
+            "files": ["*.toml"],
+            "options": { "printWidth": 200 }
+        }
+    ]
 }

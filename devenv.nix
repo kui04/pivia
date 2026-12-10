@@ -31,6 +31,8 @@ in
         enable = true;
         channel = "stable";
         mold.enable = true;
+        # pie_web is a wasm32 cdylib; nix ships only the host std by default.
+        targets = [ "wasm32-unknown-unknown" ];
         toolchain.rustfmt = nightlyRustfmt;
     };
 
@@ -38,6 +40,19 @@ in
         # Storybook's Vitest browser mode launches Chromium through Playwright.
         playwright-driver.browsers
         jscpd
+
+        # GPUI's Linux system dependencies; complete list and feature table:
+        # https://github.com/zed-industries/gpui/blob/main/docs/src/platforms/linux.md
+        # build-essential comes from stdenv, and the Vulkan driver is a host concern.
+        fontconfig
+        # libxkbcommon ships xkbcommon.pc and xkbcommon-x11.pc, covering both Debian packages.
+        libxkbcommon
+        # zed-font-kit probes freetype2 through pkg-config, though the docs do not list it.
+        freetype
+        libxcb
+        pkg-config
+        vulkan-loader
+        wayland
     ];
 
     env = {
@@ -125,6 +140,7 @@ in
                 "html"
                 "json"
                 "markdown"
+                "toml"
                 "yaml"
             ];
             excludes = [ "^pnpm-lock\\.yaml$" ];

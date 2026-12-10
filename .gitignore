@@ -35,3 +35,7 @@ storybook-static
 
 # Temporary files
 *.tmp.*
+
+# Added by cargo
+
+/target
