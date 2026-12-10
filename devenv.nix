@@ -1,5 +1,6 @@
 {
     pkgs,
+    config,
     inputs,
     ...
 }:
@@ -10,6 +11,13 @@ let
 
     # jscpd is not in nixpkgs, so the shell builds the upstream flake package from the Rust sources.
     jscpd = inputs.jscpd.packages.${pkgs.stdenv.hostPlatform.system}.jscpd;
+
+    # rustfmt.toml enables unstable options (imports_granularity, group_imports),
+    # which stable rustfmt rejects. Only rustfmt comes from nightly; rustc, cargo
+    # and clippy stay on the locked stable toolchain.
+    rustOverlayPkgs = pkgs.extend inputs.rust-overlay.overlays.default;
+    nightlyRustfmt = rustOverlayPkgs.rust-bin.nightly.latest.rustfmt;
+    rustToolchain = config.languages.rust.toolchainPackage;
 in
 {
     languages.javascript = {
@@ -17,6 +25,13 @@ in
         # The engines field of @earendil-works/pi-coding-agent requires Node 22.19 or newer.
         package = pkgs.nodejs_24;
         pnpm.enable = true;
+    };
+
+    languages.rust = {
+        enable = true;
+        channel = "stable";
+        mold.enable = true;
+        toolchain.rustfmt = nightlyRustfmt;
     };
 
     packages = with pkgs; [
@@ -30,6 +45,10 @@ in
         # copy into node_modules.
         PLAYWRIGHT_BROWSERS_PATH = "${pkgs.playwright-driver.browsers}";
         PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1";
+
+        # cargo-fmt resolves RUSTFMT before the rustfmt beside cargo, so plain
+        # `cargo fmt` formats with the nightly binary too.
+        RUSTFMT = "${nightlyRustfmt}/bin/rustfmt";
     };
 
     # Browser state can hold cookies and tokens, so keep every path in the project
@@ -61,6 +80,27 @@ in
         };
         deadnix.enable = true;
         statix.enable = true;
+
+        rustfmt = {
+            enable = true;
+            packageOverrides = {
+                cargo = rustToolchain;
+                rustfmt = nightlyRustfmt;
+            };
+        };
+
+        clippy = {
+            enable = true;
+            packageOverrides = {
+                cargo = rustToolchain;
+                clippy = rustToolchain;
+            };
+            settings = {
+                allFeatures = true;
+                denyWarnings = true;
+                extraArgs = "--all-targets";
+            };
+        };
 
         eslint = {
             enable = true;

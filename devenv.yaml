@@ -12,3 +12,10 @@ inputs:
     # jscpd is not in nixpkgs. This is the upstream flake, which builds it from the Rust sources.
     jscpd:
         url: github:kucherenko/jscpd
+
+    # rustfmt.toml enables unstable options (imports_granularity, group_imports), which need the nightly rustfmt.
+    rust-overlay:
+        url: github:oxalica/rust-overlay
+        inputs:
+            nixpkgs:
+                follows: nixpkgs
