@@ -30,6 +30,23 @@ pub struct CachedTranscript {
 }
 
 impl CachedTranscript {
+    /// A transcript that holds exactly the entries of `inline`.
+    #[must_use]
+    pub fn from_inline(inline: InlineTranscript, updated_at_ms: u64) -> Self {
+        let InlineTranscript {
+            entries_version,
+            entries,
+            leaf_id,
+            ..
+        } = inline;
+        Self {
+            entries: entries.into_iter().map(Arc::new).collect(),
+            entries_version,
+            leaf_id,
+            updated_at_ms,
+        }
+    }
+
     /// Cursor that resumes after the last cached entry, or `None` when there is none.
     ///
     /// The last entry must carry an id: `since` has to name a concrete entry, so an entry
@@ -133,7 +150,7 @@ pub struct SessionResumeCursor {
 ///
 /// A `fetch` transcript never produces one, so entries that still need an HTTP round trip
 /// cannot enter the cache.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct InlineTranscript {
     /// Whether the slice replaces the cached transcript or continues it.
     pub mode: SessionTranscriptMode,
@@ -197,18 +214,7 @@ pub fn reduce_transcript(
     updated_at_ms: u64,
 ) -> ApplyResult {
     if incoming.mode == SessionTranscriptMode::Full {
-        let InlineTranscript {
-            entries_version,
-            entries,
-            leaf_id,
-            ..
-        } = incoming;
-        return ApplyResult::Applied(CachedTranscript {
-            entries: entries.into_iter().map(Arc::new).collect(),
-            entries_version,
-            leaf_id,
-            updated_at_ms,
-        });
+        return ApplyResult::Applied(CachedTranscript::from_inline(incoming, updated_at_ms));
     }
     let Some(current) = current else {
         return ApplyResult::CursorMismatch(CursorMismatch::MissingBase);

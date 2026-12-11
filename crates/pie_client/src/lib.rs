@@ -3,8 +3,12 @@
 #[doc(inline)]
 pub use auth::{AuthToken, InvalidAuthToken};
 #[doc(inline)]
+pub use error::{ClientError, ErrorKind};
+#[doc(inline)]
 pub use host::{HostAddr, HostError};
 
 mod auth;
 pub mod cache;
+pub mod core;
+mod error;
 mod host;

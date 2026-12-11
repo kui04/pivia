@@ -37,6 +37,7 @@ gpui_platform = { version = "0.3.0", default-features = false }
 # client host parsing and errors
 secrecy = "0.10.3"
 thiserror = "2.0.21"
+tracing = "0.1.44"
 url = "2.5.9"
 
 # wasm entry point
