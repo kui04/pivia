@@ -25,7 +25,7 @@ pub struct SessionSkill {
 }
 
 /// Kind of one invocable slash command.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SessionSlashCommandSource {
     /// Provided by an extension.

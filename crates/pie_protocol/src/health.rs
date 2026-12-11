@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::ids::HostId;
 
 /// Status literal returned by the health endpoint.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
 pub enum HealthStatus {
     /// The server is running.
     #[serde(rename = "ok")]

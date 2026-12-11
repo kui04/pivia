@@ -67,13 +67,14 @@ where
     Option::<T>::deserialize(deserializer)
 }
 
-/// Whether the value has at least one non-whitespace character.
+/// Whether the value has at least one character that ECMAScript `\S` matches.
 ///
-/// ECMAScript also counts U+FEFF as whitespace, so the check includes it.
+/// ECMAScript counts U+FEFF as whitespace but not U+0085, while Rust's `char::is_whitespace`
+/// treats both as whitespace, so the check handles them explicitly.
 pub(crate) fn has_non_whitespace(value: &str) -> bool {
     value
         .chars()
-        .any(|ch| !ch.is_whitespace() && ch != '\u{feff}')
+        .any(|ch| ch == '\u{0085}' || (!ch.is_whitespace() && ch != '\u{feff}'))
 }
 
 /// Deserializes a string and requires at least one non-whitespace character.

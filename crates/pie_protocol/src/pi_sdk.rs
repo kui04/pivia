@@ -26,6 +26,12 @@ macro_rules! opaque_payload {
             pub fn as_value(&self) -> &Value {
                 &self.0
             }
+
+            /// Unwraps the owned payload.
+            #[must_use]
+            pub fn into_value(self) -> Value {
+                self.0
+            }
         }
 
         impl From<Value> for $name {
@@ -84,6 +90,20 @@ impl SessionEvent {
     #[must_use]
     pub fn event_type(&self) -> Option<&str> {
         self.as_value().get("type")?.as_str()
+    }
+}
+
+impl SessionUiDialogRequest {
+    /// Dialog id, or `None` when the payload carries none.
+    #[must_use]
+    pub fn id(&self) -> Option<&str> {
+        self.as_value().get("id")?.as_str()
+    }
+
+    /// Dialog method, or `None` when the payload carries none.
+    #[must_use]
+    pub fn method(&self) -> Option<&str> {
+        self.as_value().get("method")?.as_str()
     }
 }
 

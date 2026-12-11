@@ -21,7 +21,7 @@ pub struct SessionModelInfo {
 }
 
 /// Reasoning depth supported by the selected model.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SessionThinkingLevel {
     /// Reasoning disabled.
@@ -41,7 +41,7 @@ pub enum SessionThinkingLevel {
 }
 
 /// How queued messages are delivered once the agent reaches an idle point.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum SessionQueueMode {
     /// Deliver every queued message.

@@ -71,6 +71,11 @@
             {
                 "extra": 1,
                 "type": "heartbeat"
+            },
+            {
+                "cwd": "",
+                "requestId": "r10",
+                "type": "session:create"
             }
         ]
     },
@@ -123,6 +128,10 @@
             {
                 "message": "hold on",
                 "type": "steer"
+            },
+            {
+                "name": "\u0085",
+                "type": "set_session_name"
             }
         ],
         "invalid": [
@@ -151,6 +160,19 @@
             {
                 "extra": 1,
                 "type": "abort"
+            },
+            {
+                "modelId": "",
+                "provider": "p",
+                "type": "set_model"
+            },
+            {
+                "message": "",
+                "type": "follow_up"
+            },
+            {
+                "name": "\ufeff",
+                "type": "set_session_name"
             }
         ]
     },

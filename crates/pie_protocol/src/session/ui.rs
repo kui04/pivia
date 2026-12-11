@@ -13,7 +13,7 @@ pub struct SessionUiStatus {
 }
 
 /// Where an extension widget renders.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum SessionUiWidgetPlacement {
     /// Above the editor.

@@ -23,7 +23,7 @@ pub enum SessionEntries {
 }
 
 /// How a transcript relates to the entries the client already holds.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SessionTranscriptMode {
     /// Only entries that follow the client's cursor.

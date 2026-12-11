@@ -118,12 +118,13 @@ in
         };
 
         # One cargo invocation targets one platform, so the wasm members need their own
-        # hook. pie_protocol is listed explicitly: pie_web's direct edge to it is
-        # temporary, and the wasm gate must keep covering it after that edge goes away.
+        # hook. pie_protocol is listed explicitly because pie_web does not depend on it
+        # transitively yet; keep it covered until that edge returns. Manifest changes can
+        # break the wasm graph, so Cargo.toml and Cargo.lock trigger the hook too.
         clippy-wasm = {
             enable = true;
             entry = "cargo clippy -p pie_protocol -p pie_web --target wasm32-unknown-unknown --all-targets -- -D warnings";
-            files = "\\.rs$";
+            files = "(\\.rs|Cargo\\.(toml|lock))$";
             language = "system";
             pass_filenames = false;
         };

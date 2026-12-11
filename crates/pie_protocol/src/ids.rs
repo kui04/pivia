@@ -1,5 +1,6 @@
 //! Wire identifiers with their format rules.
 
+use std::borrow::Borrow;
 use std::error::Error;
 use std::fmt::{self, Display, Formatter};
 use std::str::FromStr;
@@ -70,6 +71,12 @@ macro_rules! define_id {
             pub fn as_str(&self) -> &str {
                 &self.0
             }
+
+            /// Unwraps the id into its owned string.
+            #[must_use]
+            pub fn into_string(self) -> String {
+                self.0
+            }
         }
 
         impl TryFrom<String> for $name {
@@ -85,12 +92,19 @@ macro_rules! define_id {
             type Err = IdError;
 
             fn from_str(s: &str) -> Result<Self, Self::Err> {
-                Self::parse(s)
+                $validate(s)?;
+                Ok(Self(s.to_owned()))
             }
         }
 
         impl AsRef<str> for $name {
             fn as_ref(&self) -> &str {
+                self.as_str()
+            }
+        }
+
+        impl Borrow<str> for $name {
+            fn borrow(&self) -> &str {
                 self.as_str()
             }
         }
@@ -117,7 +131,7 @@ define_id!(
     ///
     /// The pattern mirrors `assertValidSessionId` in the Pi session manager: non-empty, only
     /// ASCII letters, digits, `.`, `_`, and `-`, and the first and last character must be
-    /// alphanumeric. A validated id therefore cannot contain a path separator or `..`.
+    /// alphanumeric. A validated id therefore cannot be `..` or contain a path separator.
     SessionId,
     validate_session_id
 );

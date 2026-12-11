@@ -9,6 +9,7 @@ import {
     AuthLoginResponseSchema,
     AuthLogoutResponseSchema,
     AuthStatusResponseSchema,
+    CatalogStreamMessageSchema,
     DirectoryListQuerySchema,
     DirectoryListResponseSchema,
     HealthResponseSchema,
@@ -17,6 +18,7 @@ import {
     SessionBranchResponseSchema,
     SessionCommandResponseSchema,
     SessionCommandSchema,
+    SessionPathParamsSchema,
     SessionTranscriptQuerySchema,
     SessionTranscriptSchema,
     SessionUiResponseSchema,
@@ -48,6 +50,7 @@ const FILES: readonly FixtureFile[] = [
             HttpErrorResponse: HttpErrorResponseSchema,
             SessionBranchRequest: SessionBranchRequestSchema,
             SessionBranchResponse: SessionBranchResponseSchema,
+            SessionPathParams: SessionPathParamsSchema,
             SessionTranscript: SessionTranscriptSchema,
             SessionTranscriptQuery: SessionTranscriptQuerySchema,
         },
@@ -63,6 +66,7 @@ const FILES: readonly FixtureFile[] = [
     {
         file: "ws-server.json",
         schemas: {
+            CatalogStreamMessage: CatalogStreamMessageSchema,
             SessionCommandResponse: SessionCommandResponseSchema,
             WsServerMessage: WsServerMessageSchema,
         },

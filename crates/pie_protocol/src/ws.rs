@@ -11,7 +11,7 @@ use crate::session::{
 use crate::workspace::{CatalogSnapshot, SessionSummary};
 
 /// Machine-readable failure classes returned in a `ws:error` frame.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WsErrorCode {
     /// The session is already attached to this socket.
@@ -76,6 +76,7 @@ pub enum WsClientMessage {
     #[serde(rename = "session:create")]
     SessionCreate {
         /// Absolute directory the session runs in; it must exist.
+        #[serde(deserialize_with = "crate::serde_helpers::non_empty_string")]
         cwd: String,
         /// Client correlation id.
         request_id: WsRequestId,
@@ -151,7 +152,7 @@ pub enum WsServerMessage {
         /// Client correlation id.
         request_id: WsRequestId,
         /// Current snapshot.
-        snapshot: SessionSnapshot,
+        snapshot: Box<SessionSnapshot>,
     },
     /// Result of `session:command`.
     #[serde(rename = "session:command-result")]
@@ -169,7 +170,7 @@ pub enum WsServerMessage {
         /// Client correlation id.
         request_id: WsRequestId,
         /// Initial snapshot.
-        snapshot: SessionSnapshot,
+        snapshot: Box<SessionSnapshot>,
     },
     /// Reply to `session:detach`.
     #[serde(rename = "session:detached")]
@@ -193,7 +194,7 @@ pub enum WsServerMessage {
         /// Session the snapshot describes.
         session_id: SessionId,
         /// Snapshot contents.
-        snapshot: SessionSnapshot,
+        snapshot: Box<SessionSnapshot>,
     },
     /// The runtime replaced the session file; the attachment moves to `next_session_id`.
     #[serde(rename = "session:replaced")]
@@ -239,6 +240,7 @@ pub enum WsServerMessage {
     #[serde(rename = "session:ui-resolved")]
     SessionUiResolved {
         /// Dialog id.
+        #[serde(deserialize_with = "crate::serde_helpers::non_empty_string")]
         id: String,
         /// Session that owned the dialog.
         session_id: SessionId,

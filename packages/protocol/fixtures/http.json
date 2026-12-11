@@ -340,5 +340,25 @@
                 "mode": "partial"
             }
         ]
+    },
+    "SessionPathParams": {
+        "valid": [
+            {
+                "id": "s1"
+            }
+        ],
+        "invalid": [
+            {},
+            {
+                "id": ""
+            },
+            {
+                "id": ".."
+            },
+            {
+                "extra": 1,
+                "id": "s1"
+            }
+        ]
     }
 }

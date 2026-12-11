@@ -2,6 +2,7 @@
 
 use std::error::Error;
 use std::fmt::{self, Display, Formatter};
+use std::str::FromStr;
 
 use serde::de::{self, MapAccess, Visitor};
 use serde::ser::SerializeStruct;
@@ -11,7 +12,7 @@ use super::state::{SessionModelInfo, SessionThinkingLevel};
 use crate::pi_sdk::ImageContent;
 
 /// Outcome of an accepted prompt.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum PromptDisposition {
     /// The runtime handled the prompt without starting a run.
@@ -23,7 +24,7 @@ pub enum PromptDisposition {
 }
 
 /// Outcome of a queued steer or follow-up message.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum QueuedInputDisposition {
     /// The runtime handled the message immediately.
@@ -33,7 +34,7 @@ pub enum QueuedInputDisposition {
 }
 
 /// How a prompt behaves while a run is streaming.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum StreamingBehavior {
     /// Steer the running turn.
@@ -45,7 +46,7 @@ pub enum StreamingBehavior {
 /// Display name of one session.
 ///
 /// The Pi SDK trims the value and rejects a name of only whitespace; the wire pattern is `\S`.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct SessionName(String);
 
 impl SessionName {
@@ -73,6 +74,32 @@ impl SessionName {
 impl Display for SessionName {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         f.write_str(self.as_str())
+    }
+}
+
+impl AsRef<str> for SessionName {
+    fn as_ref(&self) -> &str {
+        self.as_str()
+    }
+}
+
+impl TryFrom<String> for SessionName {
+    type Error = InvalidSessionName;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        Self::new(value)
+    }
+}
+
+impl FromStr for SessionName {
+    type Err = InvalidSessionName;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        if crate::serde_helpers::has_non_whitespace(s) {
+            Ok(Self(s.to_owned()))
+        } else {
+            Err(InvalidSessionName)
+        }
     }
 }
 

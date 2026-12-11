@@ -401,6 +401,120 @@
             {
                 "extra": 1,
                 "type": "heartbeat"
+            },
+            {
+                "id": "",
+                "sessionId": "s1",
+                "type": "session:ui-resolved"
+            },
+            {
+                "session": {
+                    "attachedClients": -1,
+                    "createdAtMs": 1735689600000,
+                    "cwd": "/home/user",
+                    "firstMessage": "hello",
+                    "id": "s1",
+                    "name": null,
+                    "runtimeState": "idle"
+                },
+                "type": "catalog:upsert"
+            },
+            {
+                "session": {
+                    "attachedClients": 1.5,
+                    "createdAtMs": 1735689600000,
+                    "cwd": "/home/user",
+                    "firstMessage": "hello",
+                    "id": "s1",
+                    "name": null,
+                    "runtimeState": "idle"
+                },
+                "type": "catalog:upsert"
+            },
+            {
+                "session": {
+                    "attachedClients": 0,
+                    "createdAtMs": 1735689600000,
+                    "cwd": "/home/user",
+                    "firstMessage": "hello",
+                    "id": "s1",
+                    "runtimeState": "idle"
+                },
+                "type": "catalog:upsert"
+            },
+            {
+                "sessionId": "s1",
+                "state": {
+                    "autoCompactionEnabled": false,
+                    "contextUsage": null,
+                    "followUpMessages": [],
+                    "followUpMode": "all",
+                    "isCompacting": false,
+                    "isStreaming": false,
+                    "steeringMessages": [],
+                    "steeringMode": "all",
+                    "thinkingLevel": "off"
+                },
+                "type": "session:state"
+            },
+            {
+                "code": "rejected",
+                "message": "no",
+                "requestId": "",
+                "type": "ws:error"
+            }
+        ]
+    },
+    "CatalogStreamMessage": {
+        "valid": [
+            {
+                "snapshot": {
+                    "sessions": [],
+                    "updatedAtMs": 0
+                },
+                "type": "catalog:snapshot"
+            },
+            {
+                "session": {
+                    "attachedClients": 1,
+                    "createdAtMs": 1735689600000,
+                    "cwd": "/home/user",
+                    "firstMessage": "hello",
+                    "id": "s1",
+                    "name": null,
+                    "runtimeState": "idle"
+                },
+                "type": "catalog:upsert"
+            },
+            {
+                "id": "s1",
+                "type": "catalog:remove"
+            }
+        ],
+        "invalid": [
+            {
+                "type": "catalog:unknown"
+            },
+            {
+                "snapshot": {
+                    "sessions": []
+                },
+                "type": "catalog:snapshot"
+            },
+            {
+                "session": {
+                    "attachedClients": 1,
+                    "createdAtMs": 1735689600000,
+                    "cwd": "/home/user",
+                    "firstMessage": "hello",
+                    "id": "s1",
+                    "runtimeState": "idle"
+                },
+                "type": "catalog:upsert"
+            },
+            {
+                "id": "..",
+                "type": "catalog:remove"
             }
         ]
     }

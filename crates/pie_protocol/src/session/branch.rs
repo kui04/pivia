@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::ids::{SessionEntryId, SessionId};
 
 /// Where a branch ends relative to the selected entry.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SessionBranchPosition {
     /// End the branch before the selected user message and return its text.

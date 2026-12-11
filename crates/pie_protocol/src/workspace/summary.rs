@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::ids::SessionId;
 
 /// Lifecycle state of one session runtime.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SessionRuntimeState {
     /// The runtime is opening the session.
