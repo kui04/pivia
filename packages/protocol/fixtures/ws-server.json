@@ -1,0 +1,407 @@
+{
+    "SessionCommandResponse": {
+        "valid": [
+            {
+                "type": "abort"
+            },
+            {
+                "followUp": ["b"],
+                "steering": ["a"],
+                "type": "clear_queue"
+            },
+            {
+                "type": "compact"
+            },
+            {
+                "disposition": "queued",
+                "type": "follow_up"
+            },
+            {
+                "disposition": "started",
+                "type": "prompt"
+            },
+            {
+                "model": {
+                    "contextWindow": 200000,
+                    "id": "m1",
+                    "name": "Model",
+                    "provider": "p",
+                    "reasoning": true
+                },
+                "type": "set_model"
+            },
+            {
+                "type": "set_session_name"
+            },
+            {
+                "type": "set_thinking_level"
+            },
+            {
+                "disposition": "handled",
+                "type": "steer"
+            }
+        ],
+        "invalid": [
+            {
+                "type": "clear_queue"
+            },
+            {
+                "disposition": "later",
+                "type": "prompt"
+            },
+            {
+                "type": "prompt"
+            },
+            {
+                "disposition": "queued",
+                "type": "steer",
+                "extra": 1
+            },
+            {
+                "extra": 1,
+                "type": "compact"
+            }
+        ]
+    },
+    "WsServerMessage": {
+        "valid": [
+            {
+                "type": "heartbeat"
+            },
+            {
+                "code": "not_attached",
+                "message": "attach first",
+                "type": "ws:error"
+            },
+            {
+                "code": "rejected",
+                "message": "no",
+                "requestId": "r1",
+                "type": "ws:error"
+            },
+            {
+                "snapshot": {
+                    "sessions": [],
+                    "updatedAtMs": 0
+                },
+                "type": "catalog:snapshot"
+            },
+            {
+                "session": {
+                    "attachedClients": 1,
+                    "createdAtMs": 1735689600000,
+                    "cwd": "/home/user",
+                    "firstMessage": "hello",
+                    "id": "s1",
+                    "name": null,
+                    "runtimeState": "idle"
+                },
+                "type": "catalog:upsert"
+            },
+            {
+                "id": "s1",
+                "type": "catalog:remove"
+            },
+            {
+                "requestId": "r1",
+                "snapshot": {
+                    "config": {
+                        "models": [
+                            {
+                                "model": {
+                                    "contextWindow": 200000,
+                                    "id": "m1",
+                                    "name": "Model",
+                                    "provider": "p",
+                                    "reasoning": true
+                                },
+                                "thinkingLevels": ["off", "high"]
+                            }
+                        ],
+                        "skills": [
+                            {
+                                "description": "Fix tests",
+                                "name": "fix-tests"
+                            }
+                        ],
+                        "slashCommands": [
+                            {
+                                "name": "fix-tests",
+                                "source": "prompt"
+                            }
+                        ]
+                    },
+                    "liveMessage": {
+                        "role": "assistant"
+                    },
+                    "pendingUiRequests": [
+                        {
+                            "id": "d1",
+                            "method": "confirm",
+                            "title": "Continue?",
+                            "type": "extension_ui_request"
+                        }
+                    ],
+                    "sessionId": "s1",
+                    "state": {
+                        "autoCompactionEnabled": true,
+                        "contextUsage": {
+                            "inputTokens": 10
+                        },
+                        "followUpMessages": ["more"],
+                        "followUpMode": "one-at-a-time",
+                        "isCompacting": false,
+                        "isStreaming": true,
+                        "model": {
+                            "contextWindow": 200000,
+                            "id": "m1",
+                            "name": "Model",
+                            "provider": "p",
+                            "reasoning": true
+                        },
+                        "steeringMessages": ["hold on"],
+                        "steeringMode": "all",
+                        "thinkingLevel": "high"
+                    },
+                    "transcript": {
+                        "entries": {
+                            "mode": "inline",
+                            "data": [
+                                {
+                                    "id": "e-1",
+                                    "parentId": null,
+                                    "timestamp": "2026-01-01T00:00:00Z",
+                                    "type": "message"
+                                }
+                            ]
+                        },
+                        "entriesVersion": "v1",
+                        "leafId": "e-1",
+                        "mode": "appended"
+                    },
+                    "ui": {
+                        "statuses": [
+                            {
+                                "key": "build",
+                                "text": "ok"
+                            }
+                        ],
+                        "title": null,
+                        "widgets": [
+                            {
+                                "key": "w",
+                                "lines": ["a"],
+                                "placement": "aboveEditor"
+                            }
+                        ]
+                    }
+                },
+                "type": "session:attached"
+            },
+            {
+                "requestId": "r1",
+                "result": {
+                    "disposition": "started",
+                    "type": "prompt"
+                },
+                "sessionId": "s1",
+                "type": "session:command-result"
+            },
+            {
+                "requestId": "r2",
+                "snapshot": {
+                    "config": {
+                        "models": [],
+                        "skills": [],
+                        "slashCommands": []
+                    },
+                    "liveMessage": null,
+                    "pendingUiRequests": [],
+                    "sessionId": "s1",
+                    "state": {
+                        "autoCompactionEnabled": false,
+                        "contextUsage": null,
+                        "followUpMessages": [],
+                        "followUpMode": "all",
+                        "isCompacting": false,
+                        "isStreaming": false,
+                        "model": null,
+                        "steeringMessages": [],
+                        "steeringMode": "all",
+                        "thinkingLevel": "off"
+                    },
+                    "transcript": {
+                        "entries": {
+                            "mode": "fetch"
+                        },
+                        "entriesVersion": "v1",
+                        "leafId": null,
+                        "mode": "full"
+                    },
+                    "ui": {
+                        "statuses": [],
+                        "title": null,
+                        "widgets": []
+                    }
+                },
+                "type": "session:created"
+            },
+            {
+                "requestId": "r3",
+                "sessionId": "s1",
+                "type": "session:detached"
+            },
+            {
+                "requestId": "r4",
+                "sessionId": "s1",
+                "type": "session:ui-response-result"
+            },
+            {
+                "sessionId": "s1",
+                "snapshot": {
+                    "config": {
+                        "models": [],
+                        "skills": [],
+                        "slashCommands": []
+                    },
+                    "liveMessage": null,
+                    "pendingUiRequests": [],
+                    "sessionId": "s1",
+                    "state": {
+                        "autoCompactionEnabled": false,
+                        "contextUsage": null,
+                        "followUpMessages": [],
+                        "followUpMode": "all",
+                        "isCompacting": false,
+                        "isStreaming": false,
+                        "model": null,
+                        "steeringMessages": [],
+                        "steeringMode": "all",
+                        "thinkingLevel": "off"
+                    },
+                    "transcript": {
+                        "entries": {
+                            "mode": "fetch"
+                        },
+                        "entriesVersion": "v1",
+                        "leafId": null,
+                        "mode": "full"
+                    },
+                    "ui": {
+                        "statuses": [],
+                        "title": null,
+                        "widgets": []
+                    }
+                },
+                "type": "session:snapshot"
+            },
+            {
+                "nextSessionId": "s2",
+                "sessionId": "s1",
+                "type": "session:replaced"
+            },
+            {
+                "sessionId": "s1",
+                "transcript": {
+                    "entries": {
+                        "mode": "inline",
+                        "data": [
+                            {
+                                "id": "e-1",
+                                "parentId": null,
+                                "timestamp": "2026-01-01T00:00:00Z",
+                                "type": "message"
+                            }
+                        ]
+                    },
+                    "entriesVersion": "v1",
+                    "leafId": "e-1",
+                    "mode": "appended"
+                },
+                "type": "session:transcript"
+            },
+            {
+                "sessionId": "s1",
+                "state": {
+                    "autoCompactionEnabled": false,
+                    "contextUsage": null,
+                    "followUpMessages": [],
+                    "followUpMode": "all",
+                    "isCompacting": false,
+                    "isStreaming": false,
+                    "model": null,
+                    "steeringMessages": [],
+                    "steeringMode": "all",
+                    "thinkingLevel": "off"
+                },
+                "type": "session:state"
+            },
+            {
+                "event": {
+                    "type": "agent_start"
+                },
+                "sessionId": "s1",
+                "type": "session:event"
+            },
+            {
+                "request": {
+                    "id": "d1",
+                    "method": "select",
+                    "options": ["a", "b"],
+                    "title": "Pick",
+                    "type": "extension_ui_request"
+                },
+                "sessionId": "s1",
+                "type": "session:ui-request"
+            },
+            {
+                "id": "d1",
+                "sessionId": "s1",
+                "type": "session:ui-resolved"
+            },
+            {
+                "error": {
+                    "error": "boom",
+                    "event": "agent_end",
+                    "extensionPath": "/ext/index.ts"
+                },
+                "sessionId": "s1",
+                "type": "session:extension-error"
+            },
+            {
+                "message": "session ended",
+                "sessionId": "s1",
+                "type": "session:closed"
+            }
+        ],
+        "invalid": [
+            {
+                "type": "session:unknown"
+            },
+            {
+                "sessionId": "s1",
+                "type": "session:state"
+            },
+            {
+                "code": "not_attached",
+                "message": "x",
+                "requestId": null,
+                "type": "ws:error"
+            },
+            {
+                "id": "..",
+                "type": "catalog:remove"
+            },
+            {
+                "requestId": "r1",
+                "sessionId": "s1",
+                "type": "session:detached",
+                "extra": 1
+            },
+            {
+                "extra": 1,
+                "type": "heartbeat"
+            }
+        ]
+    }
+}

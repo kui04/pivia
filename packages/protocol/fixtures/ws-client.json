@@ -1,0 +1,208 @@
+{
+    "WsClientMessage": {
+        "valid": [
+            {
+                "type": "heartbeat"
+            },
+            {
+                "type": "session:attach",
+                "requestId": "r1",
+                "sessionId": "s1"
+            },
+            {
+                "entriesVersion": "v1",
+                "requestId": "r2",
+                "sessionId": "s1",
+                "since": "e-1",
+                "type": "session:attach"
+            },
+            {
+                "command": {
+                    "message": "hello",
+                    "type": "prompt"
+                },
+                "requestId": "r3",
+                "sessionId": "s1",
+                "type": "session:command"
+            },
+            {
+                "cwd": "/home/user",
+                "requestId": "r4",
+                "type": "session:create"
+            },
+            {
+                "requestId": "r5",
+                "sessionId": "s1",
+                "type": "session:detach"
+            },
+            {
+                "requestId": "r6",
+                "response": {
+                    "confirmed": true,
+                    "id": "d1",
+                    "type": "extension_ui_response"
+                },
+                "sessionId": "s1",
+                "type": "session:ui-response"
+            }
+        ],
+        "invalid": [
+            {
+                "type": "session:attach",
+                "sessionId": "s1"
+            },
+            {
+                "entriesVersion": null,
+                "requestId": "r7",
+                "sessionId": "s1",
+                "type": "session:attach"
+            },
+            {
+                "requestId": "r8",
+                "sessionId": "../x",
+                "type": "session:detach"
+            },
+            {
+                "requestId": "r9",
+                "sessionId": "s1",
+                "type": "session:detach",
+                "extra": true
+            },
+            {
+                "extra": 1,
+                "type": "heartbeat"
+            }
+        ]
+    },
+    "SessionCommand": {
+        "valid": [
+            {
+                "type": "abort"
+            },
+            {
+                "type": "clear_queue"
+            },
+            {
+                "type": "compact"
+            },
+            {
+                "customInstructions": "be brief",
+                "type": "compact"
+            },
+            {
+                "images": [
+                    {
+                        "type": "image"
+                    }
+                ],
+                "message": "more",
+                "type": "follow_up"
+            },
+            {
+                "message": "hello",
+                "type": "prompt"
+            },
+            {
+                "message": "hello",
+                "streamingBehavior": "followUp",
+                "type": "prompt"
+            },
+            {
+                "modelId": "m1",
+                "provider": "p",
+                "type": "set_model"
+            },
+            {
+                "name": "My session",
+                "type": "set_session_name"
+            },
+            {
+                "level": "xhigh",
+                "type": "set_thinking_level"
+            },
+            {
+                "message": "hold on",
+                "type": "steer"
+            }
+        ],
+        "invalid": [
+            {
+                "message": "",
+                "type": "prompt"
+            },
+            {
+                "name": "   ",
+                "type": "set_session_name"
+            },
+            {
+                "level": "ultra",
+                "type": "set_thinking_level"
+            },
+            {
+                "message": "x",
+                "streamingBehavior": null,
+                "type": "prompt"
+            },
+            {
+                "message": "x",
+                "type": "prompt",
+                "unknown": 1
+            },
+            {
+                "extra": 1,
+                "type": "abort"
+            }
+        ]
+    },
+    "SessionUiResponse": {
+        "valid": [
+            {
+                "cancelled": true,
+                "id": "d1",
+                "type": "extension_ui_response"
+            },
+            {
+                "confirmed": false,
+                "id": "d1",
+                "type": "extension_ui_response"
+            },
+            {
+                "id": "d1",
+                "type": "extension_ui_response",
+                "value": "yes"
+            }
+        ],
+        "invalid": [
+            {
+                "cancelled": false,
+                "id": "d1",
+                "type": "extension_ui_response"
+            },
+            {
+                "cancelled": true,
+                "confirmed": true,
+                "id": "d1",
+                "type": "extension_ui_response"
+            },
+            {
+                "id": "d1",
+                "type": "other"
+            },
+            {
+                "id": "",
+                "type": "extension_ui_response",
+                "value": "yes"
+            },
+            {
+                "id": "d1",
+                "type": "extension_ui_response"
+            },
+            {
+                "extra": 1,
+                "id": "d1",
+                "type": "extension_ui_response",
+                "value": "yes"
+            }
+        ]
+    }
+}

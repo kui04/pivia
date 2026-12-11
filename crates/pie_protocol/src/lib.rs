@@ -9,8 +9,11 @@ pub mod fs;
 pub mod health;
 pub mod http;
 pub mod ids;
+pub mod pi_sdk;
 mod serde_helpers;
 pub mod session;
+pub mod workspace;
+pub mod ws;
 
 pub use serde_helpers::BoolLiteral;
 

@@ -66,3 +66,27 @@ where
 {
     Option::<T>::deserialize(deserializer)
 }
+
+/// Whether the value has at least one non-whitespace character.
+///
+/// ECMAScript also counts U+FEFF as whitespace, so the check includes it.
+pub(crate) fn has_non_whitespace(value: &str) -> bool {
+    value
+        .chars()
+        .any(|ch| !ch.is_whitespace() && ch != '\u{feff}')
+}
+
+/// Deserializes a string and requires at least one non-whitespace character.
+pub(crate) fn non_whitespace_string<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let value = String::deserialize(deserializer)?;
+    if has_non_whitespace(&value) {
+        Ok(value)
+    } else {
+        Err(de::Error::custom(
+            "string must contain a non-whitespace character",
+        ))
+    }
+}

@@ -15,51 +15,93 @@ import {
     HttpErrorResponseSchema,
     SessionBranchRequestSchema,
     SessionBranchResponseSchema,
+    SessionCommandResponseSchema,
+    SessionCommandSchema,
+    SessionTranscriptQuerySchema,
+    SessionTranscriptSchema,
+    SessionUiResponseSchema,
+    WsClientMessageSchema,
+    WsServerMessageSchema,
 } from "./index.ts";
+
+interface FixtureFile {
+    readonly file: string;
+    readonly schemas: Readonly<Record<string, TSchema>>;
+}
 
 interface FixtureSamples {
     readonly invalid: readonly unknown[];
     readonly valid: readonly unknown[];
 }
 
-const FIXTURES = JSON.parse(readFileSync(new URL("../fixtures/http.json", import.meta.url), "utf8")) as Record<
-    string,
-    FixtureSamples
->;
+const FILES: readonly FixtureFile[] = [
+    {
+        file: "http.json",
+        schemas: {
+            AuthLoginRequest: AuthLoginRequestSchema,
+            AuthLoginResponse: AuthLoginResponseSchema,
+            AuthLogoutResponse: AuthLogoutResponseSchema,
+            AuthStatusResponse: AuthStatusResponseSchema,
+            DirectoryListQuery: DirectoryListQuerySchema,
+            DirectoryListResponse: DirectoryListResponseSchema,
+            HealthResponse: HealthResponseSchema,
+            HttpErrorResponse: HttpErrorResponseSchema,
+            SessionBranchRequest: SessionBranchRequestSchema,
+            SessionBranchResponse: SessionBranchResponseSchema,
+            SessionTranscript: SessionTranscriptSchema,
+            SessionTranscriptQuery: SessionTranscriptQuerySchema,
+        },
+    },
+    {
+        file: "ws-client.json",
+        schemas: {
+            SessionCommand: SessionCommandSchema,
+            SessionUiResponse: SessionUiResponseSchema,
+            WsClientMessage: WsClientMessageSchema,
+        },
+    },
+    {
+        file: "ws-server.json",
+        schemas: {
+            SessionCommandResponse: SessionCommandResponseSchema,
+            WsServerMessage: WsServerMessageSchema,
+        },
+    },
+];
 
-const SCHEMAS = {
-    AuthLoginRequest: AuthLoginRequestSchema,
-    AuthLoginResponse: AuthLoginResponseSchema,
-    AuthLogoutResponse: AuthLogoutResponseSchema,
-    AuthStatusResponse: AuthStatusResponseSchema,
-    DirectoryListQuery: DirectoryListQuerySchema,
-    DirectoryListResponse: DirectoryListResponseSchema,
-    HealthResponse: HealthResponseSchema,
-    HttpErrorResponse: HttpErrorResponseSchema,
-    SessionBranchRequest: SessionBranchRequestSchema,
-    SessionBranchResponse: SessionBranchResponseSchema,
-} satisfies Record<string, TSchema>;
+function loadFixtureFile(file: string): Record<string, FixtureSamples> {
+    return JSON.parse(readFileSync(new URL(`../fixtures/${file}`, import.meta.url), "utf8")) as Record<
+        string,
+        FixtureSamples
+    >;
+}
 
-describe("http golden fixtures", () => {
-    it("covers every schema", () => {
-        expect(Object.keys(FIXTURES).sort()).toEqual(Object.keys(SCHEMAS).sort());
-    });
+describe("golden fixtures", () => {
+    for (const { file, schemas } of FILES) {
+        describe(file, () => {
+            const fixtures = loadFixtureFile(file);
 
-    for (const [name, schema] of Object.entries(SCHEMAS)) {
-        const samples = FIXTURES[name];
-        if (samples === undefined) {
-            throw new Error(`Missing fixtures for ${name}.`);
-        }
+            it("covers every schema", () => {
+                expect(Object.keys(fixtures).sort()).toEqual(Object.keys(schemas).sort());
+            });
 
-        it(`${name} accepts every valid sample`, () => {
-            for (const sample of samples.valid) {
-                expect(Value.Check(schema, sample), JSON.stringify(sample)).toBe(true);
-            }
-        });
+            for (const [name, schema] of Object.entries(schemas)) {
+                const samples = fixtures[name];
+                if (samples === undefined) {
+                    throw new Error(`Missing fixtures for ${name}.`);
+                }
 
-        it(`${name} rejects every invalid sample`, () => {
-            for (const sample of samples.invalid) {
-                expect(Value.Check(schema, sample), JSON.stringify(sample)).toBe(false);
+                it(`${name} accepts every valid sample`, () => {
+                    for (const sample of samples.valid) {
+                        expect(Value.Check(schema, sample), JSON.stringify(sample)).toBe(true);
+                    }
+                });
+
+                it(`${name} rejects every invalid sample`, () => {
+                    for (const sample of samples.invalid) {
+                        expect(Value.Check(schema, sample), JSON.stringify(sample)).toBe(false);
+                    }
+                });
             }
         });
     }
