@@ -1,0 +1,83 @@
+{
+    "HttpErrorResponse": {
+        "valid": [{ "message": "Session not found" }],
+        "invalid": [{}, { "message": 42 }, { "code": "not_found", "message": "Session not found" }]
+    },
+    "HealthResponse": {
+        "valid": [{ "hostId": "host-1", "status": "ok", "version": "0.1.0" }],
+        "invalid": [
+            { "hostId": "host-1", "status": "down", "version": "0.1.0" },
+            { "hostId": "", "status": "ok", "version": "0.1.0" },
+            { "hostId": "host-1", "status": "ok" },
+            { "hostId": "host-1", "status": "ok", "uptime": 5, "version": "0.1.0" }
+        ]
+    },
+    "AuthStatusResponse": {
+        "valid": [
+            { "authRequired": true, "authenticated": false },
+            { "authRequired": false, "authenticated": true }
+        ],
+        "invalid": [{ "authenticated": false }, { "authRequired": true, "authenticated": "yes" }]
+    },
+    "AuthLoginRequest": {
+        "valid": [{ "password": "hunter2" }],
+        "invalid": [{}, { "password": "" }, { "password": "x", "remember": true }]
+    },
+    "AuthLoginResponse": {
+        "valid": [{ "authenticated": true, "token": "tok-1" }],
+        "invalid": [
+            { "authenticated": false, "token": "tok-1" },
+            { "authenticated": true, "token": "" },
+            { "authenticated": true }
+        ]
+    },
+    "AuthLogoutResponse": {
+        "valid": [{ "authenticated": false }],
+        "invalid": [{ "authenticated": true }, {}]
+    },
+    "DirectoryListQuery": {
+        "valid": [{}, { "path": "/home" }, { "path": "" }],
+        "invalid": [{ "path": null }, { "cwd": "/" }, { "path": 7 }]
+    },
+    "DirectoryListResponse": {
+        "valid": [
+            {
+                "directories": ["alpha", "beta"],
+                "parent": "/home",
+                "path": "/home/user",
+                "truncated": false
+            },
+            { "directories": [], "parent": null, "path": "/", "truncated": true }
+        ],
+        "invalid": [
+            { "directories": [], "path": "/", "truncated": false },
+            { "directories": "none", "parent": null, "path": "/", "truncated": false },
+            { "directories": [], "parent": null, "path": "/", "truncated": "no" },
+            { "directories": [], "parent": null, "path": "/", "total": 0, "truncated": false }
+        ]
+    },
+    "SessionBranchRequest": {
+        "valid": [{}, { "entryId": "e-1" }, { "entryId": "e-1", "position": "before" }, { "position": "at" }],
+        "invalid": [
+            { "entryId": "" },
+            { "entryId": null },
+            { "position": "after" },
+            { "position": null },
+            { "branch": true }
+        ]
+    },
+    "SessionBranchResponse": {
+        "valid": [
+            { "selectedText": null, "sessionId": "s1" },
+            { "selectedText": "hello", "sessionId": "a.b-c_1" }
+        ],
+        "invalid": [
+            { "sessionId": "s1" },
+            { "selectedText": null },
+            { "selectedText": null, "sessionId": "" },
+            { "selectedText": null, "sessionId": ".." },
+            { "selectedText": null, "sessionId": "a/b" },
+            { "selectedText": null, "sessionId": "s1", "sourceSessionId": "s2" }
+        ]
+    }
+}
