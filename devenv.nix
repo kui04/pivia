@@ -117,6 +117,17 @@ in
             };
         };
 
+        # One cargo invocation targets one platform, so the wasm members need their own
+        # hook. pie_protocol is listed explicitly: pie_web's direct edge to it is
+        # temporary, and the wasm gate must keep covering it after that edge goes away.
+        clippy-wasm = {
+            enable = true;
+            entry = "cargo clippy -p pie_protocol -p pie_web --target wasm32-unknown-unknown --all-targets -- -D warnings";
+            files = "\\.rs$";
+            language = "system";
+            pass_filenames = false;
+        };
+
         eslint = {
             enable = true;
             # prek splits a hook's files into one batch per core. Every type-aware

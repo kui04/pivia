@@ -6,3 +6,6 @@ license.workspace = true
 
 [dependencies]
 pie_protocol.workspace = true
+
+[lints]
+workspace = true

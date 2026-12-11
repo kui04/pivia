@@ -12,3 +12,6 @@ pie_client.workspace = true
 pie_local_server.workspace = true
 pie_protocol.workspace = true
 pie_ui.workspace = true
+
+[lints]
+workspace = true

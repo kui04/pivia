@@ -22,7 +22,8 @@
 
 ## Checks
 
-- Run `prek run -a` before handing work back (runs `deadnix`, `eslint`, `nixfmt`, `prettier`, and `statix`).
+- Run `prek run -a` before handing work back (runs `clippy`, `clippy-wasm`, `deadnix`, `eslint`, `nixfmt`, `prettier`, `rustfmt`, and `statix`).
+- `clippy-wasm` checks `pie_protocol` and `pie_web` on `wasm32-unknown-unknown`; one cargo invocation targets one platform, so the native `clippy` hook cannot cover the wasm shell.
 
 ## Commits and Docs
 
