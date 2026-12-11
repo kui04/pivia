@@ -3663,8 +3663,10 @@ version = "0.1.0"
 name = "pie_client"
 version = "0.1.0"
 dependencies = [
+ "pie_client",
  "pie_protocol",
  "secrecy",
+ "serde",
  "serde_json",
  "thiserror 2.0.21",
  "tracing",

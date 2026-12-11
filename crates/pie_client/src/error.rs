@@ -1,6 +1,7 @@
-//! The error type that every `PieClient` call can fail with.
+//! The error type that every client call can fail with.
 
 use std::fmt;
+use std::num::NonZeroU64;
 
 use pie_protocol::ws::WsErrorCode;
 
@@ -16,6 +17,8 @@ pub enum ErrorKind {
     Disconnected,
     /// The call needs an open websocket connection, and there is none.
     NotConnected,
+    /// No active host address is configured for the request.
+    NoHost,
     /// No answer arrived within the request timeout.
     Timeout,
     /// The server rejected the call with a `ws:error` frame.
@@ -27,7 +30,13 @@ pub enum ErrorKind {
     HttpStatus {
         /// Status code of the answer.
         status: u16,
+        /// Optional `Retry-After` delay in whole seconds when the server returned `429`.
+        retry_after_seconds: Option<NonZeroU64>,
     },
+    /// The underlying HTTP transport failed before receiving a response.
+    Transport,
+    /// The server returned a response that does not match the Pie protocol.
+    Protocol,
 }
 
 impl fmt::Display for ErrorKind {
@@ -36,19 +45,22 @@ impl fmt::Display for ErrorKind {
             Self::Closed => "The client is closed.",
             Self::Disconnected => "WebSocket disconnected.",
             Self::NotConnected => "WebSocket is not connected.",
+            Self::NoHost => "No host address is configured.",
             Self::Timeout => "Request timed out.",
             Self::WsError { code } => {
                 return write!(f, "The server rejected the request ({code}).");
             }
-            Self::HttpStatus { status } => {
+            Self::HttpStatus { status, .. } => {
                 return write!(f, "HTTP request failed with status {status}.");
             }
+            Self::Transport => "HTTP transport request failed.",
+            Self::Protocol => "The server returned an unexpected response.",
         };
         f.write_str(reason)
     }
 }
 
-/// A failed call on a `PieClient`.
+/// A failed call on a client or transport.
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 #[error("{message}")]
 pub struct ClientError {
