@@ -4,8 +4,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::task::{Context, Poll, Wake, Waker};
 
-use pie_client::core::session::TranscriptSyncState;
-use pie_client::core::ws::{ConnectionState, WsConfig};
+use pie_client::engine::session::TranscriptSyncState;
+use pie_client::engine::ws::{ConnectionState, WsConfig};
 use pie_client::http::{HttpClient, HttpResponse};
 use pie_client::transport::fake::{FakeClock, FakeHttpTransport, FakeWsHandle, FakeWsTransport};
 use pie_client::transport::{
@@ -184,7 +184,7 @@ fn connect_sends_subprotocols_and_receives_catalog_snapshot() {
     let clock = FakeClock::default();
     let sock = ws.push_connect_ok();
 
-    let (client, driver) = PieClient::builder(http, ws.clone(), clock)
+    let (client, mut events, driver) = PieClient::builder(http, ws.clone(), clock)
         .host(host())
         .token(token("secret_tok_1"))
         .build();
@@ -225,7 +225,7 @@ fn connect_sends_subprotocols_and_receives_catalog_snapshot() {
     );
     assert!(poll_once(run.as_mut()).is_pending());
     assert_eq!(client.catalog().sessions().len(), 1);
-    assert!(client.drain_events().contains(&ClientEvent::CatalogChanged));
+    assert!(events.drain().contains(&ClientEvent::CatalogChanged));
 }
 
 #[test]
@@ -235,7 +235,7 @@ fn typed_ws_requests_create_command_and_ui_response() {
     let clock = FakeClock::default();
     let sock = ws.push_connect_ok();
 
-    let (client, driver) = PieClient::builder(http, ws, clock).host(host()).build();
+    let (client, _events, driver) = PieClient::builder(http, ws, clock).host(host()).build();
     let mut run = Box::pin(driver.run());
     client.connect();
     assert!(poll_once(run.as_mut()).is_pending());
@@ -321,7 +321,7 @@ fn request_not_connected_timeout_ws_error_and_protocol_mismatch() {
     let clock = FakeClock::default();
     let sock = ws.push_connect_ok();
 
-    let (client, driver) = PieClient::builder(http, ws, clock.clone())
+    let (client, _events, driver) = PieClient::builder(http, ws, clock.clone())
         .host(host())
         .build();
     let mut run = Box::pin(driver.run());
@@ -401,7 +401,7 @@ fn heartbeat_and_silence_timeout_reconnect_with_backoff_and_reattach() {
     let sock1 = ws.push_connect_ok();
     let sock2 = ws.push_connect_ok();
 
-    let (client, driver) = PieClient::builder(http, ws.clone(), clock.clone())
+    let (client, _events, driver) = PieClient::builder(http, ws.clone(), clock.clone())
         .host(host())
         .ws_config(WsConfig {
             heartbeat_interval_ms: NonZeroU64::new(15_000).expect("non-zero"),
@@ -458,7 +458,7 @@ fn server_close_mid_session_fails_pending_and_reconnects_with_cursor() {
     let sock1 = ws.push_connect_ok();
     let sock2 = ws.push_connect_ok();
 
-    let (client, driver) = PieClient::builder(http, ws, clock.clone())
+    let (client, _events, driver) = PieClient::builder(http, ws, clock.clone())
         .host(host())
         .build();
     let mut run = Box::pin(driver.run());
@@ -495,7 +495,7 @@ fn attach_switch_detach_and_stale_push_filtering() {
     let clock = FakeClock::default();
     let sock = ws.push_connect_ok();
 
-    let (client, driver) = PieClient::builder(http, ws, clock).host(host()).build();
+    let (client, _events, driver) = PieClient::builder(http, ws, clock).host(host()).build();
     let mut run = Box::pin(driver.run());
 
     connect_and_attach(&client, run.as_mut(), &sock, "s1", &["e1"]);
@@ -555,7 +555,7 @@ fn fetch_overflow_reads_transcript_over_http_and_merges_staged_slices() {
     let sock = ws.push_connect_ok();
     let responder = http.push_pending_response();
 
-    let (client, driver) = PieClient::builder(http, ws, clock)
+    let (client, _events, driver) = PieClient::builder(http, ws, clock)
         .host(host())
         .token(token("tok_fetch"))
         .build();
@@ -613,7 +613,7 @@ fn fetch_overflow_409_triggers_reattach_and_500_sets_sync_error() {
     ));
     http.push_ok(json_response(500, &json!({ "error": "Internal failure" })));
 
-    let (client, driver) = PieClient::builder(http, ws, clock).host(host()).build();
+    let (client, _events, driver) = PieClient::builder(http, ws, clock).host(host()).build();
     let mut run = Box::pin(driver.run());
 
     connect_and_attach(&client, run.as_mut(), &sock, "s1", &[]);
@@ -656,7 +656,7 @@ fn attach_failed_not_found_emits_event_and_clears_attached() {
     let clock = FakeClock::default();
     let sock = ws.push_connect_ok();
 
-    let (client, driver) = PieClient::builder(http, ws, clock).host(host()).build();
+    let (client, mut events, driver) = PieClient::builder(http, ws, clock).host(host()).build();
     let mut run = Box::pin(driver.run());
 
     client.connect();
@@ -677,7 +677,7 @@ fn attach_failed_not_found_emits_event_and_clears_attached() {
     );
     assert!(poll_once(run.as_mut()).is_pending());
     assert_eq!(client.attached(), None);
-    assert!(client.drain_events().iter().any(|ev| matches!(
+    assert!(events.drain().iter().any(|ev| matches!(
         ev,
         ClientEvent::AttachFailed { session_id, error }
             if *session_id == sid("missing")
@@ -694,7 +694,7 @@ fn in_flight_transcript_read_cancelled_on_switch_and_disconnect() {
     let responder1 = http.push_pending_response();
     let responder2 = http.push_pending_response();
 
-    let (client, driver) = PieClient::builder(http, ws, clock).host(host()).build();
+    let (client, _events, driver) = PieClient::builder(http, ws, clock).host(host()).build();
     let mut run = Box::pin(driver.run());
 
     client.connect();
@@ -727,7 +727,7 @@ fn in_flight_handshake_cancelled_on_disconnect() {
     let clock = FakeClock::default();
     let pending = ws.push_connect_pending();
 
-    let (client, driver) = PieClient::builder(http, ws, clock).host(host()).build();
+    let (client, _events, driver) = PieClient::builder(http, ws, clock).host(host()).build();
     let mut run = Box::pin(driver.run());
 
     client.connect();
@@ -754,7 +754,7 @@ fn handshake_failed_auth_probe_fires_once_per_epoch_and_ignores_stale_rotation()
     let unauthorized_calls = Arc::new(AtomicUsize::new(0));
     let calls_ref = Arc::clone(&unauthorized_calls);
 
-    let (client, driver) = PieClient::builder(http.clone(), ws, clock.clone())
+    let (client, mut events, driver) = PieClient::builder(http.clone(), ws, clock.clone())
         .host(host())
         .token(token("expired_tok"))
         .on_unauthorized(move || {
@@ -770,9 +770,9 @@ fn handshake_failed_auth_probe_fires_once_per_epoch_and_ignores_stale_rotation()
     client.connect();
     assert!(poll_once(run.as_mut()).is_pending());
     assert_eq!(unauthorized_calls.load(Ordering::SeqCst), 1);
-    let events = client.drain_events();
-    assert!(events.contains(&ClientEvent::HandshakeFailed));
-    assert!(events.contains(&ClientEvent::AuthExpired));
+    let batch = events.drain();
+    assert!(batch.contains(&ClientEvent::HandshakeFailed));
+    assert!(batch.contains(&ClientEvent::AuthExpired));
 
     // Second handshake failure in the same (host, token) epoch does not double-fire.
     http.push_ok(json_response(
@@ -782,7 +782,7 @@ fn handshake_failed_auth_probe_fires_once_per_epoch_and_ignores_stale_rotation()
     clock.advance_ms(1_000);
     assert!(poll_once(run.as_mut()).is_pending());
     assert_eq!(unauthorized_calls.load(Ordering::SeqCst), 1);
-    assert!(!client.drain_events().contains(&ClientEvent::AuthExpired));
+    assert!(!events.drain().contains(&ClientEvent::AuthExpired));
 
     // Third handshake starts a pending probe; rotating token before it completes suppresses it.
     let stale_probe = http.push_pending_response();
@@ -797,7 +797,7 @@ fn handshake_failed_auth_probe_fires_once_per_epoch_and_ignores_stale_rotation()
     )));
     assert!(poll_once(run.as_mut()).is_pending());
     assert_eq!(unauthorized_calls.load(Ordering::SeqCst), 1);
-    assert!(!client.drain_events().contains(&ClientEvent::AuthExpired));
+    assert!(!events.drain().contains(&ClientEvent::AuthExpired));
 }
 
 #[test]
@@ -807,7 +807,7 @@ fn handshake_failed_skips_auth_probe_when_target_changed_mid_handshake() {
     let clock = FakeClock::default();
     let pending = ws.push_connect_pending();
 
-    let (client, driver) = PieClient::builder(http.clone(), ws, clock)
+    let (client, mut events, driver) = PieClient::builder(http.clone(), ws, clock)
         .host(host())
         .token(token("old_tok"))
         .build();
@@ -820,7 +820,7 @@ fn handshake_failed_skips_auth_probe_when_target_changed_mid_handshake() {
     pending.resolve_err(ClientError::with_message(ErrorKind::Transport, "401"));
     assert!(poll_once(run.as_mut()).is_pending());
     assert!(http.requests().is_empty());
-    assert!(!client.drain_events().contains(&ClientEvent::AuthExpired));
+    assert!(!events.drain().contains(&ClientEvent::AuthExpired));
 }
 
 #[test]
@@ -830,18 +830,14 @@ fn open_socket_without_host_closes_cleanly_without_handshake_failed() {
     let clock = FakeClock::default();
     let _sock = ws.push_connect_ok();
 
-    let (client, driver) = PieClient::new(http, ws.clone(), clock);
+    let (client, mut events, driver) = PieClient::new(http, ws.clone(), clock);
     let mut run = Box::pin(driver.run());
 
     client.connect();
     assert!(poll_once(run.as_mut()).is_pending());
     assert_eq!(client.connection(), ConnectionState::Closed);
     assert!(ws.connect_requests().is_empty());
-    assert!(
-        !client
-            .drain_events()
-            .contains(&ClientEvent::HandshakeFailed)
-    );
+    assert!(!events.drain().contains(&ClientEvent::HandshakeFailed));
 
     client.set_host(Some(host()));
     client.connect();
@@ -857,18 +853,18 @@ fn close_and_driver_drop_fail_pending_requests_update_snapshot_and_end_events() 
     let clock = FakeClock::default();
     let _sock = ws.push_connect_ok();
 
-    let (client, driver) = PieClient::builder(http, ws, clock).host(host()).build();
+    let (client, mut events, driver) = PieClient::builder(http, ws, clock).host(host()).build();
     let mut run = Box::pin(driver.run());
 
     client.connect();
     assert!(poll_once(run.as_mut()).is_pending());
-    let _ = client.drain_events();
+    let _ = events.drain();
 
     let mut req_fut = Box::pin(client.create_session("/repo"));
     assert!(poll_once(req_fut.as_mut()).is_pending());
     assert!(poll_once(run.as_mut()).is_pending());
 
-    let mut ev_fut = Box::pin(client.next_event());
+    let mut ev_fut = Box::pin(events.next());
     assert!(poll_once(ev_fut.as_mut()).is_pending());
 
     client.close();
@@ -879,6 +875,7 @@ fn close_and_driver_drop_fail_pending_requests_update_snapshot_and_end_events() 
         Poll::Ready(Err(ref err)) if *err.kind() == ErrorKind::Closed
     ));
     assert_eq!(poll_once(ev_fut.as_mut()), Poll::Ready(None));
+    drop(ev_fut);
 
     let mut after_close = Box::pin(client.create_session("/repo"));
     assert!(matches!(
@@ -886,19 +883,19 @@ fn close_and_driver_drop_fail_pending_requests_update_snapshot_and_end_events() 
         Poll::Ready(Err(ref err)) if *err.kind() == ErrorKind::Closed
     ));
 
-    let (client2, driver2) = PieClient::new(
+    let (_client2, mut events2, driver2) = PieClient::new(
         FakeHttpTransport::new(),
         FakeWsTransport::new(),
         FakeClock::default(),
     );
     drop(driver2);
-    let mut ev2 = Box::pin(client2.next_event());
+    let mut ev2 = Box::pin(events2.next());
     assert_eq!(poll_once(ev2.as_mut()), Poll::Ready(None));
 }
 
 #[test]
 fn dropping_last_client_handle_stops_driver() {
-    let (client, driver) = PieClient::new(
+    let (client, _events, driver) = PieClient::new(
         FakeHttpTransport::new(),
         FakeWsTransport::new(),
         FakeClock::default(),
@@ -932,7 +929,7 @@ fn from_http_client_shares_target_and_unauthorized_epoch() {
             calls_ref.fetch_add(1, Ordering::SeqCst);
         })
         .build();
-    let (client, driver) =
+    let (client, _events, driver) =
         PieClient::from_http_client(http.clone(), ws.clone(), clock, WsConfig::default());
     let mut run = Box::pin(driver.run());
 
@@ -961,7 +958,7 @@ fn from_http_client_shares_target_and_unauthorized_epoch() {
 }
 
 #[test]
-fn next_event_wakes_multiple_waiters_and_emits_auth_expired_without_hook() {
+fn events_next_wakes_waiter_and_emits_auth_expired_without_hook() {
     let http = FakeHttpTransport::new();
     let ws = FakeWsTransport::new();
     let clock = FakeClock::default();
@@ -971,29 +968,26 @@ fn next_event_wakes_multiple_waiters_and_emits_auth_expired_without_hook() {
         &json!({ "authRequired": true, "authenticated": false }),
     ));
 
-    let (client, driver) = PieClient::builder(http, ws, clock)
+    let (client, mut events, driver) = PieClient::builder(http, ws, clock)
         .host(host())
         .token(token("expired_no_hook"))
         .build();
     let mut run = Box::pin(driver.run());
 
-    let (hits_a, waker_a) = counting_waker();
-    let (hits_b, waker_b) = counting_waker();
-    let mut ev1 = Box::pin(client.next_event());
-    let mut ev2 = Box::pin(client.next_event());
-    assert!(poll_with(ev1.as_mut(), &waker_a).is_pending());
-    assert!(poll_with(ev2.as_mut(), &waker_b).is_pending());
+    let (hits, waker) = counting_waker();
+    let mut ev_fut = Box::pin(events.next());
+    assert!(poll_with(ev_fut.as_mut(), &waker).is_pending());
 
     client.connect();
     assert!(poll_once(run.as_mut()).is_pending());
-    assert!(hits_a.0.load(Ordering::SeqCst) >= 1);
-    assert!(hits_b.0.load(Ordering::SeqCst) >= 1);
+    assert!(hits.0.load(Ordering::SeqCst) >= 1);
 
     let mut collected = Vec::new();
-    while let Poll::Ready(Some(ev)) = poll_once(ev1.as_mut()) {
+    if let Poll::Ready(Some(ev)) = poll_once(ev_fut.as_mut()) {
         collected.push(ev);
-        ev1 = Box::pin(client.next_event());
     }
+    drop(ev_fut);
+    collected.extend(events.drain());
     assert!(collected.contains(&ClientEvent::AuthExpired));
 }
 
@@ -1037,7 +1031,7 @@ fn sink_send_failure_drops_socket_and_reconnects() {
 
     let ws = Arc::new(FailingSendWs(AtomicUsize::new(0)));
     let clock = FakeClock::default();
-    let (client, driver) =
+    let (client, _events, driver) =
         PieClient::builder(FakeHttpTransport::new(), Arc::clone(&ws), clock.clone())
             .host(host())
             .build();
@@ -1072,7 +1066,7 @@ fn debug_redacts_secrets() {
     .token(token("super_secret_token_999"));
     assert!(!format!("{builder:?}").contains("super_secret_token_999"));
 
-    let (client, driver) = builder.build();
+    let (client, _events, driver) = builder.build();
     assert!(!format!("{client:?}").contains("super_secret_token_999"));
     assert!(!format!("{driver:?}").contains("super_secret_token_999"));
 }
@@ -1080,23 +1074,24 @@ fn debug_redacts_secrets() {
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn native_types_and_futures_are_send_and_sync() {
-    use pie_client::{PieClientBuilder, PieDriver};
+    use pie_client::{ClientEvents, PieClientBuilder, PieDriver};
 
     fn assert_send_sync<T: Send + Sync>() {}
     fn assert_send<T: Send>(_: &T) {}
 
     assert_send_sync::<PieClient<FakeHttpTransport>>();
+    assert_send_sync::<ClientEvents>();
     assert_send_sync::<PieClientBuilder<FakeHttpTransport, FakeWsTransport, FakeClock>>();
     assert_send_sync::<PieDriver<FakeHttpTransport, FakeWsTransport, FakeClock>>();
 
-    let (client, driver) = PieClient::new(
+    let (client, mut events, driver) = PieClient::new(
         FakeHttpTransport::new(),
         FakeWsTransport::new(),
         FakeClock::default(),
     );
     let run_fut = driver.run();
     assert_send(&run_fut);
-    let ev_fut = client.next_event();
+    let ev_fut = events.next();
     assert_send(&ev_fut);
     let create_fut = client.create_session("/repo");
     assert_send(&create_fut);
@@ -1121,7 +1116,7 @@ mod wasm_stubs {
         BoxFuture, Clock, HttpTransport, WsConnectFuture, WsConnectRequest, WsEvent, WsSink,
         WsStream, WsTransport,
     };
-    use pie_client::{ClientError, CoreClock, EpochMs, ErrorKind, MonotonicMs};
+    use pie_client::{ClientError, ClockTime, EpochMs, ErrorKind, MonotonicMs};
 
     pub struct LocalHttp(pub Rc<RefCell<usize>>);
     impl HttpTransport for LocalHttp {
@@ -1161,9 +1156,9 @@ mod wasm_stubs {
 
     pub struct LocalClock(pub Rc<RefCell<u64>>);
     impl Clock for LocalClock {
-        fn now(&self) -> CoreClock {
+        fn now(&self) -> ClockTime {
             let ms = *self.0.borrow();
-            CoreClock {
+            ClockTime {
                 monotonic_ms: MonotonicMs(ms),
                 epoch_ms: EpochMs(i64::try_from(ms).unwrap_or(0)),
             }
@@ -1182,7 +1177,7 @@ fn wasm_supports_non_send_transports_and_hooks() {
 
     let hook_hits = Rc::new(RefCell::new(0_usize));
     let hook_ref = Rc::clone(&hook_hits);
-    let (client, driver) = PieClient::builder(
+    let (client, _events, driver) = PieClient::builder(
         wasm_stubs::LocalHttp(Rc::new(RefCell::new(0))),
         wasm_stubs::LocalWs(Rc::new(RefCell::new(0))),
         wasm_stubs::LocalClock(Rc::new(RefCell::new(0))),

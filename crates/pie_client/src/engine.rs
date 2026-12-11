@@ -1,6 +1,6 @@
-//! Sans-IO client core: pure state machines that take explicit clocks and return effects.
+//! Sans-IO client engine: pure state machines that take explicit clocks and return effects.
 //!
-//! The driver in `transport` performs the effects and feeds the results back as inputs, so every
+//! The driver in `client` performs the effects and feeds the results back as inputs, so every
 //! rule here is testable without a socket, an HTTP client, or a clock.
 
 pub mod catalog;
@@ -23,12 +23,12 @@ use session::{
 use ws::{ConnectionState, QueuedRequest, WsConfig, WsEffect, WsInput, WsRequest, WsStateMachine};
 
 use crate::cache::{CachedTranscript, SessionResumeCursor};
-use crate::{ClientError, CoreClock, ErrorKind, MonotonicMs};
+use crate::{ClientError, ClockTime, ErrorKind, MonotonicMs};
 
 /// Caller-initiated `/ws` request; `session:attach` and `session:detach` are managed by
-/// [`DriverCore`] through [`CoreInput::Attach`] and [`CoreInput::Detach`].
+/// [`Engine`] through [`EngineInput::Attach`] and [`EngineInput::Detach`].
 #[derive(Clone, Debug, PartialEq)]
-pub enum CoreRequest {
+pub enum EngineRequest {
     /// Run one command on an attached session.
     Command {
         /// Command to run.
@@ -50,7 +50,7 @@ pub enum CoreRequest {
     },
 }
 
-impl CoreRequest {
+impl EngineRequest {
     fn into_ws_request(self) -> WsRequest {
         match self {
             Self::Command {
@@ -89,9 +89,9 @@ pub struct SessionSnapshotMeta {
     pub ui: SessionUiState,
 }
 
-/// An event the driver feeds into [`DriverCore::step`].
+/// An event the driver feeds into [`Engine::step`].
 #[derive(Clone, Debug)]
-pub enum CoreInput {
+pub enum EngineInput {
     /// The host wants a connection.
     Connect,
     /// The host wants no connection.
@@ -107,26 +107,26 @@ pub enum CoreInput {
     Detach,
     /// The socket of `generation` completed the handshake.
     SocketOpened {
-        /// Generation from [`CoreEffect::OpenSocket`].
+        /// Generation from [`EngineEffect::OpenSocket`].
         generation: u64,
     },
     /// The socket of `generation` delivered the text frame `text`.
     SocketFrame {
-        /// Generation from [`CoreEffect::OpenSocket`].
+        /// Generation from [`EngineEffect::OpenSocket`].
         generation: u64,
         /// Payload of the frame.
         text: String,
     },
     /// The socket of `generation` closed.
     SocketClosed {
-        /// Generation from [`CoreEffect::OpenSocket`].
+        /// Generation from [`EngineEffect::OpenSocket`].
         generation: u64,
     },
     /// The driver finished the transcript read it started.
     TranscriptRead {
         /// Session the read ran for; a read for another session is stale.
         session_id: SessionId,
-        /// Generation from [`CoreEffect::ReadTranscript`].
+        /// Generation from [`EngineEffect::ReadTranscript`].
         generation: u64,
         /// The answer, or why there is none.
         result: Result<SessionTranscript, SessionReadError>,
@@ -135,13 +135,13 @@ pub enum CoreInput {
     Tick,
 }
 
-/// An action the driver performs for [`DriverCore`].
+/// An action the driver performs for [`Engine`].
 #[derive(Clone, Debug, PartialEq)]
-pub enum CoreEffect {
+pub enum EngineEffect {
     /// Open a socket; report its events with this `generation`.
     OpenSocket {
-        /// Generation to echo back in [`CoreInput::SocketOpened`], [`CoreInput::SocketFrame`],
-        /// and [`CoreInput::SocketClosed`].
+        /// Generation to echo back in [`EngineInput::SocketOpened`], [`EngineInput::SocketFrame`],
+        /// and [`EngineInput::SocketClosed`].
         generation: u64,
     },
     /// Send a text frame on the open socket.
@@ -155,7 +155,7 @@ pub enum CoreEffect {
         /// WebSocket close reason.
         reason: &'static str,
     },
-    /// Read the transcript over HTTP and answer with [`CoreInput::TranscriptRead`].
+    /// Read the transcript over HTTP and answer with [`EngineInput::TranscriptRead`].
     ReadTranscript {
         /// Session to read.
         session_id: SessionId,
@@ -178,7 +178,7 @@ pub enum CoreEffect {
     /// An automatic `session:attach` failed and needs shell attention.
     ///
     /// When the server answers `not_found`, the attach intent is dropped and the host must send
-    /// [`CoreInput::Attach`] again to retry; every other failure keeps the intent.
+    /// [`EngineInput::Attach`] again to retry; every other failure keeps the intent.
     AttachFailed {
         /// Session that failed to attach.
         session_id: SessionId,
@@ -198,7 +198,7 @@ pub enum CoreEffect {
     },
 }
 
-/// Internal `session:attach` / `session:detach` request owned by [`DriverCore`].
+/// Internal `session:attach` / `session:detach` request owned by [`Engine`].
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum InternalRequest {
     Attach(SessionId),
@@ -223,7 +223,7 @@ fn push_session_id(message: &WsServerMessage) -> Option<&SessionId> {
 
 /// The `/ws` connection, the catalog, and the attached session, coordinated.
 #[derive(Debug)]
-pub struct DriverCore {
+pub struct Engine {
     ws: WsStateMachine,
     session: SessionStateMachine,
     catalog: CatalogState,
@@ -232,13 +232,13 @@ pub struct DriverCore {
     internal_requests: BTreeMap<WsRequestId, InternalRequest>,
 }
 
-impl Default for DriverCore {
+impl Default for Engine {
     fn default() -> Self {
         Self::new(WsConfig::default())
     }
 }
 
-impl DriverCore {
+impl Engine {
     /// A disconnected core configured with `config`.
     #[must_use]
     pub fn new(config: WsConfig) -> Self {
@@ -276,7 +276,7 @@ impl DriverCore {
         self.attached.as_ref()
     }
 
-    /// The earliest monotonic time at which [`CoreInput::Tick`] changes something.
+    /// The earliest monotonic time at which [`EngineInput::Tick`] changes something.
     #[must_use]
     pub fn next_deadline_ms(&self) -> Option<MonotonicMs> {
         self.ws.next_deadline_ms()
@@ -289,47 +289,47 @@ impl DriverCore {
     /// Returns [`ErrorKind::NotConnected`] when no socket is open.
     pub fn request(
         &mut self,
-        request: CoreRequest,
+        request: EngineRequest,
         now: MonotonicMs,
     ) -> Result<QueuedRequest, ClientError> {
         self.ws.request(request.into_ws_request(), now)
     }
 
     /// Applies `input` at `clock` and returns what the driver must do.
-    pub fn step(&mut self, input: CoreInput, clock: CoreClock) -> Vec<CoreEffect> {
+    pub fn step(&mut self, input: EngineInput, clock: ClockTime) -> Vec<EngineEffect> {
         let mut effects = Vec::new();
         match input {
-            CoreInput::Connect => {
+            EngineInput::Connect => {
                 let ws_effects = self.ws.step(WsInput::Connect, clock.monotonic_ms);
                 self.interpret(ws_effects, clock, &mut effects);
             }
-            CoreInput::Disconnect => {
+            EngineInput::Disconnect => {
                 let ws_effects = self.ws.step(WsInput::Disconnect, clock.monotonic_ms);
                 self.interpret(ws_effects, clock, &mut effects);
             }
-            CoreInput::Attach { session_id, cached } => {
+            EngineInput::Attach { session_id, cached } => {
                 self.switch_session(session_id, cached, clock.monotonic_ms, &mut effects);
             }
-            CoreInput::Detach => self.detach_session(clock.monotonic_ms, &mut effects),
-            CoreInput::SocketOpened { generation } => {
+            EngineInput::Detach => self.detach_session(clock.monotonic_ms, &mut effects),
+            EngineInput::SocketOpened { generation } => {
                 let ws_effects = self
                     .ws
                     .step(WsInput::Opened { generation }, clock.monotonic_ms);
                 self.interpret(ws_effects, clock, &mut effects);
             }
-            CoreInput::SocketFrame { generation, text } => {
+            EngineInput::SocketFrame { generation, text } => {
                 let ws_effects = self
                     .ws
                     .step(WsInput::Frame { generation, text }, clock.monotonic_ms);
                 self.interpret(ws_effects, clock, &mut effects);
             }
-            CoreInput::SocketClosed { generation } => {
+            EngineInput::SocketClosed { generation } => {
                 let ws_effects = self
                     .ws
                     .step(WsInput::Closed { generation }, clock.monotonic_ms);
                 self.interpret(ws_effects, clock, &mut effects);
             }
-            CoreInput::TranscriptRead {
+            EngineInput::TranscriptRead {
                 session_id,
                 generation,
                 result,
@@ -342,11 +342,11 @@ impl DriverCore {
                     clock.epoch_ms,
                 );
                 if outcome.changed {
-                    effects.push(CoreEffect::TranscriptChanged);
+                    effects.push(EngineEffect::TranscriptChanged);
                 }
                 self.interpret_session(outcome.effects, clock.monotonic_ms, &mut effects);
             }
-            CoreInput::Tick => {
+            EngineInput::Tick => {
                 let ws_effects = self.ws.step(WsInput::Tick, clock.monotonic_ms);
                 self.interpret(ws_effects, clock, &mut effects);
             }
@@ -359,12 +359,12 @@ impl DriverCore {
         session_id: SessionId,
         cached: Option<CachedTranscript>,
         now: MonotonicMs,
-        effects: &mut Vec<CoreEffect>,
+        effects: &mut Vec<EngineEffect>,
     ) {
         if self.attached.as_ref() == Some(&session_id) {
             if cached.is_some() && self.session.transcript().is_none() {
                 self.session.reset(cached);
-                effects.push(CoreEffect::TranscriptChanged);
+                effects.push(EngineEffect::TranscriptChanged);
             }
             if self.server_attached.as_ref() != Some(&session_id) {
                 self.attach(now, effects);
@@ -387,12 +387,12 @@ impl DriverCore {
         let has_cached = cached.is_some();
         self.session.reset(cached);
         if had_state || has_cached {
-            effects.push(CoreEffect::TranscriptChanged);
+            effects.push(EngineEffect::TranscriptChanged);
         }
         self.attach(now, effects);
     }
 
-    fn detach_session(&mut self, now: MonotonicMs, effects: &mut Vec<CoreEffect>) {
+    fn detach_session(&mut self, now: MonotonicMs, effects: &mut Vec<EngineEffect>) {
         let previous = self.attached.take();
         let server_id = self.server_attached.take();
         if let Some(session_id) = server_id.or(previous) {
@@ -407,35 +407,35 @@ impl DriverCore {
             || !matches!(self.session.sync(), TranscriptSyncState::Synced);
         self.session.reset(None);
         if had_state {
-            effects.push(CoreEffect::TranscriptChanged);
+            effects.push(EngineEffect::TranscriptChanged);
         }
     }
 
     fn interpret(
         &mut self,
         ws_effects: Vec<WsEffect>,
-        clock: CoreClock,
-        effects: &mut Vec<CoreEffect>,
+        clock: ClockTime,
+        effects: &mut Vec<EngineEffect>,
     ) {
         for effect in ws_effects {
             match effect {
                 WsEffect::Connect { generation } => {
-                    effects.push(CoreEffect::OpenSocket { generation });
+                    effects.push(EngineEffect::OpenSocket { generation });
                 }
-                WsEffect::Send(text) => effects.push(CoreEffect::SendFrame(text)),
+                WsEffect::Send(text) => effects.push(EngineEffect::SendFrame(text)),
                 WsEffect::Close {
                     generation,
                     code,
                     reason,
                 } => {
-                    effects.push(CoreEffect::CloseSocket {
+                    effects.push(EngineEffect::CloseSocket {
                         generation,
                         code,
                         reason,
                     });
                 }
                 WsEffect::State(state) => {
-                    effects.push(CoreEffect::ConnectionChanged(state));
+                    effects.push(EngineEffect::ConnectionChanged(state));
                     self.server_attached = None;
                     if state == ConnectionState::Open {
                         // A fresh socket knows no session, so the intent re-attaches it.
@@ -445,12 +445,12 @@ impl DriverCore {
                             .session
                             .step(SessionInput::ConnectionLost, clock.epoch_ms);
                         if outcome.changed {
-                            effects.push(CoreEffect::TranscriptChanged);
+                            effects.push(EngineEffect::TranscriptChanged);
                         }
                     }
                 }
                 WsEffect::HandshakeFailed { generation } => {
-                    effects.push(CoreEffect::HandshakeFailed { generation });
+                    effects.push(EngineEffect::HandshakeFailed { generation });
                 }
                 WsEffect::Response { request_id, result } => {
                     if let Some(internal) = self.internal_requests.remove(&request_id) {
@@ -459,7 +459,7 @@ impl DriverCore {
                         if let Ok(reply) = &result {
                             self.handle_caller_reply(reply, clock, effects);
                         }
-                        effects.push(CoreEffect::Respond { request_id, result });
+                        effects.push(EngineEffect::Respond { request_id, result });
                     }
                 }
                 WsEffect::Push(message) => self.handle_push(message, clock, effects),
@@ -471,8 +471,8 @@ impl DriverCore {
         &mut self,
         internal: InternalRequest,
         result: Result<Box<WsServerMessage>, ClientError>,
-        clock: CoreClock,
-        effects: &mut Vec<CoreEffect>,
+        clock: ClockTime,
+        effects: &mut Vec<EngineEffect>,
     ) {
         match internal {
             InternalRequest::Detach(session_id) => {
@@ -522,13 +522,13 @@ impl DriverCore {
                         } => {
                             self.attached = None;
                             self.server_attached = None;
-                            effects.push(CoreEffect::AttachFailed { session_id, error });
+                            effects.push(EngineEffect::AttachFailed { session_id, error });
                         }
                         ErrorKind::Disconnected | ErrorKind::Closed => {}
                         _ => {
                             self.session.set_sync_error(error.message().to_owned());
-                            effects.push(CoreEffect::TranscriptChanged);
-                            effects.push(CoreEffect::AttachFailed { session_id, error });
+                            effects.push(EngineEffect::TranscriptChanged);
+                            effects.push(EngineEffect::AttachFailed { session_id, error });
                         }
                     }
                 }
@@ -539,8 +539,8 @@ impl DriverCore {
     fn handle_caller_reply(
         &mut self,
         reply: &WsServerMessage,
-        clock: CoreClock,
-        effects: &mut Vec<CoreEffect>,
+        clock: ClockTime,
+        effects: &mut Vec<EngineEffect>,
     ) {
         if let WsServerMessage::SessionCreated { snapshot, .. } = reply {
             self.attached = Some(snapshot.session_id.clone());
@@ -553,8 +553,8 @@ impl DriverCore {
     fn handle_push(
         &mut self,
         message: Box<WsServerMessage>,
-        clock: CoreClock,
-        effects: &mut Vec<CoreEffect>,
+        clock: ClockTime,
+        effects: &mut Vec<EngineEffect>,
     ) {
         if let Some(session_id) = push_session_id(&message)
             && self.attached.as_ref() != Some(session_id)
@@ -564,15 +564,15 @@ impl DriverCore {
         match *message {
             WsServerMessage::CatalogSnapshot { snapshot } => {
                 self.catalog.replace(snapshot);
-                effects.push(CoreEffect::CatalogChanged);
+                effects.push(EngineEffect::CatalogChanged);
             }
             WsServerMessage::CatalogUpsert { session } => {
                 self.catalog.upsert(session);
-                effects.push(CoreEffect::CatalogChanged);
+                effects.push(EngineEffect::CatalogChanged);
             }
             WsServerMessage::CatalogRemove { id } => {
                 self.catalog.remove(&id);
-                effects.push(CoreEffect::CatalogChanged);
+                effects.push(EngineEffect::CatalogChanged);
             }
             WsServerMessage::SessionSnapshot {
                 session_id,
@@ -586,7 +586,7 @@ impl DriverCore {
                     .session
                     .step(SessionInput::Transcript { transcript }, clock.epoch_ms);
                 if outcome.changed {
-                    effects.push(CoreEffect::TranscriptChanged);
+                    effects.push(EngineEffect::TranscriptChanged);
                 }
                 self.interpret_session(outcome.effects, clock.monotonic_ms, effects);
             }
@@ -597,8 +597,8 @@ impl DriverCore {
                 self.attached = Some(next_session_id.clone());
                 self.server_attached = Some(next_session_id.clone());
                 self.session.reset(None);
-                effects.push(CoreEffect::TranscriptChanged);
-                effects.push(CoreEffect::Notification(Box::new(
+                effects.push(EngineEffect::TranscriptChanged);
+                effects.push(EngineEffect::Notification(Box::new(
                     WsServerMessage::SessionReplaced {
                         next_session_id,
                         session_id,
@@ -615,24 +615,24 @@ impl DriverCore {
                     .session
                     .step(SessionInput::ConnectionLost, clock.epoch_ms);
                 if outcome.changed {
-                    effects.push(CoreEffect::TranscriptChanged);
+                    effects.push(EngineEffect::TranscriptChanged);
                 }
-                effects.push(CoreEffect::Notification(Box::new(
+                effects.push(EngineEffect::Notification(Box::new(
                     WsServerMessage::SessionClosed {
                         message,
                         session_id,
                     },
                 )));
             }
-            other => effects.push(CoreEffect::Notification(Box::new(other))),
+            other => effects.push(EngineEffect::Notification(Box::new(other))),
         }
     }
 
     fn apply_snapshot(
         &mut self,
         snapshot: SessionSnapshot,
-        clock: CoreClock,
-        effects: &mut Vec<CoreEffect>,
+        clock: ClockTime,
+        effects: &mut Vec<EngineEffect>,
     ) {
         let SessionSnapshot {
             config,
@@ -643,19 +643,21 @@ impl DriverCore {
             transcript,
             ui,
         } = snapshot;
-        effects.push(CoreEffect::SessionSnapshot(Box::new(SessionSnapshotMeta {
-            config,
-            live_message,
-            pending_ui_requests,
-            session_id,
-            state,
-            ui,
-        })));
+        effects.push(EngineEffect::SessionSnapshot(Box::new(
+            SessionSnapshotMeta {
+                config,
+                live_message,
+                pending_ui_requests,
+                session_id,
+                state,
+                ui,
+            },
+        )));
         let outcome = self
             .session
             .step(SessionInput::Snapshot { transcript }, clock.epoch_ms);
         if outcome.changed {
-            effects.push(CoreEffect::TranscriptChanged);
+            effects.push(EngineEffect::TranscriptChanged);
         }
         self.interpret_session(outcome.effects, clock.monotonic_ms, effects);
     }
@@ -664,13 +666,13 @@ impl DriverCore {
         &mut self,
         session_effects: Vec<SessionEffect>,
         now: MonotonicMs,
-        effects: &mut Vec<CoreEffect>,
+        effects: &mut Vec<EngineEffect>,
     ) {
         for effect in session_effects {
             match effect {
                 SessionEffect::ReadTranscript { generation, cursor } => {
                     if let Some(session_id) = self.attached.clone() {
-                        effects.push(CoreEffect::ReadTranscript {
+                        effects.push(EngineEffect::ReadTranscript {
                             session_id,
                             generation,
                             cursor,
@@ -687,7 +689,7 @@ impl DriverCore {
     }
 
     /// Sends `session:attach` for the session the host asked for, resuming from the cache.
-    fn attach(&mut self, now: MonotonicMs, effects: &mut Vec<CoreEffect>) {
+    fn attach(&mut self, now: MonotonicMs, effects: &mut Vec<EngineEffect>) {
         let Some(session_id) = self.attached.clone() else {
             return;
         };
@@ -709,12 +711,12 @@ impl DriverCore {
         internal: InternalRequest,
         request: WsRequest,
         now: MonotonicMs,
-        effects: &mut Vec<CoreEffect>,
+        effects: &mut Vec<EngineEffect>,
     ) {
         // Without an open socket the intent waits: `Connect` re-attaches on open.
         if let Ok(queued) = self.ws.request(request, now) {
             self.internal_requests.insert(queued.request_id, internal);
-            effects.push(CoreEffect::SendFrame(queued.frame));
+            effects.push(EngineEffect::SendFrame(queued.frame));
         }
     }
 }

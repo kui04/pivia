@@ -565,6 +565,9 @@ impl WsStateMachine {
             // A half-open socket may never report its close, so the socket is dropped here and
             // its later `Closed` input counts as stale.
             if let Some(active) = self.active.take() {
+                // FIXME(wasm): browser WebSocket.close() only allows 1000 or 3000..=4999 and
+                // throws JS InvalidAccessError for 1001 (GOING_AWAY); normalize in the WASM
+                // adapter or switch to 1000/4000.
                 effects.push(WsEffect::Close {
                     generation: active.generation,
                     code: GOING_AWAY,

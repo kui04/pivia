@@ -16,9 +16,9 @@ impl MonotonicMs {
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct EpochMs(pub i64);
 
-/// Both time domains supplied together when stepping [`crate::core::DriverCore`].
+/// Both time domains supplied together when stepping [`crate::engine::Engine`].
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub struct CoreClock {
+pub struct ClockTime {
     /// Monotonic elapsed time for timers and timeouts.
     pub monotonic_ms: MonotonicMs,
     /// Wall-clock Unix epoch time for persisted metadata.

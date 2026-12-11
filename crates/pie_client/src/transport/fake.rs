@@ -6,21 +6,18 @@
 use std::collections::VecDeque;
 use std::fmt;
 use std::pin::Pin;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
+
+use futures_channel::oneshot;
+use parking_lot::Mutex;
 
 use crate::http::{HttpRequest, HttpResponse};
 use crate::transport::{
     BoxFuture, Clock, HttpTransport, WsConnectFuture, WsConnectRequest, WsConnection, WsEvent,
     WsSink, WsStream, WsTransport,
 };
-use crate::{ClientError, CoreClock, EpochMs, ErrorKind, MonotonicMs};
-
-fn lock_unpoisoned<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-}
+use crate::{ClientError, ClockTime, EpochMs, ErrorKind, MonotonicMs};
 
 fn update_waker(slot: &mut Option<Waker>, waker: &Waker) {
     match slot {
@@ -45,13 +42,15 @@ struct FakeHttpState {
 #[derive(Debug)]
 enum PlannedHttpResponse {
     Immediate(Result<HttpResponse, ClientError>),
-    Pending(Arc<Mutex<PendingHttpState>>),
+    Pending(
+        Arc<Mutex<PendingHttpState>>,
+        oneshot::Receiver<Result<HttpResponse, ClientError>>,
+    ),
 }
 
 struct PendingHttpState {
     request: Option<HttpRequest>,
-    result: Option<Result<HttpResponse, ClientError>>,
-    waker: Option<Waker>,
+    tx: Option<oneshot::Sender<Result<HttpResponse, ClientError>>>,
     cancelled: bool,
 }
 
@@ -59,7 +58,7 @@ impl fmt::Debug for PendingHttpState {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("PendingHttpState")
             .field("request", &self.request)
-            .field("has_result", &self.result.is_some())
+            .field("responded", &self.tx.is_none())
             .field("cancelled", &self.cancelled)
             .finish_non_exhaustive()
     }
@@ -75,55 +74,23 @@ impl FakeHttpResponder {
     /// Returns the [`HttpRequest`] once the caller has polled the corresponding future.
     #[must_use]
     pub fn request(&self) -> Option<HttpRequest> {
-        lock_unpoisoned(&self.state).request.clone()
+        self.state.lock().request.clone()
     }
 
     /// Returns `true` if the caller dropped the in-flight future before it resolved.
     #[must_use]
     pub fn is_cancelled(&self) -> bool {
-        lock_unpoisoned(&self.state).cancelled
+        let state = self.state.lock();
+        state.cancelled || state.tx.as_ref().is_some_and(oneshot::Sender::is_canceled)
     }
 
     /// Completes the deferred HTTP request and wakes any waiting task.
     pub fn respond(&self, result: Result<HttpResponse, ClientError>) {
-        let waker = {
-            let mut state = lock_unpoisoned(&self.state);
-            state.result = Some(result);
-            state.waker.take()
-        };
-        if let Some(waker) = waker {
-            waker.wake();
-        }
-    }
-}
-
-struct PendingHttpFuture {
-    state: Arc<Mutex<PendingHttpState>>,
-    completed: bool,
-}
-
-impl Future for PendingHttpFuture {
-    type Output = Result<HttpResponse, ClientError>;
-
-    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
-        let this = self.get_mut();
-        let mut state = lock_unpoisoned(&this.state);
-        if let Some(result) = state.result.take() {
-            this.completed = true;
-            state.waker = None;
-            return Poll::Ready(result);
-        }
-        update_waker(&mut state.waker, cx.waker());
-        Poll::Pending
-    }
-}
-
-impl Drop for PendingHttpFuture {
-    fn drop(&mut self) {
-        if !self.completed {
-            let mut state = lock_unpoisoned(&self.state);
+        let mut state = self.state.lock();
+        if let Some(tx) = state.tx.take()
+            && tx.send(result).is_err()
+        {
             state.cancelled = true;
-            state.waker = None;
         }
     }
 }
@@ -137,7 +104,8 @@ impl FakeHttpTransport {
 
     /// Enqueues the next response or transport error returned by [`HttpTransport::send`].
     pub fn push_response(&self, response: Result<HttpResponse, ClientError>) {
-        lock_unpoisoned(&self.state)
+        self.state
+            .lock()
             .responses
             .push_back(PlannedHttpResponse::Immediate(response));
     }
@@ -156,28 +124,29 @@ impl FakeHttpTransport {
     /// called.
     #[must_use]
     pub fn push_pending_response(&self) -> FakeHttpResponder {
+        let (tx, rx) = oneshot::channel();
         let pending = Arc::new(Mutex::new(PendingHttpState {
             request: None,
-            result: None,
-            waker: None,
+            tx: Some(tx),
             cancelled: false,
         }));
-        lock_unpoisoned(&self.state)
+        self.state
+            .lock()
             .responses
-            .push_back(PlannedHttpResponse::Pending(Arc::clone(&pending)));
+            .push_back(PlannedHttpResponse::Pending(Arc::clone(&pending), rx));
         FakeHttpResponder { state: pending }
     }
 
     /// Returns a snapshot of all recorded requests so far.
     #[must_use]
     pub fn requests(&self) -> Vec<HttpRequest> {
-        lock_unpoisoned(&self.state).requests.clone()
+        self.state.lock().requests.clone()
     }
 
     /// Drains and returns all recorded requests.
     #[must_use]
     pub fn take_requests(&self) -> Vec<HttpRequest> {
-        std::mem::take(&mut lock_unpoisoned(&self.state).requests)
+        std::mem::take(&mut self.state.lock().requests)
     }
 }
 
@@ -186,19 +155,20 @@ impl HttpTransport for FakeHttpTransport {
         let state = Arc::clone(&self.state);
         Box::pin(async move {
             let planned = {
-                let mut guard = lock_unpoisoned(&state);
+                let mut guard = state.lock();
                 guard.requests.push(request.clone());
                 guard.responses.pop_front()
             };
             match planned {
                 Some(PlannedHttpResponse::Immediate(result)) => result,
-                Some(PlannedHttpResponse::Pending(pending)) => {
-                    lock_unpoisoned(&pending).request = Some(request);
-                    PendingHttpFuture {
-                        state: pending,
-                        completed: false,
-                    }
-                    .await
+                Some(PlannedHttpResponse::Pending(pending, rx)) => {
+                    pending.lock().request = Some(request);
+                    rx.await.unwrap_or_else(|_| {
+                        Err(ClientError::with_message(
+                            ErrorKind::Transport,
+                            "fake HTTP responder dropped",
+                        ))
+                    })
                 }
                 None => Err(ClientError::with_message(
                     ErrorKind::Transport,
@@ -226,14 +196,16 @@ struct FakeWsTransportState {
 enum PlannedConnect {
     Ok(FakeWsHandle),
     Err(ClientError),
-    Pending(Arc<Mutex<PendingConnectState>>),
+    Pending(
+        Arc<Mutex<PendingConnectState>>,
+        oneshot::Receiver<Result<FakeWsHandle, ClientError>>,
+    ),
 }
 
 struct PendingConnectState {
     transport: Arc<Mutex<FakeWsTransportState>>,
     request: Option<WsConnectRequest>,
-    outcome: Option<Result<FakeWsHandle, ClientError>>,
-    waker: Option<Waker>,
+    tx: Option<oneshot::Sender<Result<FakeWsHandle, ClientError>>>,
     cancelled: bool,
 }
 
@@ -241,7 +213,7 @@ impl fmt::Debug for PendingConnectState {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("PendingConnectState")
             .field("request", &self.request)
-            .field("has_outcome", &self.outcome.is_some())
+            .field("resolved", &self.tx.is_none())
             .field("cancelled", &self.cancelled)
             .finish_non_exhaustive()
     }
@@ -257,75 +229,47 @@ impl FakeWsConnectHandle {
     /// Returns the [`WsConnectRequest`] once the caller has polled the connect future.
     #[must_use]
     pub fn request(&self) -> Option<WsConnectRequest> {
-        lock_unpoisoned(&self.state).request.clone()
+        self.state.lock().request.clone()
     }
 
     /// Returns `true` if the caller dropped the in-flight connect future before it resolved.
     #[must_use]
     pub fn is_cancelled(&self) -> bool {
-        lock_unpoisoned(&self.state).cancelled
+        let state = self.state.lock();
+        state.cancelled || state.tx.as_ref().is_some_and(oneshot::Sender::is_canceled)
     }
 
     /// Resolves the deferred handshake successfully and returns the new socket's [`FakeWsHandle`].
     #[must_use]
     pub fn resolve_ok(&self) -> FakeWsHandle {
         let handle = FakeWsHandle::new();
-        let (transport, request, waker) = {
-            let mut state = lock_unpoisoned(&self.state);
-            let request = state.request.clone();
-            state.outcome = Some(Ok(handle.clone()));
-            (Arc::clone(&state.transport), request, state.waker.take())
+        let (transport, request, tx) = {
+            let mut state = self.state.lock();
+            (
+                Arc::clone(&state.transport),
+                state.request.clone(),
+                state.tx.take(),
+            )
         };
         if let Some(request) = request {
             handle.set_request(request);
         }
-        lock_unpoisoned(&transport).connections.push(handle.clone());
-        if let Some(waker) = waker {
-            waker.wake();
+        transport.lock().connections.push(handle.clone());
+        if let Some(tx) = tx
+            && tx.send(Ok(handle.clone())).is_err()
+        {
+            self.state.lock().cancelled = true;
         }
         handle
     }
 
     /// Fails the deferred handshake with `error` and wakes any waiting task.
     pub fn resolve_err(&self, error: ClientError) {
-        let waker = {
-            let mut state = lock_unpoisoned(&self.state);
-            state.outcome = Some(Err(error));
-            state.waker.take()
-        };
-        if let Some(waker) = waker {
-            waker.wake();
-        }
-    }
-}
-
-struct PendingConnectFuture {
-    state: Arc<Mutex<PendingConnectState>>,
-    completed: bool,
-}
-
-impl Future for PendingConnectFuture {
-    type Output = Result<FakeWsHandle, ClientError>;
-
-    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
-        let this = self.get_mut();
-        let mut state = lock_unpoisoned(&this.state);
-        if let Some(outcome) = state.outcome.take() {
-            this.completed = true;
-            state.waker = None;
-            return Poll::Ready(outcome);
-        }
-        update_waker(&mut state.waker, cx.waker());
-        Poll::Pending
-    }
-}
-
-impl Drop for PendingConnectFuture {
-    fn drop(&mut self) {
-        if !self.completed {
-            let mut state = lock_unpoisoned(&self.state);
+        let mut state = self.state.lock();
+        if let Some(tx) = state.tx.take()
+            && tx.send(Err(error)).is_err()
+        {
             state.cancelled = true;
-            state.waker = None;
         }
     }
 }
@@ -339,7 +283,8 @@ impl FakeWsTransport {
 
     /// Scripts the next [`WsTransport::connect`] call to fail with `error`.
     pub fn push_connect_error(&self, error: ClientError) {
-        lock_unpoisoned(&self.state)
+        self.state
+            .lock()
             .planned
             .push_back(PlannedConnect::Err(error));
     }
@@ -348,7 +293,8 @@ impl FakeWsTransport {
     #[must_use]
     pub fn push_connect_ok(&self) -> FakeWsHandle {
         let handle = FakeWsHandle::new();
-        lock_unpoisoned(&self.state)
+        self.state
+            .lock()
             .planned
             .push_back(PlannedConnect::Ok(handle.clone()));
         handle
@@ -358,29 +304,30 @@ impl FakeWsTransport {
     /// returned [`FakeWsConnectHandle`].
     #[must_use]
     pub fn push_connect_pending(&self) -> FakeWsConnectHandle {
+        let (tx, rx) = oneshot::channel();
         let pending = Arc::new(Mutex::new(PendingConnectState {
             transport: Arc::clone(&self.state),
             request: None,
-            outcome: None,
-            waker: None,
+            tx: Some(tx),
             cancelled: false,
         }));
-        lock_unpoisoned(&self.state)
+        self.state
+            .lock()
             .planned
-            .push_back(PlannedConnect::Pending(Arc::clone(&pending)));
+            .push_back(PlannedConnect::Pending(Arc::clone(&pending), rx));
         FakeWsConnectHandle { state: pending }
     }
 
     /// Returns a snapshot of every [`WsConnectRequest`] observed so far.
     #[must_use]
     pub fn connect_requests(&self) -> Vec<WsConnectRequest> {
-        lock_unpoisoned(&self.state).connect_requests.clone()
+        self.state.lock().connect_requests.clone()
     }
 
     /// Returns handles to all connections accepted so far, in connect order.
     #[must_use]
     pub fn connections(&self) -> Vec<FakeWsHandle> {
-        lock_unpoisoned(&self.state).connections.clone()
+        self.state.lock().connections.clone()
     }
 }
 
@@ -392,7 +339,7 @@ impl WsTransport for FakeWsTransport {
         let state = Arc::clone(&self.state);
         Box::pin(async move {
             let planned = {
-                let mut guard = lock_unpoisoned(&state);
+                let mut guard = state.lock();
                 guard.connect_requests.push(request.clone());
                 match guard.planned.pop_front() {
                     Some(PlannedConnect::Err(error)) => Err(error),
@@ -401,7 +348,9 @@ impl WsTransport for FakeWsTransport {
                         guard.connections.push(handle.clone());
                         Ok(EitherConnect::Immediate(handle))
                     }
-                    Some(PlannedConnect::Pending(pending)) => Ok(EitherConnect::Pending(pending)),
+                    Some(PlannedConnect::Pending(pending, rx)) => {
+                        Ok(EitherConnect::Pending(pending, rx))
+                    }
                     None => {
                         let handle = FakeWsHandle::new();
                         handle.set_request(request.clone());
@@ -412,19 +361,16 @@ impl WsTransport for FakeWsTransport {
             }?;
             let handle = match planned {
                 EitherConnect::Immediate(handle) => handle,
-                EitherConnect::Pending(pending) => {
-                    {
-                        let mut guard = lock_unpoisoned(&pending);
-                        guard.request = Some(request.clone());
-                        if let Some(Ok(handle)) = &guard.outcome {
-                            handle.set_request(request);
-                        }
-                    }
-                    PendingConnectFuture {
-                        state: pending,
-                        completed: false,
-                    }
-                    .await?
+                EitherConnect::Pending(pending, rx) => {
+                    pending.lock().request = Some(request.clone());
+                    let handle = rx.await.unwrap_or_else(|_| {
+                        Err(ClientError::with_message(
+                            ErrorKind::Transport,
+                            "fake WS connect handle dropped",
+                        ))
+                    })?;
+                    handle.set_request(request);
+                    handle
                 }
             };
             Ok(WsConnection {
@@ -441,7 +387,10 @@ impl WsTransport for FakeWsTransport {
 
 enum EitherConnect {
     Immediate(FakeWsHandle),
-    Pending(Arc<Mutex<PendingConnectState>>),
+    Pending(
+        Arc<Mutex<PendingConnectState>>,
+        oneshot::Receiver<Result<FakeWsHandle, ClientError>>,
+    ),
 }
 
 /// Test-side handle for driving and inspecting one fake WebSocket connection.
@@ -480,13 +429,13 @@ impl FakeWsHandle {
     }
 
     fn set_request(&self, request: WsConnectRequest) {
-        lock_unpoisoned(&self.inner).request = Some(request);
+        self.inner.lock().request = Some(request);
     }
 
     /// Returns the [`WsConnectRequest`] that opened this socket, if connected yet.
     #[must_use]
     pub fn request(&self) -> Option<WsConnectRequest> {
-        lock_unpoisoned(&self.inner).request.clone()
+        self.inner.lock().request.clone()
     }
 
     /// Delivers a server text frame to the client's [`FakeWsStream`].
@@ -494,7 +443,7 @@ impl FakeWsHandle {
     /// Frames pushed after the socket is already closed are ignored.
     pub fn push_server_text(&self, text: impl Into<String>) {
         let waker = {
-            let mut inner = lock_unpoisoned(&self.inner);
+            let mut inner = self.inner.lock();
             if inner.closed {
                 return;
             }
@@ -509,7 +458,7 @@ impl FakeWsHandle {
     /// Closes the socket from the server side, optionally attaching a diagnostic error.
     pub fn close_from_server(&self, error: Option<ClientError>) {
         let waker = {
-            let mut inner = lock_unpoisoned(&self.inner);
+            let mut inner = self.inner.lock();
             if inner.closed {
                 return;
             }
@@ -525,25 +474,25 @@ impl FakeWsHandle {
     /// Returns a snapshot of all UTF-8 text frames sent by the client.
     #[must_use]
     pub fn sent_frames(&self) -> Vec<String> {
-        lock_unpoisoned(&self.inner).sent_frames.clone()
+        self.inner.lock().sent_frames.clone()
     }
 
     /// Drains and returns all UTF-8 text frames sent by the client.
     #[must_use]
     pub fn take_sent_frames(&self) -> Vec<String> {
-        std::mem::take(&mut lock_unpoisoned(&self.inner).sent_frames)
+        std::mem::take(&mut self.inner.lock().sent_frames)
     }
 
     /// Returns the `(code, reason)` passed to [`WsSink::close`] when the client initiated close.
     #[must_use]
     pub fn client_close(&self) -> Option<(u16, String)> {
-        lock_unpoisoned(&self.inner).client_close.clone()
+        self.inner.lock().client_close.clone()
     }
 
     /// Returns `true` once either side has closed the socket.
     #[must_use]
     pub fn is_closed(&self) -> bool {
-        lock_unpoisoned(&self.inner).closed
+        self.inner.lock().closed
     }
 }
 
@@ -557,7 +506,7 @@ impl WsSink for FakeWsSink {
     fn send(&mut self, text: String) -> BoxFuture<'_, Result<(), ClientError>> {
         let inner = Arc::clone(&self.inner);
         Box::pin(async move {
-            let mut guard = lock_unpoisoned(&inner);
+            let mut guard = inner.lock();
             if guard.closed {
                 Err(ClientError::new(ErrorKind::Disconnected))
             } else {
@@ -571,7 +520,7 @@ impl WsSink for FakeWsSink {
         let inner = Arc::clone(&self.inner);
         Box::pin(async move {
             let waker = {
-                let mut guard = lock_unpoisoned(&inner);
+                let mut guard = inner.lock();
                 if guard.closed {
                     None
                 } else {
@@ -611,7 +560,7 @@ impl Future for FakeWsRecvFuture {
     type Output = WsEvent;
 
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
-        let mut inner = lock_unpoisoned(&self.inner);
+        let mut inner = self.inner.lock();
         if let Some(event) = inner.inbound.pop_front() {
             inner.recv_waker = None;
             return Poll::Ready(event);
@@ -627,7 +576,7 @@ impl Future for FakeWsRecvFuture {
 
 impl Drop for FakeWsRecvFuture {
     fn drop(&mut self) {
-        lock_unpoisoned(&self.inner).recv_waker = None;
+        self.inner.lock().recv_waker = None;
     }
 }
 
@@ -639,7 +588,7 @@ pub struct FakeClock {
 
 #[derive(Default)]
 struct FakeClockState {
-    now: CoreClock,
+    now: ClockTime,
     next_waiter_id: u64,
     waiters: Vec<TimerWaiter>,
 }
@@ -662,7 +611,7 @@ impl fmt::Debug for FakeClockState {
 impl FakeClock {
     /// Creates a fake clock starting at `initial`.
     #[must_use]
-    pub fn new(initial: CoreClock) -> Self {
+    pub fn new(initial: ClockTime) -> Self {
         Self {
             state: Arc::new(Mutex::new(FakeClockState {
                 now: initial,
@@ -676,7 +625,7 @@ impl FakeClock {
     /// `(deadline, registration)` order.
     pub fn advance_ms(&self, delta_ms: u64) {
         let mut ready = {
-            let mut state = lock_unpoisoned(&self.state);
+            let mut state = self.state.lock();
             state.now.monotonic_ms = state.now.monotonic_ms.saturating_add(delta_ms);
             let next_epoch = (i128::from(state.now.epoch_ms.0) + i128::from(delta_ms))
                 .clamp(i128::from(i64::MIN), i128::from(i64::MAX));
@@ -703,24 +652,24 @@ impl FakeClock {
 
     /// Sets the wall-clock epoch timestamp without changing monotonic time.
     pub fn set_epoch_ms(&self, epoch_ms: EpochMs) {
-        lock_unpoisoned(&self.state).now.epoch_ms = epoch_ms;
+        self.state.lock().now.epoch_ms = epoch_ms;
     }
 
     /// Returns the number of currently registered pending `sleep_until` timers.
     #[must_use]
     pub fn pending_timers(&self) -> usize {
-        lock_unpoisoned(&self.state).waiters.len()
+        self.state.lock().waiters.len()
     }
 }
 
 impl Clock for FakeClock {
-    fn now(&self) -> CoreClock {
-        lock_unpoisoned(&self.state).now
+    fn now(&self) -> ClockTime {
+        self.state.lock().now
     }
 
     fn sleep_until(&self, deadline: MonotonicMs) -> BoxFuture<'_, ()> {
         let waiter_id = {
-            let mut state = lock_unpoisoned(&self.state);
+            let mut state = self.state.lock();
             let id = state.next_waiter_id;
             state.next_waiter_id = state.next_waiter_id.wrapping_add(1);
             id
@@ -743,7 +692,7 @@ impl Future for FakeSleepFuture {
     type Output = ();
 
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
-        let mut state = lock_unpoisoned(&self.state);
+        let mut state = self.state.lock();
         if state.now.monotonic_ms >= self.deadline {
             state.waiters.retain(|w| w.id != self.waiter_id);
             return Poll::Ready(());
@@ -763,7 +712,7 @@ impl Future for FakeSleepFuture {
 
 impl Drop for FakeSleepFuture {
     fn drop(&mut self) {
-        let mut state = lock_unpoisoned(&self.state);
+        let mut state = self.state.lock();
         state.waiters.retain(|w| w.id != self.waiter_id);
     }
 }

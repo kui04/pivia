@@ -9,6 +9,10 @@ license.workspace = true
 test-util = []
 
 [dependencies]
+async-channel.workspace = true
+futures-channel.workspace = true
+futures-util.workspace = true
+parking_lot.workspace = true
 pie_protocol.workspace = true
 secrecy.workspace = true
 serde.workspace = true

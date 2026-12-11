@@ -1,15 +1,15 @@
-use pie_client::core::session::SessionReadError;
-use pie_client::core::ws::ConnectionState;
-use pie_client::core::{CoreEffect, CoreInput, CoreRequest, DriverCore};
-use pie_client::{CoreClock, EpochMs, ErrorKind, MonotonicMs};
+use pie_client::engine::session::SessionReadError;
+use pie_client::engine::ws::ConnectionState;
+use pie_client::engine::{Engine, EngineEffect, EngineInput, EngineRequest};
+use pie_client::{ClockTime, EpochMs, ErrorKind, MonotonicMs};
 use pie_protocol::ids::{SessionEntriesVersion, SessionEntryId, SessionId};
 use pie_protocol::pi_sdk::SessionEntry;
 use pie_protocol::session::{SessionEntries, SessionTranscript, SessionTranscriptMode};
 use pie_protocol::ws::{WsErrorCode, WsServerMessage};
 use serde_json::json;
 
-fn clock(t: u64) -> CoreClock {
-    CoreClock {
+fn clock(t: u64) -> ClockTime {
+    ClockTime {
         monotonic_ms: MonotonicMs(t),
         epoch_ms: EpochMs(i64::try_from(t).expect("test timestamp")),
     }
@@ -81,7 +81,7 @@ fn attached_frame(request_id: &str, session_id: &str, ids: &[&str]) -> String {
     .to_string()
 }
 
-fn entry_ids(core: &DriverCore) -> Vec<String> {
+fn entry_ids(core: &Engine) -> Vec<String> {
     core.session()
         .transcript()
         .map_or_else(Vec::new, |transcript| {
@@ -93,11 +93,11 @@ fn entry_ids(core: &DriverCore) -> Vec<String> {
         })
 }
 
-fn sent(effects: &[CoreEffect]) -> Vec<&str> {
+fn sent(effects: &[EngineEffect]) -> Vec<&str> {
     effects
         .iter()
         .filter_map(|effect| match effect {
-            CoreEffect::SendFrame(frame) => Some(frame.as_str()),
+            EngineEffect::SendFrame(frame) => Some(frame.as_str()),
             _ => None,
         })
         .collect()
@@ -105,34 +105,34 @@ fn sent(effects: &[CoreEffect]) -> Vec<&str> {
 
 #[test]
 fn connecting_opens_one_socket_and_reports_the_state() {
-    let mut core = DriverCore::default();
-    let effects = core.step(CoreInput::Connect, clock(0));
+    let mut core = Engine::default();
+    let effects = core.step(EngineInput::Connect, clock(0));
     assert_eq!(
         effects,
         [
-            CoreEffect::ConnectionChanged(ConnectionState::Connecting),
-            CoreEffect::OpenSocket { generation: 0 },
+            EngineEffect::ConnectionChanged(ConnectionState::Connecting),
+            EngineEffect::OpenSocket { generation: 0 },
         ]
     );
     assert_eq!(core.connection(), ConnectionState::Connecting);
 
     // A second connect while connecting changes nothing.
-    assert_eq!(core.step(CoreInput::Connect, clock(1)), []);
+    assert_eq!(core.step(EngineInput::Connect, clock(1)), []);
     assert_eq!(
-        core.step(CoreInput::SocketOpened { generation: 0 }, clock(2)),
-        [CoreEffect::ConnectionChanged(ConnectionState::Open)]
+        core.step(EngineInput::SocketOpened { generation: 0 }, clock(2)),
+        [EngineEffect::ConnectionChanged(ConnectionState::Open)]
     );
 }
 
 #[test]
 fn opening_the_socket_attaches_the_session_the_host_asked_for() {
-    let mut core = DriverCore::default();
-    core.step(CoreInput::Connect, clock(0));
+    let mut core = Engine::default();
+    core.step(EngineInput::Connect, clock(0));
 
     // The intent survives the socket not being open yet.
     assert_eq!(
         core.step(
-            CoreInput::Attach {
+            EngineInput::Attach {
                 session_id: sid("s1"),
                 cached: None,
             },
@@ -142,12 +142,12 @@ fn opening_the_socket_attaches_the_session_the_host_asked_for() {
     );
     assert_eq!(core.attached(), Some(&sid("s1")));
 
-    let effects = core.step(CoreInput::SocketOpened { generation: 0 }, clock(2));
+    let effects = core.step(EngineInput::SocketOpened { generation: 0 }, clock(2));
     assert_eq!(
         effects,
         [
-            CoreEffect::ConnectionChanged(ConnectionState::Open),
-            CoreEffect::SendFrame(
+            EngineEffect::ConnectionChanged(ConnectionState::Open),
+            EngineEffect::SendFrame(
                 r#"{"type":"session:attach","requestId":"req-1","sessionId":"s1"}"#.to_owned(),
             ),
         ]
@@ -156,19 +156,19 @@ fn opening_the_socket_attaches_the_session_the_host_asked_for() {
 
 #[test]
 fn attached_reply_fills_transcript_emits_snapshot_and_reconnect_resumes() {
-    let mut core = DriverCore::default();
-    core.step(CoreInput::Connect, clock(0));
+    let mut core = Engine::default();
+    core.step(EngineInput::Connect, clock(0));
     core.step(
-        CoreInput::Attach {
+        EngineInput::Attach {
             session_id: sid("s1"),
             cached: None,
         },
         clock(1),
     );
-    core.step(CoreInput::SocketOpened { generation: 0 }, clock(2));
+    core.step(EngineInput::SocketOpened { generation: 0 }, clock(2));
 
     let effects = core.step(
-        CoreInput::SocketFrame {
+        EngineInput::SocketFrame {
             generation: 0,
             text: attached_frame("req-1", "s1", &["e1", "e2"]),
         },
@@ -176,32 +176,34 @@ fn attached_reply_fills_transcript_emits_snapshot_and_reconnect_resumes() {
     );
     assert!(
         effects.iter().any(
-            |e| matches!(e, CoreEffect::SessionSnapshot(meta) if meta.session_id == sid("s1"))
+            |e| matches!(e, EngineEffect::SessionSnapshot(meta) if meta.session_id == sid("s1"))
         )
     );
-    assert!(effects.contains(&CoreEffect::TranscriptChanged));
+    assert!(effects.contains(&EngineEffect::TranscriptChanged));
     // Internal attach replies must not leak to caller `Respond`.
     assert!(
         !effects
             .iter()
-            .any(|e| matches!(e, CoreEffect::Respond { .. }))
+            .any(|e| matches!(e, EngineEffect::Respond { .. }))
     );
     assert_eq!(entry_ids(&core), ["e1", "e2"]);
 
     // The socket drops and reconnects from the cached cursor.
-    let effects = core.step(CoreInput::SocketClosed { generation: 0 }, clock(4));
+    let effects = core.step(EngineInput::SocketClosed { generation: 0 }, clock(4));
     assert_eq!(
         effects,
-        [CoreEffect::ConnectionChanged(ConnectionState::Reconnecting)]
+        [EngineEffect::ConnectionChanged(
+            ConnectionState::Reconnecting
+        )]
     );
     assert_eq!(
-        core.step(CoreInput::Tick, clock(504)),
+        core.step(EngineInput::Tick, clock(504)),
         [
-            CoreEffect::ConnectionChanged(ConnectionState::Connecting),
-            CoreEffect::OpenSocket { generation: 1 },
+            EngineEffect::ConnectionChanged(ConnectionState::Connecting),
+            EngineEffect::OpenSocket { generation: 1 },
         ]
     );
-    let effects = core.step(CoreInput::SocketOpened { generation: 1 }, clock(505));
+    let effects = core.step(EngineInput::SocketOpened { generation: 1 }, clock(505));
     assert_eq!(
         sent(&effects),
         [
@@ -212,18 +214,18 @@ fn attached_reply_fills_transcript_emits_snapshot_and_reconnect_resumes() {
 
 #[test]
 fn switching_sessions_detaches_old_resets_transcript_and_filters_stale_pushes() {
-    let mut core = DriverCore::default();
-    core.step(CoreInput::Connect, clock(0));
-    core.step(CoreInput::SocketOpened { generation: 0 }, clock(1));
+    let mut core = Engine::default();
+    core.step(EngineInput::Connect, clock(0));
+    core.step(EngineInput::SocketOpened { generation: 0 }, clock(1));
     core.step(
-        CoreInput::Attach {
+        EngineInput::Attach {
             session_id: sid("s1"),
             cached: None,
         },
         clock(2),
     );
     core.step(
-        CoreInput::SocketFrame {
+        EngineInput::SocketFrame {
             generation: 0,
             text: attached_frame("req-1", "s1", &["e1"]),
         },
@@ -233,7 +235,7 @@ fn switching_sessions_detaches_old_resets_transcript_and_filters_stale_pushes() 
 
     // Switching to s2 detaches s1, resets transcript, and attaches s2.
     let effects = core.step(
-        CoreInput::Attach {
+        EngineInput::Attach {
             session_id: sid("s2"),
             cached: None,
         },
@@ -241,7 +243,7 @@ fn switching_sessions_detaches_old_resets_transcript_and_filters_stale_pushes() 
     );
     assert_eq!(core.attached(), Some(&sid("s2")));
     assert_eq!(entry_ids(&core), Vec::<String>::new());
-    assert!(effects.contains(&CoreEffect::TranscriptChanged));
+    assert!(effects.contains(&EngineEffect::TranscriptChanged));
     assert_eq!(
         sent(&effects),
         [
@@ -253,7 +255,7 @@ fn switching_sessions_detaches_old_resets_transcript_and_filters_stale_pushes() 
     // Pushes for s1 are dropped while attached to s2.
     assert_eq!(
         core.step(
-            CoreInput::SocketFrame {
+            EngineInput::SocketFrame {
                 generation: 0,
                 text: snapshot_frame("s1", &["stale"]),
             },
@@ -263,7 +265,7 @@ fn switching_sessions_detaches_old_resets_transcript_and_filters_stale_pushes() 
     );
     assert_eq!(
         core.step(
-            CoreInput::SocketFrame {
+            EngineInput::SocketFrame {
                 generation: 0,
                 text: json!({
                     "type": "session:ui-request",
@@ -280,7 +282,7 @@ fn switching_sessions_detaches_old_resets_transcript_and_filters_stale_pushes() 
     // Stale TranscriptRead for s1 is ignored without emitting TranscriptChanged.
     assert_eq!(
         core.step(
-            CoreInput::TranscriptRead {
+            EngineInput::TranscriptRead {
                 session_id: sid("s1"),
                 generation: 1,
                 result: Err(SessionReadError::NotAttached),
@@ -293,13 +295,13 @@ fn switching_sessions_detaches_old_resets_transcript_and_filters_stale_pushes() 
 
 #[test]
 fn caller_requests_answer_once_and_session_created_updates_attached_session() {
-    let mut core = DriverCore::default();
-    core.step(CoreInput::Connect, clock(0));
-    core.step(CoreInput::SocketOpened { generation: 0 }, clock(1));
+    let mut core = Engine::default();
+    core.step(EngineInput::Connect, clock(0));
+    core.step(EngineInput::SocketOpened { generation: 0 }, clock(1));
 
     let queued = core
         .request(
-            CoreRequest::Create {
+            EngineRequest::Create {
                 cwd: "/home/user".to_owned(),
             },
             MonotonicMs(2),
@@ -308,7 +310,7 @@ fn caller_requests_answer_once_and_session_created_updates_attached_session() {
     assert_eq!(queued.request_id.as_str(), "req-1");
 
     let effects = core.step(
-        CoreInput::SocketFrame {
+        EngineInput::SocketFrame {
             generation: 0,
             text: json!({
                 "type": "session:created",
@@ -324,22 +326,22 @@ fn caller_requests_answer_once_and_session_created_updates_attached_session() {
     assert!(
         effects
             .iter()
-            .any(|e| matches!(e, CoreEffect::Respond { request_id, result: Ok(_) } if request_id.as_str() == "req-1"))
+            .any(|e| matches!(e, EngineEffect::Respond { request_id, result: Ok(_) } if request_id.as_str() == "req-1"))
     );
     assert!(
         !effects
             .iter()
-            .any(|e| matches!(e, CoreEffect::Notification(_)))
+            .any(|e| matches!(e, EngineEffect::Notification(_)))
     );
 }
 
 #[test]
 fn internal_attach_not_found_clears_intent_and_emits_attach_failed() {
-    let mut core = DriverCore::default();
-    core.step(CoreInput::Connect, clock(0));
-    core.step(CoreInput::SocketOpened { generation: 0 }, clock(1));
+    let mut core = Engine::default();
+    core.step(EngineInput::Connect, clock(0));
+    core.step(EngineInput::SocketOpened { generation: 0 }, clock(1));
     core.step(
-        CoreInput::Attach {
+        EngineInput::Attach {
             session_id: sid("missing"),
             cached: None,
         },
@@ -347,7 +349,7 @@ fn internal_attach_not_found_clears_intent_and_emits_attach_failed() {
     );
 
     let effects = core.step(
-        CoreInput::SocketFrame {
+        EngineInput::SocketFrame {
             generation: 0,
             text: json!({
                 "type": "ws:error",
@@ -362,7 +364,7 @@ fn internal_attach_not_found_clears_intent_and_emits_attach_failed() {
     assert_eq!(core.attached(), None);
     assert!(matches!(
         effects.as_slice(),
-        [CoreEffect::AttachFailed { session_id, error }]
+        [EngineEffect::AttachFailed { session_id, error }]
             if session_id == &sid("missing")
                 && error.kind() == &ErrorKind::WsError { code: WsErrorCode::NotFound }
     ));
@@ -370,18 +372,18 @@ fn internal_attach_not_found_clears_intent_and_emits_attach_failed() {
 
 #[test]
 fn session_replaced_and_session_closed_update_attachment_state() {
-    let mut core = DriverCore::default();
-    core.step(CoreInput::Connect, clock(0));
-    core.step(CoreInput::SocketOpened { generation: 0 }, clock(1));
+    let mut core = Engine::default();
+    core.step(EngineInput::Connect, clock(0));
+    core.step(EngineInput::SocketOpened { generation: 0 }, clock(1));
     core.step(
-        CoreInput::Attach {
+        EngineInput::Attach {
             session_id: sid("s1"),
             cached: None,
         },
         clock(2),
     );
     core.step(
-        CoreInput::SocketFrame {
+        EngineInput::SocketFrame {
             generation: 0,
             text: attached_frame("req-1", "s1", &["e1"]),
         },
@@ -389,7 +391,7 @@ fn session_replaced_and_session_closed_update_attachment_state() {
     );
 
     let effects = core.step(
-        CoreInput::SocketFrame {
+        EngineInput::SocketFrame {
             generation: 0,
             text: json!({
                 "type": "session:replaced",
@@ -402,10 +404,10 @@ fn session_replaced_and_session_closed_update_attachment_state() {
     );
     assert_eq!(core.attached(), Some(&sid("s2")));
     assert_eq!(entry_ids(&core), Vec::<String>::new());
-    assert!(effects.contains(&CoreEffect::TranscriptChanged));
+    assert!(effects.contains(&EngineEffect::TranscriptChanged));
 
     let effects = core.step(
-        CoreInput::SocketFrame {
+        EngineInput::SocketFrame {
             generation: 0,
             text: json!({
                 "type": "session:closed",
@@ -419,18 +421,18 @@ fn session_replaced_and_session_closed_update_attachment_state() {
     assert_eq!(core.attached(), None);
     assert!(effects.iter().any(|e| matches!(
         e,
-        CoreEffect::Notification(msg) if matches!(msg.as_ref(), WsServerMessage::SessionClosed { .. })
+        EngineEffect::Notification(msg) if matches!(msg.as_ref(), WsServerMessage::SessionClosed { .. })
     )));
 }
 
 #[test]
 fn a_catalog_snapshot_frame_replaces_the_rows() {
-    let mut core = DriverCore::default();
-    core.step(CoreInput::Connect, clock(0));
-    core.step(CoreInput::SocketOpened { generation: 0 }, clock(1));
+    let mut core = Engine::default();
+    core.step(EngineInput::Connect, clock(0));
+    core.step(EngineInput::SocketOpened { generation: 0 }, clock(1));
 
     let effects = core.step(
-        CoreInput::SocketFrame {
+        EngineInput::SocketFrame {
             generation: 0,
             text: json!({
                 "type": "catalog:snapshot",
@@ -451,26 +453,26 @@ fn a_catalog_snapshot_frame_replaces_the_rows() {
         },
         clock(2),
     );
-    assert_eq!(effects, [CoreEffect::CatalogChanged]);
+    assert_eq!(effects, [EngineEffect::CatalogChanged]);
     assert_eq!(core.catalog().updated_at_ms(), Some(EpochMs(7)));
     assert_eq!(core.catalog().sessions().len(), 1);
 }
 
 #[test]
 fn a_ui_request_frame_for_the_attached_session_is_a_notification() {
-    let mut core = DriverCore::default();
-    core.step(CoreInput::Connect, clock(0));
+    let mut core = Engine::default();
+    core.step(EngineInput::Connect, clock(0));
     core.step(
-        CoreInput::Attach {
+        EngineInput::Attach {
             session_id: sid("s1"),
             cached: None,
         },
         clock(0),
     );
-    core.step(CoreInput::SocketOpened { generation: 0 }, clock(1));
+    core.step(EngineInput::SocketOpened { generation: 0 }, clock(1));
 
     let effects = core.step(
-        CoreInput::SocketFrame {
+        EngineInput::SocketFrame {
             generation: 0,
             text: json!({
                 "type": "session:ui-request",
@@ -483,35 +485,35 @@ fn a_ui_request_frame_for_the_attached_session_is_a_notification() {
     );
     assert!(matches!(
         effects.as_slice(),
-        [CoreEffect::Notification(message)]
+        [EngineEffect::Notification(message)]
             if matches!(message.as_ref(), WsServerMessage::SessionUiRequest { .. })
     ));
 }
 
 #[test]
 fn the_disconnect_closes_the_socket_and_keeps_attach_intent() {
-    let mut core = DriverCore::default();
-    core.step(CoreInput::Connect, clock(0));
+    let mut core = Engine::default();
+    core.step(EngineInput::Connect, clock(0));
     core.step(
-        CoreInput::Attach {
+        EngineInput::Attach {
             session_id: sid("s1"),
             cached: None,
         },
         clock(1),
     );
-    core.step(CoreInput::SocketOpened { generation: 0 }, clock(2));
+    core.step(EngineInput::SocketOpened { generation: 0 }, clock(2));
 
-    let effects = core.step(CoreInput::Disconnect, clock(3));
-    assert!(effects.contains(&CoreEffect::CloseSocket {
+    let effects = core.step(EngineInput::Disconnect, clock(3));
+    assert!(effects.contains(&EngineEffect::CloseSocket {
         generation: 0,
         code: 1000,
         reason: "Client disconnected",
     }));
-    assert!(effects.contains(&CoreEffect::ConnectionChanged(ConnectionState::Closed)));
+    assert!(effects.contains(&EngineEffect::ConnectionChanged(ConnectionState::Closed)));
     assert!(
         !effects
             .iter()
-            .any(|e| matches!(e, CoreEffect::Respond { .. }))
+            .any(|e| matches!(e, EngineEffect::Respond { .. }))
     );
     assert_eq!(core.connection(), ConnectionState::Closed);
     assert_eq!(core.attached(), Some(&sid("s1")));

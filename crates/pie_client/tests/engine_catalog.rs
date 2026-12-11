@@ -1,5 +1,5 @@
 use pie_client::EpochMs;
-use pie_client::core::catalog::CatalogState;
+use pie_client::engine::catalog::CatalogState;
 use pie_protocol::ids::SessionId;
 use pie_protocol::workspace::{CatalogSnapshot, SessionRuntimeState, SessionSummary};
 

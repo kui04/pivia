@@ -35,6 +35,10 @@ gpui = "0.3.0"
 gpui_platform = { version = "0.3.0", default-features = false }
 
 # client host parsing and errors
+async-channel = "2.5.0"
+futures-channel = { version = "0.3.34", default-features = false, features = ["alloc"] }
+futures-util = { version = "0.3.34", default-features = false, features = ["alloc"] }
+parking_lot = "0.12.5"
 secrecy = "0.10.3"
 thiserror = "2.0.21"
 tracing = "0.1.44"

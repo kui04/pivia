@@ -10,7 +10,7 @@ use pie_client::transport::fake::{FakeClock, FakeHttpTransport, FakeWsTransport}
 use pie_client::transport::{
     Clock, HttpTransport, WsConnectRequest, WsConnection, WsEvent, WsSink, WsStream, WsTransport,
 };
-use pie_client::{AuthToken, ClientError, CoreClock, EpochMs, ErrorKind, HostAddr, MonotonicMs};
+use pie_client::{AuthToken, ClientError, ClockTime, EpochMs, ErrorKind, HostAddr, MonotonicMs};
 use pie_protocol::{WS_AUTH_TOKEN_PROTOCOL_PREFIX, WS_SUBPROTOCOL};
 
 #[derive(Default)]
@@ -260,7 +260,7 @@ fn fake_ws_transport_supports_pending_handshakes_and_server_close() {
 
 #[test]
 fn fake_clock_advances_time_wakes_due_timers_and_saturates_cleanly() {
-    let clock = Arc::new(FakeClock::new(CoreClock {
+    let clock = Arc::new(FakeClock::new(ClockTime {
         monotonic_ms: MonotonicMs(1_000),
         epoch_ms: EpochMs(1_700_000_000_000),
     }));
@@ -401,8 +401,8 @@ fn transport_traits_allow_non_send_rc_implementations_on_wasm32() {
     }
 
     impl Clock for LocalTransport {
-        fn now(&self) -> CoreClock {
-            CoreClock::default()
+        fn now(&self) -> ClockTime {
+            ClockTime::default()
         }
 
         fn sleep_until(&self, _deadline: MonotonicMs) -> BoxFuture<'_, ()> {

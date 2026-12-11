@@ -3,18 +3,18 @@
 #[doc(inline)]
 pub use auth::{AuthToken, InvalidAuthToken};
 #[doc(inline)]
-pub use client::{ClientEvent, PieClient, PieClientBuilder, PieDriver};
+pub use client::{ClientEvent, ClientEvents, PieClient, PieClientBuilder, PieDriver};
 #[doc(inline)]
 pub use error::{ClientError, ErrorKind};
 #[doc(inline)]
 pub use host::{HostAddr, HostError};
 #[doc(inline)]
-pub use time::{CoreClock, EpochMs, MonotonicMs};
+pub use time::{ClockTime, EpochMs, MonotonicMs};
 
 mod auth;
 pub mod cache;
 mod client;
-pub mod core;
+pub mod engine;
 mod error;
 mod host;
 pub mod http;

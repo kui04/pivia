@@ -16,7 +16,7 @@ use std::sync::Arc;
 use pie_protocol::{WS_AUTH_TOKEN_PROTOCOL_PREFIX, WS_SUBPROTOCOL};
 
 use crate::http::{HttpRequest, HttpResponse};
-use crate::{AuthToken, ClientError, CoreClock, HostAddr, MonotonicMs};
+use crate::{AuthToken, ClientError, ClockTime, HostAddr, MonotonicMs};
 
 /// Platform-conditional `Send` marker (`Send` on native targets, unrestricted on `wasm32`).
 #[cfg(not(target_arch = "wasm32"))]
@@ -212,7 +212,7 @@ impl<T: WsTransport + ?Sized> WsTransport for Rc<T> {
 /// Platform-agnostic clock supplying monotonic/wall timestamps and timer wakeups.
 pub trait Clock: MaybeSend + MaybeSync {
     /// Returns the current monotonic and wall-clock timestamps.
-    fn now(&self) -> CoreClock;
+    fn now(&self) -> ClockTime;
 
     /// Resolves once [`Clock::now`]'s `monotonic_ms` reaches or exceeds `deadline`.
     ///
@@ -223,7 +223,7 @@ pub trait Clock: MaybeSend + MaybeSync {
 }
 
 impl<T: Clock + ?Sized> Clock for Arc<T> {
-    fn now(&self) -> CoreClock {
+    fn now(&self) -> ClockTime {
         (**self).now()
     }
 
@@ -234,7 +234,7 @@ impl<T: Clock + ?Sized> Clock for Arc<T> {
 
 #[cfg(target_arch = "wasm32")]
 impl<T: Clock + ?Sized> Clock for Rc<T> {
-    fn now(&self) -> CoreClock {
+    fn now(&self) -> ClockTime {
         (**self).now()
     }
 

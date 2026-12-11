@@ -1,6 +1,6 @@
 use std::num::NonZeroU64;
 
-use pie_client::core::ws::{
+use pie_client::engine::ws::{
     ConnectionState, HEARTBEAT_FRAME, WsConfig, WsEffect, WsInput, WsRequest, WsStateMachine,
 };
 use pie_client::{ClientError, ErrorKind, MonotonicMs};

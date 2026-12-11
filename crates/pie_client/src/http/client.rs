@@ -1,12 +1,9 @@
 //! Async semantic HTTP client over [`HttpTransport`] and the sans-IO endpoint codecs.
 
 use std::fmt;
-#[cfg(target_arch = "wasm32")]
-use std::rc::Rc as Shared;
-#[cfg(not(target_arch = "wasm32"))]
-use std::sync::Arc as Shared;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::Arc;
 
+use parking_lot::Mutex;
 use pie_protocol::auth::{
     AuthLoginRequest, AuthLoginResponse, AuthLogoutResponse, AuthStatusResponse,
 };
@@ -32,21 +29,6 @@ type UnauthorizedHook = Box<dyn Fn() + Send + Sync + 'static>;
 
 #[cfg(target_arch = "wasm32")]
 type UnauthorizedHook = Box<dyn Fn() + 'static>;
-
-fn lock_unpoisoned<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
-/// Compares two optional bearer tokens by their secret bytes.
-fn tokens_equal(left: Option<&AuthToken>, right: Option<&AuthToken>) -> bool {
-    match (left, right) {
-        (None, None) => true,
-        (Some(a), Some(b)) => a.expose_secret().as_bytes() == b.expose_secret().as_bytes(),
-        _ => false,
-    }
-}
 
 #[derive(Default)]
 struct ActiveTarget {
@@ -116,7 +98,7 @@ impl<T> HttpClientBuilder<T> {
     #[must_use]
     pub fn build(self) -> HttpClient<T> {
         HttpClient {
-            inner: Shared::new(HttpClientInner {
+            inner: Arc::new(HttpClientInner {
                 transport: self.transport,
                 target: Mutex::new(ActiveTarget {
                     host: self.host,
@@ -135,20 +117,20 @@ impl<T> HttpClientBuilder<T> {
 /// `401` unauthorized hook. Active-target methods snapshot `(host, token)` when their returned
 /// future is first polled.
 pub struct HttpClient<T> {
-    inner: Shared<HttpClientInner<T>>,
+    inner: Arc<HttpClientInner<T>>,
 }
 
 impl<T> Clone for HttpClient<T> {
     fn clone(&self) -> Self {
         Self {
-            inner: Shared::clone(&self.inner),
+            inner: Arc::clone(&self.inner),
         }
     }
 }
 
 impl<T> fmt::Debug for HttpClient<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let target = lock_unpoisoned(&self.inner.target);
+        let target = self.inner.target.lock();
         f.debug_struct("HttpClient")
             .field("host", &target.host)
             .field("token", &target.token)
@@ -368,14 +350,16 @@ impl<T: HttpTransport> HttpClient<T> {
     }
 
     fn active_host(&self) -> Result<HostAddr, ClientError> {
-        lock_unpoisoned(&self.inner.target)
+        self.inner
+            .target
+            .lock()
             .host
             .clone()
             .ok_or_else(|| ClientError::new(ErrorKind::NoHost))
     }
 
     fn active_target(&self) -> Result<(HostAddr, Option<AuthToken>), ClientError> {
-        let target = lock_unpoisoned(&self.inner.target);
+        let target = self.inner.target.lock();
         let host = target
             .host
             .clone()
@@ -394,12 +378,12 @@ impl<T> HttpClient<T> {
     /// Returns the currently configured active host, if any.
     #[must_use]
     pub fn host(&self) -> Option<HostAddr> {
-        lock_unpoisoned(&self.inner.target).host.clone()
+        self.inner.target.lock().host.clone()
     }
 
     /// Updates or clears the active host used by subsequent requests.
     pub fn set_host(&self, host: Option<HostAddr>) {
-        let mut target = lock_unpoisoned(&self.inner.target);
+        let mut target = self.inner.target.lock();
         target.host = host;
         target.unauthorized_notified = false;
     }
@@ -407,12 +391,12 @@ impl<T> HttpClient<T> {
     /// Returns the currently configured active bearer token, if any.
     #[must_use]
     pub fn token(&self) -> Option<AuthToken> {
-        lock_unpoisoned(&self.inner.target).token.clone()
+        self.inner.target.lock().token.clone()
     }
 
     /// Rotates or clears the active bearer token used by subsequent protected requests.
     pub fn set_token(&self, token: Option<AuthToken>) {
-        let mut target = lock_unpoisoned(&self.inner.target);
+        let mut target = self.inner.target.lock();
         target.token = token;
         target.unauthorized_notified = false;
     }
@@ -420,7 +404,7 @@ impl<T> HttpClient<T> {
     /// Atomically snapshots both the active host and active bearer token.
     #[must_use]
     pub fn target(&self) -> (Option<HostAddr>, Option<AuthToken>) {
-        let target = lock_unpoisoned(&self.inner.target);
+        let target = self.inner.target.lock();
         (target.host.clone(), target.token.clone())
     }
 
@@ -429,7 +413,7 @@ impl<T> HttpClient<T> {
     /// Prefer this over separate [`Self::set_host`] and [`Self::set_token`] calls when switching
     /// servers so concurrent requests never pair the new host with the previous host's token.
     pub fn set_target(&self, host: Option<HostAddr>, token: Option<AuthToken>) {
-        let mut target = lock_unpoisoned(&self.inner.target);
+        let mut target = self.inner.target.lock();
         target.host = host;
         target.token = token;
         target.unauthorized_notified = false;
@@ -447,10 +431,10 @@ impl<T> HttpClient<T> {
         used_token: Option<&AuthToken>,
     ) -> bool {
         let should_notify = {
-            let mut target = lock_unpoisoned(&self.inner.target);
+            let mut target = self.inner.target.lock();
             if !target.unauthorized_notified
                 && target.host.as_ref() == Some(used_host)
-                && tokens_equal(target.token.as_ref(), used_token)
+                && AuthToken::opt_secret_eq(target.token.as_ref(), used_token)
             {
                 target.unauthorized_notified = true;
                 true
@@ -462,28 +446,5 @@ impl<T> HttpClient<T> {
             hook();
         }
         should_notify
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::tokens_equal;
-    use crate::AuthToken;
-
-    #[test]
-    fn tokens_equal_handles_none_different_lengths_and_byte_diffs() {
-        let short = AuthToken::parse("tok").expect("valid");
-        let base = AuthToken::parse("tok_123").expect("valid");
-        let same = AuthToken::parse("tok_123").expect("valid");
-        let diff_byte = AuthToken::parse("tok_124").expect("valid");
-        let longer = AuthToken::parse("tok_1234").expect("valid");
-
-        assert!(tokens_equal(None, None));
-        assert!(!tokens_equal(Some(&base), None));
-        assert!(!tokens_equal(None, Some(&base)));
-        assert!(tokens_equal(Some(&base), Some(&same)));
-        assert!(!tokens_equal(Some(&base), Some(&diff_byte)));
-        assert!(!tokens_equal(Some(&base), Some(&short)));
-        assert!(!tokens_equal(Some(&base), Some(&longer)));
     }
 }

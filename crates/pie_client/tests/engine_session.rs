@@ -1,5 +1,5 @@
 use pie_client::EpochMs;
-use pie_client::core::session::{
+use pie_client::engine::session::{
     Fetching, STAGED_ENTRY_LIMIT, SessionEffect, SessionInput, SessionReadError,
     SessionStateMachine, TranscriptSyncState,
 };
