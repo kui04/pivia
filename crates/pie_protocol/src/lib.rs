@@ -20,6 +20,9 @@ pub use serde_helpers::BoolLiteral;
 /// WebSocket subprotocol selected during the handshake.
 pub const WS_SUBPROTOCOL: &str = "pie.v1";
 
+/// Path of the multiplexed WebSocket endpoint under the HTTP base URL.
+pub const WS_PATH: &str = "/ws";
+
 /// Prefix under which a session token travels in `Sec-WebSocket-Protocol`.
 pub const WS_AUTH_TOKEN_PROTOCOL_PREFIX: &str = "pie.token.";
 

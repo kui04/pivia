@@ -83,6 +83,18 @@ impl SessionEntry {
     pub fn id(&self) -> Option<&str> {
         self.as_value().get("id")?.as_str()
     }
+
+    /// Id of the entry this one follows in the session tree, or `None` when absent.
+    #[must_use]
+    pub fn parent_id(&self) -> Option<&str> {
+        self.as_value().get("parentId")?.as_str()
+    }
+
+    /// Entry timestamp as the SDK serialized it, or `None` when absent.
+    #[must_use]
+    pub fn timestamp(&self) -> Option<&str> {
+        self.as_value().get("timestamp")?.as_str()
+    }
 }
 
 impl SessionEvent {
