@@ -25,13 +25,6 @@ version = "0.1.0"
 license = "MIT"
 
 [workspace.dependencies]
-# internal crates
-pie_protocol = { path = "crates/pie_protocol" }
-pie_client = { path = "crates/pie_client" }
-pie_local_server = { path = "crates/pie_local_server" }
-pie_ui = { path = "crates/pie_ui" }
-pie_app = { path = "crates/pie_app" }
-
 # GPUI 0.3.0; only the two shells may depend on gpui_platform
 gpui = "0.3.0"
 gpui_platform = { version = "0.3.0", default-features = false }

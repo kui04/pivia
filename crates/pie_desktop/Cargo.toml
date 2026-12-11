@@ -6,12 +6,11 @@ license.workspace = true
 
 [dependencies]
 gpui.workspace = true
-gpui_platform = { workspace = true, features = ["font-kit", "wayland", "x11"] }
-pie_app.workspace = true
-pie_client.workspace = true
-pie_local_server.workspace = true
-pie_protocol.workspace = true
-pie_ui.workspace = true
+gpui_platform = { workspace = true, features = ["font-kit"] }
+
+# gpui_platform opens a window through Wayland or X11 on Linux only.
+[target.'cfg(target_os = "linux")'.dependencies]
+gpui_platform = { workspace = true, features = ["wayland", "x11"] }
 
 [lints]
 workspace = true

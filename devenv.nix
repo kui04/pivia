@@ -163,5 +163,11 @@ in
         pnpm typecheck
         pnpm lint
         pnpm test
+
+        # pie_web needs the wasm target, so host commands exclude it.
+        cargo check --workspace --exclude pie_web
+        cargo check -p pie_protocol --target wasm32-unknown-unknown
+        cargo check -p pie_web --target wasm32-unknown-unknown
+        cargo test --workspace --exclude pie_web
     '';
 }

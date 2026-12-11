@@ -20,10 +20,16 @@
 - `packages/server`: log through `createLogger` (pino) in `packages/server/src/logger.ts`; it writes to `stderr`, pretty-prints on a terminal, and leaves `stdout` free for a CLI.
 - `packages/web`: log through `Logger` (consola) in `packages/web/src/core/logger.ts`.
 
+## Rust workspace
+
+- `pie_web` builds only for `wasm32-unknown-unknown`; keep it out of host commands with `--exclude pie_web`.
+- The gates are `cargo check --workspace --exclude pie_web`, `cargo check -p pie_protocol --target wasm32-unknown-unknown`, `cargo check -p pie_web --target wasm32-unknown-unknown`, and `cargo test --workspace --exclude pie_web`.
+
 ## Checks
 
 - Run `prek run -a` before handing work back (runs `clippy`, `clippy-wasm`, `deadnix`, `eslint`, `nixfmt`, `prettier`, `rustfmt`, and `statix`).
 - `clippy-wasm` checks `pie_protocol` and `pie_web` on `wasm32-unknown-unknown`; one cargo invocation targets one platform, so the native `clippy` hook cannot cover the wasm shell.
+- `devenv test` runs the TypeScript checks plus the dual-target cargo gates from `enterTest`.
 
 ## Commits and Docs
 
