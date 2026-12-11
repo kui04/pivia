@@ -6,7 +6,7 @@ use thiserror::Error;
 /// Error produced when a token leaves the accepted alphabet.
 ///
 /// The web client drops such a stored token silently; the message serves diagnostics only.
-#[derive(Debug, Error, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Error, Eq, PartialEq)]
 #[error("auth token must be non-empty and use only base64url characters")]
 pub struct InvalidAuthToken;
 

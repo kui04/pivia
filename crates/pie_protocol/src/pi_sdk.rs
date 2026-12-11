@@ -77,58 +77,63 @@ opaque_payload!(
     SessionUiDialogRequest
 );
 
+/// Reads a non-empty string field from `value`.
+fn non_empty_str<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
+    value.get(key)?.as_str().filter(|text| !text.is_empty())
+}
+
 impl SessionEntry {
-    /// Entry id, or `None` when the payload carries none.
+    /// Entry id, or `None` when absent or empty.
     #[must_use]
     pub fn id(&self) -> Option<&str> {
-        self.as_value().get("id")?.as_str()
+        non_empty_str(self.as_value(), "id")
     }
 
-    /// Id of the entry this one follows in the session tree, or `None` when absent.
+    /// Id of the entry this one follows in the session tree, or `None` when absent or empty.
     #[must_use]
     pub fn parent_id(&self) -> Option<&str> {
-        self.as_value().get("parentId")?.as_str()
+        non_empty_str(self.as_value(), "parentId")
     }
 
-    /// Entry timestamp as the SDK serialized it, or `None` when absent.
+    /// Entry timestamp as the SDK serialized it, or `None` when absent or empty.
     #[must_use]
     pub fn timestamp(&self) -> Option<&str> {
-        self.as_value().get("timestamp")?.as_str()
+        non_empty_str(self.as_value(), "timestamp")
     }
 }
 
 impl SessionEvent {
-    /// Event type tag, or `None` when the payload carries none.
+    /// Event type tag, or `None` when absent or empty.
     #[must_use]
     pub fn event_type(&self) -> Option<&str> {
-        self.as_value().get("type")?.as_str()
+        non_empty_str(self.as_value(), "type")
     }
 }
 
 impl SessionUiDialogRequest {
-    /// Dialog id, or `None` when the payload carries none.
+    /// Dialog id, or `None` when absent or empty.
     #[must_use]
     pub fn id(&self) -> Option<&str> {
-        self.as_value().get("id")?.as_str()
+        non_empty_str(self.as_value(), "id")
     }
 
-    /// Dialog method, or `None` when the payload carries none.
+    /// Dialog method, or `None` when absent or empty.
     #[must_use]
     pub fn method(&self) -> Option<&str> {
-        self.as_value().get("method")?.as_str()
+        non_empty_str(self.as_value(), "method")
     }
 }
 
 impl SessionUiRequest {
-    /// Request id, or `None` when the payload carries none.
+    /// Request id, or `None` when absent or empty.
     #[must_use]
     pub fn id(&self) -> Option<&str> {
-        self.as_value().get("id")?.as_str()
+        non_empty_str(self.as_value(), "id")
     }
 
-    /// Request method, or `None` when the payload carries none.
+    /// Request method, or `None` when absent or empty.
     #[must_use]
     pub fn method(&self) -> Option<&str> {
-        self.as_value().get("method")?.as_str()
+        non_empty_str(self.as_value(), "method")
     }
 }

@@ -1,5 +1,7 @@
 //! The web client's host cases, with an explicit scheme in every accepted address.
 
+use std::collections::HashSet;
+
 use pie_client::{HostAddr, HostError};
 
 /// Asserts that `raw` parses into the two endpoint URLs.
@@ -9,6 +11,8 @@ fn assert_endpoints(raw: &str, http_base_url: &str, ws_url: &str) {
     };
     assert_eq!(host.http_base_url(), http_base_url);
     assert_eq!(host.ws_url(), ws_url);
+    assert_eq!(host.to_string(), http_base_url);
+    assert_eq!(raw.parse::<HostAddr>(), Ok(host));
 }
 
 /// The reason `raw` was rejected, or `Ok` when the address was accepted.
@@ -24,7 +28,7 @@ fn loopback_hosts_keep_http() {
         "ws://localhost:3000/ws",
     );
     assert_endpoints(
-        "http://LOCALHOST:3000",
+        "HTTP://LOCALHOST:3000",
         "http://localhost:3000",
         "ws://localhost:3000/ws",
     );
@@ -79,6 +83,10 @@ fn requires_an_explicit_scheme() {
         Err(HostError::InvalidScheme)
     );
     assert_eq!(
+        rejection("example.com/a://b"),
+        Err(HostError::InvalidScheme)
+    );
+    assert_eq!(
         rejection("ws://localhost:3000"),
         Err(HostError::InvalidScheme)
     );
@@ -91,7 +99,8 @@ fn requires_an_explicit_scheme() {
 #[test]
 fn rejects_invalid_addresses() {
     assert_eq!(rejection("   "), Err(HostError::Empty));
-    assert_eq!(rejection("https://"), Err(HostError::Malformed));
+    assert_eq!(rejection("https://"), Err(HostError::MissingHostname));
+    assert_eq!(rejection("https:///path"), Err(HostError::MissingHostname));
     assert_eq!(rejection("http://127.0.0.1:abc"), Err(HostError::Malformed));
     assert_eq!(
         rejection("https://user:pass@example.com"),
@@ -108,7 +117,15 @@ fn rejects_invalid_addresses() {
 }
 
 #[test]
-fn reasons_are_user_facing() {
+fn reasons_are_user_facing_and_addrs_hash_by_normalized_value() {
     assert_eq!(HostError::Empty.to_string(), "Host address is required.");
     assert_eq!(HostError::Malformed.to_string(), "Invalid host address.");
+    assert_eq!(
+        HostError::MissingHostname.to_string(),
+        "Host address must include a hostname."
+    );
+
+    let mut set = HashSet::new();
+    set.insert(HostAddr::parse("http://LOCALHOST:80/").expect("host"));
+    assert!(set.contains(&HostAddr::parse("http://localhost").expect("host")));
 }

@@ -1,5 +1,8 @@
 //! Host address normalization shared by the HTTP and WebSocket transports.
 
+use std::fmt;
+use std::str::FromStr;
+
 use pie_protocol::WS_PATH;
 use thiserror::Error;
 use url::Url;
@@ -7,7 +10,7 @@ use url::Url;
 /// Why a host address was rejected.
 ///
 /// `Display` of each variant is the user-facing reason.
-#[derive(Debug, Error, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Error, Eq, PartialEq)]
 pub enum HostError {
     /// The address is empty or only whitespace.
     #[error("Host address is required.")]
@@ -34,7 +37,7 @@ pub enum HostError {
 /// A value always has an explicit `http` or `https` scheme, an optional base path without a
 /// trailing slash, and no credentials, query, or fragment. The scheme is never inferred: the UI
 /// pre-fills it, so a stored address always says whether the server is reached over TLS.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct HostAddr {
     http_base_url: String,
     ws_url: String,
@@ -52,13 +55,22 @@ impl HostAddr {
         if trimmed.is_empty() {
             return Err(HostError::Empty);
         }
-        if !trimmed.contains("://") {
+        let Some((scheme, rest)) = trimmed.split_once("://") else {
+            return Err(HostError::InvalidScheme);
+        };
+        if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
             return Err(HostError::InvalidScheme);
         }
-        // The parser's reason is not user-facing text, so every parse failure reports one
-        // fixed reason.
-        let Ok(url) = Url::parse(trimmed) else {
-            return Err(HostError::Malformed);
+        // Like a browser, `url` reads `https:///path` as the host `path`; the user left out the
+        // hostname, so the address is reported as such instead of being accepted.
+        if rest.starts_with(['/', '\\']) {
+            return Err(HostError::MissingHostname);
+        }
+        // The parser's reason is not user-facing text, so parse failures map to fixed reasons.
+        let url = match Url::parse(trimmed) {
+            Ok(url) => url,
+            Err(url::ParseError::EmptyHost) => return Err(HostError::MissingHostname),
+            Err(_) => return Err(HostError::Malformed),
         };
         Self::from_url(&url)
     }
@@ -75,8 +87,6 @@ impl HostAddr {
         &self.ws_url
     }
 
-    // TODO: can the `hostaddr` crate (validated host[:port] with IDNA, 1.1.0) simplify this? It
-    // does not cover the scheme, base path, and query/fragment checks that `url` provides.
     fn from_url(url: &Url) -> Result<Self, HostError> {
         match url.scheme() {
             "http" | "https" => {}
@@ -99,5 +109,19 @@ impl HostAddr {
             http_base_url: format!("{}://{authority}{base_path}", url.scheme()),
             ws_url: format!("{ws_scheme}://{authority}{base_path}{WS_PATH}"),
         })
+    }
+}
+
+impl fmt::Display for HostAddr {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.http_base_url)
+    }
+}
+
+impl FromStr for HostAddr {
+    type Err = HostError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Self::parse(s)
     }
 }

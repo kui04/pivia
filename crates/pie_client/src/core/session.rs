@@ -9,11 +9,12 @@ use std::sync::Arc;
 
 use pie_protocol::session::{SessionTranscript, SessionTranscriptMode};
 
+use crate::EpochMs;
 use crate::cache::{
     ApplyResult, CachedTranscript, InlineTranscript, SessionResumeCursor, reduce_transcript,
 };
 
-/// Entries staged while one HTTP read runs; a bigger backlog escalates to a full read.
+/// Entries staged while one HTTP read runs; a bigger backlog escalates to a follow-up or full read.
 pub const STAGED_ENTRY_LIMIT: usize = 4_096;
 
 /// Where the transcript of the session stands.
@@ -39,6 +40,9 @@ pub struct Fetching {
     pub base_cursor: Option<SessionResumeCursor>,
     /// Slices that arrived after the read started.
     pub staged: Vec<InlineTranscript>,
+    /// Whether staged slices overflowed [`STAGED_ENTRY_LIMIT`] or another `fetch` marker arrived
+    /// while this read was in flight, requiring a follow-up read once it finishes.
+    pub staged_overflowed: bool,
 }
 
 impl Fetching {
@@ -62,7 +66,7 @@ pub enum SessionInput {
         /// The changed slice.
         transcript: SessionTranscript,
     },
-    /// The socket is gone; entries staged for a read would arrive again after the re-attach.
+    /// The socket is gone; any in-flight read is abandoned so a re-attach takes over cleanly.
     ConnectionLost,
     /// The driver finished the read it started with [`SessionEffect::ReadTranscript`].
     ReadFinished {
@@ -89,7 +93,7 @@ pub enum SessionReadError {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum SessionEffect {
     /// Read the transcript over HTTP and feed the result back with
-    /// [`SessionInput::Transcript`]; an older `generation` is stale.
+    /// [`SessionInput::ReadFinished`]; an older `generation` is stale.
     ReadTranscript {
         /// Generation of this read; see [`Fetching::generation`].
         generation: u64,
@@ -101,6 +105,15 @@ pub enum SessionEffect {
         /// Cursor to resume from, or `None` to read the whole transcript.
         cursor: Option<SessionResumeCursor>,
     },
+}
+
+/// Outcome of one [`SessionStateMachine::step`] transition.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SessionStepOutcome {
+    /// Whether the cached transcript or synchronization state changed.
+    pub changed: bool,
+    /// Actions the driver must perform.
+    pub effects: Vec<SessionEffect>,
 }
 
 /// The transcript of one attached session, without any I/O.
@@ -140,78 +153,81 @@ impl SessionStateMachine {
         self.transcript.as_ref()?.cursor()
     }
 
-    /// Applies `input` at logical time `now_ms` and returns what the driver must do.
-    pub fn step(&mut self, input: SessionInput, now_ms: u64) -> Vec<SessionEffect> {
+    /// Switches the machine to another session (or clears it), invalidating any in-flight read.
+    pub fn reset(&mut self, cached: Option<CachedTranscript>) {
+        self.sync = TranscriptSyncState::Synced;
+        self.transcript = cached;
+    }
+
+    /// Records a sync failure while keeping any cached transcript on screen.
+    pub fn set_sync_error(&mut self, message: String) {
+        self.sync = TranscriptSyncState::SyncError { message };
+    }
+
+    /// Applies `input` at wall-clock time `now` and returns whether state changed plus effects.
+    pub fn step(&mut self, input: SessionInput, now: EpochMs) -> SessionStepOutcome {
         let mut effects = Vec::new();
-        match input {
-            SessionInput::Snapshot { transcript } => {
-                self.apply_snapshot(transcript, now_ms, &mut effects);
-            }
-            SessionInput::Transcript { transcript } => {
-                self.apply_transcript(transcript, now_ms, &mut effects);
+        let changed = match input {
+            SessionInput::Snapshot { transcript } | SessionInput::Transcript { transcript } => {
+                self.apply_slice(transcript, now, &mut effects)
             }
             SessionInput::ConnectionLost => self.connection_lost(),
             SessionInput::ReadFinished { generation, result } => {
-                self.finish_read(generation, result, now_ms, &mut effects);
+                self.finish_read(generation, result, now, &mut effects)
             }
-        }
-        effects
+        };
+        SessionStepOutcome { changed, effects }
     }
 
-    fn apply_snapshot(
+    fn apply_slice(
         &mut self,
         transcript: SessionTranscript,
-        now_ms: u64,
+        now: EpochMs,
         effects: &mut Vec<SessionEffect>,
-    ) {
+    ) -> bool {
         let mode = transcript.mode;
         let Some(inline) = InlineTranscript::inline(transcript) else {
-            self.start_read(self.resume_cursor(mode), effects);
-            return;
+            return self.handle_fetch_marker(mode, effects);
         };
         if mode == SessionTranscriptMode::Full {
-            self.transcript = Some(CachedTranscript::from_inline(inline, now_ms));
-        } else {
-            match reduce_transcript(self.transcript.as_ref(), inline, now_ms) {
-                ApplyResult::Applied(transcript) => self.transcript = Some(transcript),
-                // The cached entries do not continue the snapshot, so they stay on screen
-                // while the whole transcript is read again.
-                ApplyResult::CursorMismatch(_) => {
-                    self.start_read(None, effects);
-                    return;
-                }
-            }
-        }
-        self.sync = TranscriptSyncState::Synced;
-    }
-
-    fn apply_transcript(
-        &mut self,
-        transcript: SessionTranscript,
-        now_ms: u64,
-        effects: &mut Vec<SessionEffect>,
-    ) {
-        let mode = transcript.mode;
-        let Some(inline) = InlineTranscript::inline(transcript) else {
-            self.start_read(self.resume_cursor(mode), effects);
-            return;
-        };
-        if mode == SessionTranscriptMode::Full {
-            self.transcript = Some(CachedTranscript::from_inline(inline, now_ms));
+            self.transcript = Some(CachedTranscript::from_inline(inline, now));
             self.sync = TranscriptSyncState::Synced;
-            return;
+            return true;
         }
         if matches!(self.sync, TranscriptSyncState::Fetching(_)) {
-            self.stage(inline, effects);
-            return;
+            return self.stage(inline, effects);
         }
-        match reduce_transcript(self.transcript.as_ref(), inline, now_ms) {
+        match reduce_transcript(self.transcript.as_ref(), inline, now) {
             ApplyResult::Applied(transcript) => {
                 self.transcript = Some(transcript);
                 self.sync = TranscriptSyncState::Synced;
             }
+            // The cached entries do not continue the slice, so they stay on screen while the
+            // whole transcript is read again.
             ApplyResult::CursorMismatch(_) => self.start_read(None, effects),
         }
+        true
+    }
+
+    fn handle_fetch_marker(
+        &mut self,
+        mode: SessionTranscriptMode,
+        effects: &mut Vec<SessionEffect>,
+    ) -> bool {
+        if let TranscriptSyncState::Fetching(fetching) = &mut self.sync {
+            if mode == SessionTranscriptMode::Full && fetching.base_cursor.is_some() {
+                // Escalate an incremental read directly to a full read.
+                self.start_read(None, effects);
+                return true;
+            }
+            // Keep the in-flight read running and schedule a catch-up read when it finishes.
+            let changed = !fetching.staged.is_empty() || !fetching.staged_overflowed;
+            fetching.staged.clear();
+            fetching.staged_overflowed = true;
+            return changed;
+        }
+        self.start_read(self.resume_cursor(mode), effects);
+        true
     }
 
     /// The cursor a read starts from, or `None` when the server offers the whole transcript.
@@ -239,39 +255,43 @@ impl SessionStateMachine {
             generation,
             base_cursor: cursor,
             staged: Vec::new(),
+            staged_overflowed: false,
         });
     }
 
-    fn connection_lost(&mut self) {
-        if let TranscriptSyncState::Fetching(fetching) = &mut self.sync
-            && !fetching.staged.is_empty()
-        {
+    fn connection_lost(&mut self) -> bool {
+        if let TranscriptSyncState::Fetching(fetching) = &self.sync {
             tracing::debug!(
                 slices = fetching.staged.len(),
-                "dropped the transcript staged before the socket closed"
+                "ended the in-flight transcript read after the socket closed"
             );
-            fetching.staged.clear();
+            self.sync = TranscriptSyncState::Synced;
+            return true;
         }
+        false
     }
 
     fn finish_read(
         &mut self,
         generation: u64,
         result: Result<SessionTranscript, SessionReadError>,
-        now_ms: u64,
+        now: EpochMs,
         effects: &mut Vec<SessionEffect>,
-    ) {
+    ) -> bool {
         let reading = matches!(
             &self.sync,
             TranscriptSyncState::Fetching(fetching) if fetching.generation == generation
         );
         if !reading {
-            return;
+            return false;
         }
-        let TranscriptSyncState::Fetching(Fetching { staged, .. }) =
-            std::mem::replace(&mut self.sync, TranscriptSyncState::Synced)
+        let TranscriptSyncState::Fetching(Fetching {
+            staged,
+            staged_overflowed,
+            ..
+        }) = std::mem::replace(&mut self.sync, TranscriptSyncState::Synced)
         else {
-            return;
+            return false;
         };
         let transcript = match result {
             Ok(transcript) => transcript,
@@ -282,11 +302,11 @@ impl SessionStateMachine {
                     message: "The session is no longer attached.".to_owned(),
                 };
                 effects.push(SessionEffect::Reattach { cursor });
-                return;
+                return true;
             }
             Err(SessionReadError::Transport { message }) => {
                 self.sync = TranscriptSyncState::SyncError { message };
-                return;
+                return true;
             }
         };
         let Some(inline) = InlineTranscript::inline(transcript) else {
@@ -295,44 +315,60 @@ impl SessionStateMachine {
             self.sync = TranscriptSyncState::SyncError {
                 message: "The server asked for another transcript read.".to_owned(),
             };
-            return;
+            return true;
         };
         if inline.mode == SessionTranscriptMode::Full {
-            self.transcript = Some(CachedTranscript::from_inline(inline, now_ms));
+            self.transcript = Some(CachedTranscript::from_inline(inline, now));
         } else {
-            match reduce_transcript(self.transcript.as_ref(), inline, now_ms) {
+            match reduce_transcript(self.transcript.as_ref(), inline, now) {
                 ApplyResult::Applied(transcript) => self.transcript = Some(transcript),
                 ApplyResult::CursorMismatch(_) => {
                     self.start_read(None, effects);
-                    return;
+                    return true;
                 }
             }
         }
         let Some(transcript) = self.transcript.as_mut() else {
-            return;
+            return true;
         };
-        transcript.updated_at_ms = now_ms;
-        let branch_switch = replay_staged(transcript, staged);
-        self.sync = TranscriptSyncState::Synced;
-        if branch_switch {
-            // A staged slice switched branch without adding entries, so the tip needs one check.
+        transcript.updated_at_ms = now;
+        if staged_overflowed {
+            // Slices were dropped while this read ran, so catch up once from the new cursor.
             let cursor = self.cursor();
             self.start_read(cursor, effects);
+            return true;
         }
+        match replay_staged(transcript, staged) {
+            ReplayOutcome::Clean => self.sync = TranscriptSyncState::Synced,
+            ReplayOutcome::VerifyTip => {
+                // A staged slice switched branch without adding entries, so verify the tip.
+                let cursor = self.cursor();
+                self.start_read(cursor, effects);
+            }
+            ReplayOutcome::VersionMismatch => {
+                // A staged slice crossed an entries_version boundary, so read the whole transcript.
+                self.start_read(None, effects);
+            }
+        }
+        true
     }
 
-    fn stage(&mut self, inline: InlineTranscript, effects: &mut Vec<SessionEffect>) {
+    fn stage(&mut self, inline: InlineTranscript, effects: &mut Vec<SessionEffect>) -> bool {
         let resuming = match &mut self.sync {
             TranscriptSyncState::Fetching(fetching) => {
+                if fetching.staged_overflowed {
+                    return false;
+                }
                 fetching.staged.push(inline);
                 if fetching.staged_entry_count() <= STAGED_ENTRY_LIMIT {
-                    return;
+                    return true;
                 }
                 fetching.staged.clear();
+                fetching.staged_overflowed = true;
                 fetching.base_cursor.is_some()
             }
             // Staging only happens during a read; a stale call cannot reach this point.
-            TranscriptSyncState::Synced | TranscriptSyncState::SyncError { .. } => return,
+            TranscriptSyncState::Synced | TranscriptSyncState::SyncError { .. } => return false,
         };
         tracing::warn!(
             limit = STAGED_ENTRY_LIMIT,
@@ -342,15 +378,27 @@ impl SessionStateMachine {
             // The resuming read lost its base, so read the whole transcript instead.
             self.start_read(None, effects);
         }
+        true
     }
 }
 
-/// Adds the slices staged during a read to `transcript` and reports a branch switch.
+/// Outcome of replaying staged slices onto a finished HTTP read.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ReplayOutcome {
+    Clean,
+    VerifyTip,
+    VersionMismatch,
+}
+
+/// Adds the slices staged during a read to `transcript` and reports any required follow-up.
 ///
 /// A slice may move the branch tip only when it adds an entry the read did not already carry:
 /// the read started before the slice arrived, so its own tip is older. A slice that switched
 /// branch without adding entries leaves the tip open, which the caller verifies with one read.
-fn replay_staged(transcript: &mut CachedTranscript, staged: Vec<InlineTranscript>) -> bool {
+fn replay_staged(
+    transcript: &mut CachedTranscript,
+    staged: Vec<InlineTranscript>,
+) -> ReplayOutcome {
     let mut ids: HashSet<String> = transcript
         .entries
         .iter()
@@ -358,6 +406,9 @@ fn replay_staged(transcript: &mut CachedTranscript, staged: Vec<InlineTranscript
         .collect();
     let mut branch_switch = false;
     for slice in staged {
+        if slice.entries_version != transcript.entries_version {
+            return ReplayOutcome::VersionMismatch;
+        }
         let is_empty = slice.entries.is_empty();
         let mut contributed = false;
         for entry in slice.entries {
@@ -374,9 +425,14 @@ fn replay_staged(transcript: &mut CachedTranscript, staged: Vec<InlineTranscript
         }
         if contributed {
             transcript.leaf_id = slice.leaf_id;
+            branch_switch = false;
         } else if is_empty && slice.leaf_id != transcript.leaf_id {
             branch_switch = true;
         }
     }
-    branch_switch
+    if branch_switch {
+        ReplayOutcome::VerifyTip
+    } else {
+        ReplayOutcome::Clean
+    }
 }

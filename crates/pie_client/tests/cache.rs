@@ -3,6 +3,7 @@
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
+use pie_client::EpochMs;
 use pie_client::cache::eviction::{
     CacheBudget, EvictionCandidate, SessionKey, plan_session_eviction,
 };
@@ -66,7 +67,7 @@ fn cached(version: &str, entries: Vec<SessionEntry>) -> CachedTranscript {
         entries: entries.into_iter().map(Arc::new).collect(),
         entries_version: parse_version(version),
         leaf_id,
-        updated_at_ms: 0,
+        updated_at_ms: EpochMs(0),
     }
 }
 
@@ -120,12 +121,12 @@ fn full_slice_replaces_the_cached_transcript() {
             vec![entry("e1", "one"), entry("e2", "two")],
             SessionTranscriptMode::Full,
         ),
-        200,
+        EpochMs(200),
     ));
     assert_eq!(ids(&applied), ["e1", "e2"]);
     assert_eq!(applied.entries_version, parse_version("v1"));
     assert_eq!(applied.leaf_id, Some(id("e2")));
-    assert_eq!(applied.updated_at_ms, 200);
+    assert_eq!(applied.updated_at_ms, EpochMs(200));
     assert_eq!(applied.cursor().map(|cursor| cursor.since), Some(id("e2")));
 }
 
@@ -134,11 +135,11 @@ fn full_empty_slice_leaves_no_cursor() {
     let applied = applied(reduce_transcript(
         None,
         inline("v1", vec![], SessionTranscriptMode::Full),
-        50,
+        EpochMs(50),
     ));
     assert_eq!(applied.entries, Vec::new());
     assert_eq!(applied.leaf_id, None);
-    assert_eq!(applied.updated_at_ms, 50);
+    assert_eq!(applied.updated_at_ms, EpochMs(50));
     assert_eq!(applied.cursor(), None);
 }
 
@@ -151,7 +152,7 @@ fn appended_slice_without_a_base_is_a_mismatch() {
             vec![entry("e2", "two")],
             SessionTranscriptMode::Appended,
         ),
-        100,
+        EpochMs(100),
     );
     assert_eq!(
         result,
@@ -169,7 +170,7 @@ fn appended_slice_with_another_version_is_a_mismatch() {
             vec![entry("e2", "two")],
             SessionTranscriptMode::Appended,
         ),
-        200,
+        EpochMs(200),
     );
     assert_eq!(
         result,
@@ -191,12 +192,12 @@ fn appended_slice_deduplicates_against_the_base_and_the_slice() {
             ],
             SessionTranscriptMode::Appended,
         ),
-        300,
+        EpochMs(300),
     ));
     assert_eq!(ids(&applied), ["e1", "e2", "e3"]);
     assert_eq!(applied.entries_version, parse_version("v1"));
     assert_eq!(applied.leaf_id, Some(id("e3")));
-    assert_eq!(applied.updated_at_ms, 300);
+    assert_eq!(applied.updated_at_ms, EpochMs(300));
     assert_eq!(applied.cursor().map(|cursor| cursor.since), Some(id("e3")));
 }
 
@@ -210,10 +211,10 @@ fn appended_slice_without_new_entries_keeps_the_entries() {
             vec![entry("e1", "one")],
             SessionTranscriptMode::Appended,
         ),
-        400,
+        EpochMs(400),
     ));
     assert_eq!(ids(&applied), ["e1"]);
-    assert_eq!(applied.updated_at_ms, 400);
+    assert_eq!(applied.updated_at_ms, EpochMs(400));
 }
 
 #[test]
@@ -223,12 +224,12 @@ fn entries_without_an_id_are_always_added() {
         Some(&base),
         inline(
             "v1",
-            vec![entry("", "no id")],
+            vec![entry("", "no id"), entry("", "another no id")],
             SessionTranscriptMode::Appended,
         ),
-        500,
+        EpochMs(500),
     ));
-    assert_eq!(applied.entries.len(), 2);
+    assert_eq!(applied.entries.len(), 3);
     assert_eq!(applied.cursor(), None);
 }
 
@@ -253,13 +254,13 @@ fn estimates_utf8_bytes() {
 fn candidate(
     host_id: &str,
     session_id: &str,
-    last_accessed_at_ms: u64,
+    last_accessed_at_ms: i64,
     approx_bytes: usize,
 ) -> EvictionCandidate {
     EvictionCandidate {
         approx_bytes,
         host_id: HostId::parse(host_id).expect("host id"),
-        last_accessed_at_ms,
+        last_accessed_at_ms: EpochMs(last_accessed_at_ms),
         session_id: SessionId::parse(session_id).expect("session id"),
     }
 }
@@ -272,7 +273,7 @@ fn key(host_id: &str, session_id: &str) -> SessionKey {
 }
 
 fn plan(
-    candidates: &[((&str, &str), u64, usize)],
+    candidates: &[((&str, &str), i64, usize)],
     budget: CacheBudget,
     pinned: &[(&str, &str)],
 ) -> Vec<String> {
@@ -382,25 +383,38 @@ fn keeps_everything_when_every_session_is_pinned() {
 }
 
 #[test]
+fn eviction_byte_sum_does_not_overflow_usize() {
+    let plan = plan(
+        &[(("h1", "s1"), 10, usize::MAX), (("h1", "s2"), 20, 100)],
+        CacheBudget {
+            max_sessions: 10,
+            max_total_bytes: 1_000,
+        },
+        &[],
+    );
+    assert_eq!(plan, ["h1/s1"]);
+}
+
+#[test]
 fn meta_names_the_last_entry_or_reports_no_entries() {
     let empty = cached("v1", vec![]);
     let meta = SessionMeta::from_transcript(
         host("h1"),
         SessionId::parse("s1").expect("session id"),
         &empty,
-        100,
+        EpochMs(100),
     )
     .expect("an empty transcript is stored");
     assert_eq!(meta.tail, EntryTail::Empty);
     assert_eq!(meta.approx_bytes, 0);
-    assert_eq!(meta.last_accessed_at_ms, 100);
+    assert_eq!(meta.last_accessed_at_ms, EpochMs(100));
 
     let filled = cached("v1", vec![entry("e1", "one"), entry("e2", "two")]);
     let meta = SessionMeta::from_transcript(
         host("h1"),
         SessionId::parse("s1").expect("session id"),
         &filled,
-        100,
+        EpochMs(100),
     )
     .expect("a transcript with ids is stored");
     assert_eq!(
@@ -419,7 +433,7 @@ fn meta_names_the_last_entry_or_reports_no_entries() {
             host("h1"),
             SessionId::parse("s1").expect("session id"),
             &unnamed,
-            100
+            EpochMs(100),
         )
         .is_none()
     );

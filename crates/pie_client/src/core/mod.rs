@@ -1,4 +1,4 @@
-//! Sans-IO client core: pure state machines that take logical time and return effects.
+//! Sans-IO client core: pure state machines that take explicit clocks and return effects.
 //!
 //! The driver in `transport` performs the effects and feeds the results back as inputs, so every
 //! rule here is testable without a socket, an HTTP client, or a clock.
@@ -7,15 +7,87 @@ pub mod catalog;
 pub mod session;
 pub mod ws;
 
+use std::collections::BTreeMap;
+
 use catalog::CatalogState;
 use pie_protocol::ids::{SessionId, WsRequestId};
-use pie_protocol::session::SessionTranscript;
-use pie_protocol::ws::WsServerMessage;
-use session::{SessionEffect, SessionInput, SessionReadError, SessionStateMachine};
-use ws::{ConnectionState, WsEffect, WsInput, WsRequest, WsStateMachine};
+use pie_protocol::pi_sdk::{SessionLiveMessage, SessionUiDialogRequest};
+use pie_protocol::session::{
+    SessionCommand, SessionConfig, SessionSnapshot, SessionState, SessionTranscript,
+    SessionUiResponse, SessionUiState,
+};
+use pie_protocol::ws::{WsErrorCode, WsServerMessage};
+use session::{
+    SessionEffect, SessionInput, SessionReadError, SessionStateMachine, TranscriptSyncState,
+};
+use ws::{ConnectionState, QueuedRequest, WsConfig, WsEffect, WsInput, WsRequest, WsStateMachine};
 
-use crate::ClientError;
-use crate::cache::SessionResumeCursor;
+use crate::cache::{CachedTranscript, SessionResumeCursor};
+use crate::{ClientError, CoreClock, ErrorKind, MonotonicMs};
+
+/// Caller-initiated `/ws` request; `session:attach` and `session:detach` are managed by
+/// [`DriverCore`] through [`CoreInput::Attach`] and [`CoreInput::Detach`].
+#[derive(Clone, Debug, PartialEq)]
+pub enum CoreRequest {
+    /// Run one command on an attached session.
+    Command {
+        /// Command to run.
+        command: SessionCommand,
+        /// Attached session.
+        session_id: SessionId,
+    },
+    /// Create a session and attach the socket to it.
+    Create {
+        /// Absolute directory the session runs in; it must exist.
+        cwd: String,
+    },
+    /// Answer one extension dialog.
+    UiResponse {
+        /// Answer.
+        response: SessionUiResponse,
+        /// Session that owns the dialog.
+        session_id: SessionId,
+    },
+}
+
+impl CoreRequest {
+    fn into_ws_request(self) -> WsRequest {
+        match self {
+            Self::Command {
+                command,
+                session_id,
+            } => WsRequest::Command {
+                command,
+                session_id,
+            },
+            Self::Create { cwd } => WsRequest::Create { cwd },
+            Self::UiResponse {
+                response,
+                session_id,
+            } => WsRequest::UiResponse {
+                response,
+                session_id,
+            },
+        }
+    }
+}
+
+/// Non-transcript fields of a [`SessionSnapshot`], handed to the shell when a snapshot arrives.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SessionSnapshotMeta {
+    /// Runtime models, skills, and slash commands offered by this session.
+    pub config: SessionConfig,
+    /// Partial assistant reply of a run that is still streaming, or `None` when idle.
+    pub live_message: Option<SessionLiveMessage>,
+    /// Extension dialogs that still wait for an answer.
+    pub pending_ui_requests: Vec<SessionUiDialogRequest>,
+    /// Session this snapshot describes.
+    pub session_id: SessionId,
+    /// Live runtime state.
+    pub state: SessionState,
+    /// Extension chrome that survives a reconnect.
+    pub ui: SessionUiState,
+}
 
 /// An event the driver feeds into [`DriverCore::step`].
 #[derive(Clone, Debug)]
@@ -24,10 +96,12 @@ pub enum CoreInput {
     Connect,
     /// The host wants no connection.
     Disconnect,
-    /// The host wants the socket attached to `session_id`.
+    /// The host wants the socket attached to `session_id`, optionally seeded from `cached`.
     Attach {
         /// Session to attach.
         session_id: SessionId,
+        /// Cached transcript for `session_id`, used to resume from its cursor.
+        cached: Option<CachedTranscript>,
     },
     /// The host wants the socket detached from the session it holds.
     Detach,
@@ -50,12 +124,14 @@ pub enum CoreInput {
     },
     /// The driver finished the transcript read it started.
     TranscriptRead {
+        /// Session the read ran for; a read for another session is stale.
+        session_id: SessionId,
         /// Generation from [`CoreEffect::ReadTranscript`].
         generation: u64,
         /// The answer, or why there is none.
         result: Result<SessionTranscript, SessionReadError>,
     },
-    /// Logical time advanced; a due timer fires now.
+    /// Monotonic time advanced; a due timer fires now.
     Tick,
 }
 
@@ -70,8 +146,10 @@ pub enum CoreEffect {
     },
     /// Send a text frame on the open socket.
     SendFrame(String),
-    /// Close the open socket.
+    /// Close the connecting or open socket of `generation`.
     CloseSocket {
+        /// Generation of the socket to close.
+        generation: u64,
         /// WebSocket close code.
         code: u16,
         /// WebSocket close reason.
@@ -79,6 +157,8 @@ pub enum CoreEffect {
     },
     /// Read the transcript over HTTP and answer with [`CoreInput::TranscriptRead`].
     ReadTranscript {
+        /// Session to read.
+        session_id: SessionId,
         /// Generation to echo back.
         generation: u64,
         /// Cursor to resume from, or `None` to read the whole transcript.
@@ -91,8 +171,20 @@ pub enum CoreEffect {
         /// The reply, or the failure.
         result: Result<Box<WsServerMessage>, ClientError>,
     },
-    /// A message the core does not consume; the shells decide what to show.
+    /// A push message the core does not consume; the shells decide what to show.
     Notification(Box<WsServerMessage>),
+    /// Non-transcript snapshot state for the attached session.
+    SessionSnapshot(Box<SessionSnapshotMeta>),
+    /// An automatic `session:attach` failed and needs shell attention.
+    ///
+    /// When the server answers `not_found`, the attach intent is dropped and the host must send
+    /// [`CoreInput::Attach`] again to retry; every other failure keeps the intent.
+    AttachFailed {
+        /// Session that failed to attach.
+        session_id: SessionId,
+        /// Failure returned by the server or transport.
+        error: ClientError,
+    },
     /// The connection state changed.
     ConnectionChanged(ConnectionState),
     /// The catalog changed.
@@ -106,6 +198,29 @@ pub enum CoreEffect {
     },
 }
 
+/// Internal `session:attach` / `session:detach` request owned by [`DriverCore`].
+#[derive(Clone, Debug, Eq, PartialEq)]
+enum InternalRequest {
+    Attach(SessionId),
+    Detach(SessionId),
+}
+
+/// The session id carried by a session-scoped push, or `None` for global messages.
+fn push_session_id(message: &WsServerMessage) -> Option<&SessionId> {
+    match message {
+        WsServerMessage::SessionSnapshot { session_id, .. }
+        | WsServerMessage::SessionReplaced { session_id, .. }
+        | WsServerMessage::SessionTranscript { session_id, .. }
+        | WsServerMessage::SessionState { session_id, .. }
+        | WsServerMessage::SessionEvent { session_id, .. }
+        | WsServerMessage::SessionUiRequest { session_id, .. }
+        | WsServerMessage::SessionUiResolved { session_id, .. }
+        | WsServerMessage::SessionExtensionError { session_id, .. }
+        | WsServerMessage::SessionClosed { session_id, .. } => Some(session_id),
+        _ => None,
+    }
+}
+
 /// The `/ws` connection, the catalog, and the attached session, coordinated.
 #[derive(Debug)]
 pub struct DriverCore {
@@ -113,20 +228,30 @@ pub struct DriverCore {
     session: SessionStateMachine,
     catalog: CatalogState,
     attached: Option<SessionId>,
+    server_attached: Option<SessionId>,
+    internal_requests: BTreeMap<WsRequestId, InternalRequest>,
 }
 
 impl Default for DriverCore {
     fn default() -> Self {
-        Self {
-            ws: WsStateMachine::new(ws::WsConfig::default()),
-            session: SessionStateMachine::default(),
-            catalog: CatalogState::default(),
-            attached: None,
-        }
+        Self::new(WsConfig::default())
     }
 }
 
 impl DriverCore {
+    /// A disconnected core configured with `config`.
+    #[must_use]
+    pub fn new(config: WsConfig) -> Self {
+        Self {
+            ws: WsStateMachine::new(config),
+            session: SessionStateMachine::default(),
+            catalog: CatalogState::default(),
+            attached: None,
+            server_attached: None,
+            internal_requests: BTreeMap::new(),
+        }
+    }
+
     /// The connection state.
     #[must_use]
     pub fn connection(&self) -> ConnectionState {
@@ -151,171 +276,444 @@ impl DriverCore {
         self.attached.as_ref()
     }
 
-    /// The earliest logical time at which [`CoreInput::Tick`] changes something.
+    /// The earliest monotonic time at which [`CoreInput::Tick`] changes something.
     #[must_use]
-    pub fn next_deadline_ms(&self) -> Option<u64> {
+    pub fn next_deadline_ms(&self) -> Option<MonotonicMs> {
         self.ws.next_deadline_ms()
     }
 
-    /// Applies `input` at logical time `now_ms` and returns what the driver must do.
-    pub fn step(&mut self, input: CoreInput, now_ms: u64) -> Vec<CoreEffect> {
+    /// Places a caller-initiated `request` on the open socket.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::NotConnected`] when no socket is open.
+    pub fn request(
+        &mut self,
+        request: CoreRequest,
+        now: MonotonicMs,
+    ) -> Result<QueuedRequest, ClientError> {
+        self.ws.request(request.into_ws_request(), now)
+    }
+
+    /// Applies `input` at `clock` and returns what the driver must do.
+    pub fn step(&mut self, input: CoreInput, clock: CoreClock) -> Vec<CoreEffect> {
         let mut effects = Vec::new();
         match input {
             CoreInput::Connect => {
-                let ws_effects = self.ws.step(WsInput::Connect, now_ms);
-                self.interpret(ws_effects, now_ms, &mut effects);
+                let ws_effects = self.ws.step(WsInput::Connect, clock.monotonic_ms);
+                self.interpret(ws_effects, clock, &mut effects);
             }
             CoreInput::Disconnect => {
-                let ws_effects = self.ws.step(WsInput::Disconnect, now_ms);
-                self.interpret(ws_effects, now_ms, &mut effects);
+                let ws_effects = self.ws.step(WsInput::Disconnect, clock.monotonic_ms);
+                self.interpret(ws_effects, clock, &mut effects);
             }
-            CoreInput::Attach { session_id } => {
-                self.attached = Some(session_id);
-                self.attach(now_ms, &mut effects);
+            CoreInput::Attach { session_id, cached } => {
+                self.switch_session(session_id, cached, clock.monotonic_ms, &mut effects);
             }
-            CoreInput::Detach => {
-                if let Some(session_id) = self.attached.take() {
-                    self.request(WsRequest::Detach { session_id }, now_ms, &mut effects);
-                }
-            }
+            CoreInput::Detach => self.detach_session(clock.monotonic_ms, &mut effects),
             CoreInput::SocketOpened { generation } => {
-                let ws_effects = self.ws.step(WsInput::Opened { generation }, now_ms);
-                self.interpret(ws_effects, now_ms, &mut effects);
+                let ws_effects = self
+                    .ws
+                    .step(WsInput::Opened { generation }, clock.monotonic_ms);
+                self.interpret(ws_effects, clock, &mut effects);
             }
             CoreInput::SocketFrame { generation, text } => {
-                let ws_effects = self.ws.step(WsInput::Frame { generation, text }, now_ms);
-                self.interpret(ws_effects, now_ms, &mut effects);
+                let ws_effects = self
+                    .ws
+                    .step(WsInput::Frame { generation, text }, clock.monotonic_ms);
+                self.interpret(ws_effects, clock, &mut effects);
             }
             CoreInput::SocketClosed { generation } => {
-                let ws_effects = self.ws.step(WsInput::Closed { generation }, now_ms);
-                self.interpret(ws_effects, now_ms, &mut effects);
+                let ws_effects = self
+                    .ws
+                    .step(WsInput::Closed { generation }, clock.monotonic_ms);
+                self.interpret(ws_effects, clock, &mut effects);
             }
-            CoreInput::TranscriptRead { generation, result } => {
-                let session_effects = self
-                    .session
-                    .step(SessionInput::ReadFinished { generation, result }, now_ms);
-                effects.push(CoreEffect::TranscriptChanged);
-                self.interpret_session(session_effects, now_ms, &mut effects);
+            CoreInput::TranscriptRead {
+                session_id,
+                generation,
+                result,
+            } => {
+                if self.attached.as_ref() != Some(&session_id) {
+                    return effects;
+                }
+                let outcome = self.session.step(
+                    SessionInput::ReadFinished { generation, result },
+                    clock.epoch_ms,
+                );
+                if outcome.changed {
+                    effects.push(CoreEffect::TranscriptChanged);
+                }
+                self.interpret_session(outcome.effects, clock.monotonic_ms, &mut effects);
             }
             CoreInput::Tick => {
-                let ws_effects = self.ws.step(WsInput::Tick, now_ms);
-                self.interpret(ws_effects, now_ms, &mut effects);
+                let ws_effects = self.ws.step(WsInput::Tick, clock.monotonic_ms);
+                self.interpret(ws_effects, clock, &mut effects);
             }
         }
         effects
     }
 
-    fn interpret(&mut self, ws_effects: Vec<WsEffect>, now_ms: u64, effects: &mut Vec<CoreEffect>) {
+    fn switch_session(
+        &mut self,
+        session_id: SessionId,
+        cached: Option<CachedTranscript>,
+        now: MonotonicMs,
+        effects: &mut Vec<CoreEffect>,
+    ) {
+        if self.attached.as_ref() == Some(&session_id) {
+            if cached.is_some() && self.session.transcript().is_none() {
+                self.session.reset(cached);
+                effects.push(CoreEffect::TranscriptChanged);
+            }
+            if self.server_attached.as_ref() != Some(&session_id) {
+                self.attach(now, effects);
+            }
+            return;
+        }
+        if let Some(prev_id) = self.server_attached.take() {
+            self.send_internal(
+                InternalRequest::Detach(prev_id.clone()),
+                WsRequest::Detach {
+                    session_id: prev_id,
+                },
+                now,
+                effects,
+            );
+        }
+        self.attached = Some(session_id);
+        let had_state = self.session.transcript().is_some()
+            || !matches!(self.session.sync(), TranscriptSyncState::Synced);
+        let has_cached = cached.is_some();
+        self.session.reset(cached);
+        if had_state || has_cached {
+            effects.push(CoreEffect::TranscriptChanged);
+        }
+        self.attach(now, effects);
+    }
+
+    fn detach_session(&mut self, now: MonotonicMs, effects: &mut Vec<CoreEffect>) {
+        let previous = self.attached.take();
+        let server_id = self.server_attached.take();
+        if let Some(session_id) = server_id.or(previous) {
+            self.send_internal(
+                InternalRequest::Detach(session_id.clone()),
+                WsRequest::Detach { session_id },
+                now,
+                effects,
+            );
+        }
+        let had_state = self.session.transcript().is_some()
+            || !matches!(self.session.sync(), TranscriptSyncState::Synced);
+        self.session.reset(None);
+        if had_state {
+            effects.push(CoreEffect::TranscriptChanged);
+        }
+    }
+
+    fn interpret(
+        &mut self,
+        ws_effects: Vec<WsEffect>,
+        clock: CoreClock,
+        effects: &mut Vec<CoreEffect>,
+    ) {
         for effect in ws_effects {
             match effect {
                 WsEffect::Connect { generation } => {
                     effects.push(CoreEffect::OpenSocket { generation });
                 }
                 WsEffect::Send(text) => effects.push(CoreEffect::SendFrame(text)),
-                WsEffect::Close { code, reason } => {
-                    effects.push(CoreEffect::CloseSocket { code, reason });
+                WsEffect::Close {
+                    generation,
+                    code,
+                    reason,
+                } => {
+                    effects.push(CoreEffect::CloseSocket {
+                        generation,
+                        code,
+                        reason,
+                    });
                 }
                 WsEffect::State(state) => {
                     effects.push(CoreEffect::ConnectionChanged(state));
+                    self.server_attached = None;
                     if state == ConnectionState::Open {
                         // A fresh socket knows no session, so the intent re-attaches it.
-                        self.attach(now_ms, effects);
+                        self.attach(clock.monotonic_ms, effects);
                     } else {
-                        self.session_lost(now_ms);
+                        let outcome = self
+                            .session
+                            .step(SessionInput::ConnectionLost, clock.epoch_ms);
+                        if outcome.changed {
+                            effects.push(CoreEffect::TranscriptChanged);
+                        }
                     }
                 }
                 WsEffect::HandshakeFailed { generation } => {
                     effects.push(CoreEffect::HandshakeFailed { generation });
                 }
                 WsEffect::Response { request_id, result } => {
-                    if let Ok(reply) = &result {
-                        self.route(reply, now_ms, effects);
+                    if let Some(internal) = self.internal_requests.remove(&request_id) {
+                        self.handle_internal_response(internal, result, clock, effects);
+                    } else {
+                        if let Ok(reply) = &result {
+                            self.handle_caller_reply(reply, clock, effects);
+                        }
+                        effects.push(CoreEffect::Respond { request_id, result });
                     }
-                    effects.push(CoreEffect::Respond { request_id, result });
                 }
-                WsEffect::Push(message) => self.route(&message, now_ms, effects),
+                WsEffect::Push(message) => self.handle_push(message, clock, effects),
             }
         }
     }
 
-    /// Feeds the state of one server message into the machines that own it.
-    fn route(&mut self, message: &WsServerMessage, now_ms: u64, effects: &mut Vec<CoreEffect>) {
-        let transcript = match message {
+    fn handle_internal_response(
+        &mut self,
+        internal: InternalRequest,
+        result: Result<Box<WsServerMessage>, ClientError>,
+        clock: CoreClock,
+        effects: &mut Vec<CoreEffect>,
+    ) {
+        match internal {
+            InternalRequest::Detach(session_id) => {
+                if self.server_attached.as_ref() == Some(&session_id) {
+                    self.server_attached = None;
+                }
+                if let Err(error) = result {
+                    tracing::debug!(
+                        session_id = session_id.as_str(),
+                        error = %error,
+                        "internal session:detach failed"
+                    );
+                }
+            }
+            InternalRequest::Attach(session_id) => match result {
+                Ok(reply) => {
+                    if self.attached.as_ref() != Some(&session_id) {
+                        // The host switched away while this attach was in flight; clean up on the
+                        // server instead of applying a stale snapshot.
+                        if matches!(*reply, WsServerMessage::SessionAttached { .. }) {
+                            self.send_internal(
+                                InternalRequest::Detach(session_id.clone()),
+                                WsRequest::Detach { session_id },
+                                clock.monotonic_ms,
+                                effects,
+                            );
+                        }
+                        return;
+                    }
+                    if let WsServerMessage::SessionAttached { snapshot, .. } = *reply {
+                        self.server_attached = Some(snapshot.session_id.clone());
+                        self.apply_snapshot(*snapshot, clock, effects);
+                    }
+                }
+                Err(error) => {
+                    if self.attached.as_ref() != Some(&session_id) {
+                        return;
+                    }
+                    match error.kind() {
+                        ErrorKind::WsError {
+                            code: WsErrorCode::AlreadyAttached,
+                        } => {
+                            self.server_attached = Some(session_id);
+                        }
+                        ErrorKind::WsError {
+                            code: WsErrorCode::NotFound,
+                        } => {
+                            self.attached = None;
+                            self.server_attached = None;
+                            effects.push(CoreEffect::AttachFailed { session_id, error });
+                        }
+                        ErrorKind::Disconnected | ErrorKind::Closed => {}
+                        _ => {
+                            self.session.set_sync_error(error.message().to_owned());
+                            effects.push(CoreEffect::TranscriptChanged);
+                            effects.push(CoreEffect::AttachFailed { session_id, error });
+                        }
+                    }
+                }
+            },
+        }
+    }
+
+    fn handle_caller_reply(
+        &mut self,
+        reply: &WsServerMessage,
+        clock: CoreClock,
+        effects: &mut Vec<CoreEffect>,
+    ) {
+        if let WsServerMessage::SessionCreated { snapshot, .. } = reply {
+            self.attached = Some(snapshot.session_id.clone());
+            self.server_attached = Some(snapshot.session_id.clone());
+            self.session.reset(None);
+            self.apply_snapshot(snapshot.as_ref().clone(), clock, effects);
+        }
+    }
+
+    fn handle_push(
+        &mut self,
+        message: Box<WsServerMessage>,
+        clock: CoreClock,
+        effects: &mut Vec<CoreEffect>,
+    ) {
+        if let Some(session_id) = push_session_id(&message)
+            && self.attached.as_ref() != Some(session_id)
+        {
+            return;
+        }
+        match *message {
             WsServerMessage::CatalogSnapshot { snapshot } => {
-                self.catalog.replace(snapshot.clone());
+                self.catalog.replace(snapshot);
                 effects.push(CoreEffect::CatalogChanged);
-                return;
             }
             WsServerMessage::CatalogUpsert { session } => {
-                self.catalog.upsert(session.clone());
+                self.catalog.upsert(session);
                 effects.push(CoreEffect::CatalogChanged);
-                return;
             }
             WsServerMessage::CatalogRemove { id } => {
-                self.catalog.remove(id);
+                self.catalog.remove(&id);
                 effects.push(CoreEffect::CatalogChanged);
-                return;
             }
-            WsServerMessage::SessionAttached { snapshot, .. }
-            | WsServerMessage::SessionCreated { snapshot, .. }
-            | WsServerMessage::SessionSnapshot { snapshot, .. } => SessionInput::Snapshot {
-                transcript: snapshot.transcript.clone(),
-            },
-            WsServerMessage::SessionTranscript { transcript, .. } => SessionInput::Transcript {
-                transcript: transcript.clone(),
-            },
-            _ => {
-                effects.push(CoreEffect::Notification(Box::new(message.clone())));
-                return;
+            WsServerMessage::SessionSnapshot {
+                session_id,
+                snapshot,
+            } => {
+                self.server_attached = Some(session_id);
+                self.apply_snapshot(*snapshot, clock, effects);
             }
-        };
-        let session_effects = self.session.step(transcript, now_ms);
-        effects.push(CoreEffect::TranscriptChanged);
-        self.interpret_session(session_effects, now_ms, effects);
+            WsServerMessage::SessionTranscript { transcript, .. } => {
+                let outcome = self
+                    .session
+                    .step(SessionInput::Transcript { transcript }, clock.epoch_ms);
+                if outcome.changed {
+                    effects.push(CoreEffect::TranscriptChanged);
+                }
+                self.interpret_session(outcome.effects, clock.monotonic_ms, effects);
+            }
+            WsServerMessage::SessionReplaced {
+                next_session_id,
+                session_id,
+            } => {
+                self.attached = Some(next_session_id.clone());
+                self.server_attached = Some(next_session_id.clone());
+                self.session.reset(None);
+                effects.push(CoreEffect::TranscriptChanged);
+                effects.push(CoreEffect::Notification(Box::new(
+                    WsServerMessage::SessionReplaced {
+                        next_session_id,
+                        session_id,
+                    },
+                )));
+            }
+            WsServerMessage::SessionClosed {
+                message,
+                session_id,
+            } => {
+                self.attached = None;
+                self.server_attached = None;
+                let outcome = self
+                    .session
+                    .step(SessionInput::ConnectionLost, clock.epoch_ms);
+                if outcome.changed {
+                    effects.push(CoreEffect::TranscriptChanged);
+                }
+                effects.push(CoreEffect::Notification(Box::new(
+                    WsServerMessage::SessionClosed {
+                        message,
+                        session_id,
+                    },
+                )));
+            }
+            other => effects.push(CoreEffect::Notification(Box::new(other))),
+        }
+    }
+
+    fn apply_snapshot(
+        &mut self,
+        snapshot: SessionSnapshot,
+        clock: CoreClock,
+        effects: &mut Vec<CoreEffect>,
+    ) {
+        let SessionSnapshot {
+            config,
+            live_message,
+            pending_ui_requests,
+            session_id,
+            state,
+            transcript,
+            ui,
+        } = snapshot;
+        effects.push(CoreEffect::SessionSnapshot(Box::new(SessionSnapshotMeta {
+            config,
+            live_message,
+            pending_ui_requests,
+            session_id,
+            state,
+            ui,
+        })));
+        let outcome = self
+            .session
+            .step(SessionInput::Snapshot { transcript }, clock.epoch_ms);
+        if outcome.changed {
+            effects.push(CoreEffect::TranscriptChanged);
+        }
+        self.interpret_session(outcome.effects, clock.monotonic_ms, effects);
     }
 
     fn interpret_session(
         &mut self,
         session_effects: Vec<SessionEffect>,
-        now_ms: u64,
+        now: MonotonicMs,
         effects: &mut Vec<CoreEffect>,
     ) {
         for effect in session_effects {
             match effect {
                 SessionEffect::ReadTranscript { generation, cursor } => {
-                    effects.push(CoreEffect::ReadTranscript { generation, cursor });
+                    if let Some(session_id) = self.attached.clone() {
+                        effects.push(CoreEffect::ReadTranscript {
+                            session_id,
+                            generation,
+                            cursor,
+                        });
+                    }
                 }
                 // The server no longer knows this socket, so attaching is the only way back.
-                SessionEffect::Reattach { .. } => self.attach(now_ms, effects),
+                SessionEffect::Reattach { .. } => {
+                    self.server_attached = None;
+                    self.attach(now, effects);
+                }
             }
         }
     }
 
     /// Sends `session:attach` for the session the host asked for, resuming from the cache.
-    fn attach(&mut self, now_ms: u64, effects: &mut Vec<CoreEffect>) {
+    fn attach(&mut self, now: MonotonicMs, effects: &mut Vec<CoreEffect>) {
         let Some(session_id) = self.attached.clone() else {
             return;
         };
         let cursor = self.session.cursor();
-        self.request(
+        self.send_internal(
+            InternalRequest::Attach(session_id.clone()),
             WsRequest::Attach {
                 entries_version: cursor.as_ref().map(|cursor| cursor.entries_version.clone()),
                 session_id,
                 since: cursor.map(|cursor| cursor.since),
             },
-            now_ms,
+            now,
             effects,
         );
     }
 
-    /// Drops what the socket staged; the re-attach brings those entries again from the cursor.
-    fn session_lost(&mut self, now_ms: u64) {
-        self.session.step(SessionInput::ConnectionLost, now_ms);
-    }
-
-    fn request(&mut self, request: WsRequest, now_ms: u64, effects: &mut Vec<CoreEffect>) {
+    fn send_internal(
+        &mut self,
+        internal: InternalRequest,
+        request: WsRequest,
+        now: MonotonicMs,
+        effects: &mut Vec<CoreEffect>,
+    ) {
         // Without an open socket the intent waits: `Connect` re-attaches on open.
-        if let Ok(queued) = self.ws.request(request, now_ms) {
+        if let Ok(queued) = self.ws.request(request, now) {
+            self.internal_requests.insert(queued.request_id, internal);
             effects.push(CoreEffect::SendFrame(queued.frame));
         }
     }

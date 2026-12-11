@@ -37,7 +37,9 @@ impl fmt::Display for ErrorKind {
             Self::Disconnected => "WebSocket disconnected.",
             Self::NotConnected => "WebSocket is not connected.",
             Self::Timeout => "Request timed out.",
-            Self::WsError { .. } => "The server rejected the request.",
+            Self::WsError { code } => {
+                return write!(f, "The server rejected the request ({code}).");
+            }
             Self::HttpStatus { status } => {
                 return write!(f, "HTTP request failed with status {status}.");
             }
@@ -50,10 +52,8 @@ impl fmt::Display for ErrorKind {
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 #[error("{message}")]
 pub struct ClientError {
-    /// Failure class; match on it to decide what to do next.
-    pub kind: ErrorKind,
-    /// Human-readable detail, from the server when the server sent one.
-    pub message: String,
+    kind: ErrorKind,
+    message: String,
 }
 
 impl ClientError {
@@ -71,6 +71,18 @@ impl ClientError {
             kind,
             message: message.into(),
         }
+    }
+
+    /// Failure class; match on it to decide what to do next.
+    #[must_use]
+    pub fn kind(&self) -> &ErrorKind {
+        &self.kind
+    }
+
+    /// Human-readable detail, from the server when the server sent one.
+    #[must_use]
+    pub fn message(&self) -> &str {
+        &self.message
     }
 }
 

@@ -1,3 +1,4 @@
+use pie_client::EpochMs;
 use pie_client::core::catalog::CatalogState;
 use pie_protocol::ids::SessionId;
 use pie_protocol::workspace::{CatalogSnapshot, SessionRuntimeState, SessionSummary};
@@ -33,7 +34,7 @@ fn a_snapshot_replaces_every_row_and_records_its_time() {
     });
 
     assert_eq!(ids(&state), ["s2", "s1"]);
-    assert_eq!(state.updated_at_ms(), Some(42));
+    assert_eq!(state.updated_at_ms(), Some(EpochMs(42)));
 }
 
 #[test]
@@ -50,7 +51,7 @@ fn an_upsert_replaces_a_row_in_place_and_puts_a_new_row_first() {
     state.upsert(renamed);
     assert_eq!(ids(&state), ["s2", "s1"]);
     assert_eq!(state.sessions()[1].name.as_deref(), Some("Renamed"));
-    assert_eq!(state.updated_at_ms(), Some(42));
+    assert_eq!(state.updated_at_ms(), Some(EpochMs(42)));
 
     state.upsert(session("s3", 3_000));
     assert_eq!(ids(&state), ["s3", "s2", "s1"]);

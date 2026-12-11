@@ -4,6 +4,8 @@ use std::collections::HashSet;
 
 use pie_protocol::ids::{HostId, SessionId};
 
+use crate::EpochMs;
+
 /// Default soft cache budget: 50 MiB across at most 100 sessions.
 pub const DEFAULT_CACHE_BUDGET: CacheBudget = CacheBudget {
     max_sessions: 100,
@@ -26,8 +28,8 @@ pub struct EvictionCandidate {
     pub approx_bytes: usize,
     /// Host the session belongs to.
     pub host_id: HostId,
-    /// Logical time of the last access.
-    pub last_accessed_at_ms: u64,
+    /// Wall-clock time of the last access.
+    pub last_accessed_at_ms: EpochMs,
     /// The session.
     pub session_id: SessionId,
 }
@@ -52,12 +54,12 @@ pub fn plan_session_eviction(
     budget: CacheBudget,
     pinned: &[SessionKey],
 ) -> Vec<SessionKey> {
+    let max_total_bytes = u128::try_from(budget.max_total_bytes).unwrap_or(u128::MAX);
     let mut total_sessions = candidates.len();
-    let mut total_bytes: usize = candidates
-        .iter()
-        .map(|candidate| candidate.approx_bytes)
-        .sum();
-    if total_sessions <= budget.max_sessions && total_bytes <= budget.max_total_bytes {
+    let mut total_bytes = candidates.iter().fold(0_u128, |acc, candidate| {
+        acc.saturating_add(u128::try_from(candidate.approx_bytes).unwrap_or(u128::MAX))
+    });
+    if total_sessions <= budget.max_sessions && total_bytes <= max_total_bytes {
         return Vec::new();
     }
 
@@ -76,15 +78,16 @@ pub fn plan_session_eviction(
 
     let mut evicted = Vec::with_capacity(evictable.len());
     for candidate in evictable {
-        if total_sessions <= budget.max_sessions && total_bytes <= budget.max_total_bytes {
+        if total_sessions <= budget.max_sessions && total_bytes <= max_total_bytes {
             break;
         }
         evicted.push(SessionKey {
             host_id: candidate.host_id.clone(),
             session_id: candidate.session_id.clone(),
         });
-        total_sessions -= 1;
-        total_bytes -= candidate.approx_bytes;
+        total_sessions = total_sessions.saturating_sub(1);
+        total_bytes =
+            total_bytes.saturating_sub(u128::try_from(candidate.approx_bytes).unwrap_or(u128::MAX));
     }
     evicted
 }

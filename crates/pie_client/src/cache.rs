@@ -3,12 +3,15 @@
 pub mod eviction;
 
 use std::collections::HashSet;
+use std::io;
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
 use pie_protocol::ids::{HostId, SessionEntriesVersion, SessionEntryId, SessionId};
 use pie_protocol::pi_sdk::SessionEntry;
 use pie_protocol::session::{SessionEntries, SessionTranscript, SessionTranscriptMode};
+
+use crate::EpochMs;
 
 /// Cached transcript of one session, reduced from the inline slices that arrived so far.
 ///
@@ -22,17 +25,14 @@ pub struct CachedTranscript {
     pub entries_version: SessionEntriesVersion,
     /// Branch tip the server reported, or `None` for a session without entries.
     pub leaf_id: Option<SessionEntryId>,
-    // TODO: use a time type instead of a bare `u64`: `jiff::Timestamp` (jiff is in the plan's
-    // dependency list), `std::time::SystemTime`, or a `Millis` newtype. The driver still hands
-    // over `now_ms: u64`, because wasm has no `SystemTime::now()`.
-    /// Logical time of the slice that produced this transcript.
-    pub updated_at_ms: u64,
+    /// Wall-clock time of the slice that produced this transcript.
+    pub updated_at_ms: EpochMs,
 }
 
 impl CachedTranscript {
     /// A transcript that holds exactly the entries of `inline`.
     #[must_use]
-    pub fn from_inline(inline: InlineTranscript, updated_at_ms: u64) -> Self {
+    pub fn from_inline(inline: InlineTranscript, updated_at_ms: EpochMs) -> Self {
         let InlineTranscript {
             entries_version,
             entries,
@@ -87,16 +87,16 @@ pub struct SessionMeta {
     pub entries_version: SessionEntriesVersion,
     /// Host the session belongs to.
     pub host_id: HostId,
-    /// Logical time of the last access.
-    pub last_accessed_at_ms: u64,
+    /// Wall-clock time of the last access.
+    pub last_accessed_at_ms: EpochMs,
     /// Branch tip the server reported, or `None` for a session without entries.
     pub leaf_id: Option<SessionEntryId>,
     /// The session.
     pub session_id: SessionId,
     /// Entry count and last entry, or the fact that there are none.
     pub tail: EntryTail,
-    /// Logical time of the slice that produced the cached transcript.
-    pub updated_at_ms: u64,
+    /// Wall-clock time of the slice that produced the cached transcript.
+    pub updated_at_ms: EpochMs,
 }
 
 impl SessionMeta {
@@ -109,7 +109,7 @@ impl SessionMeta {
         host_id: HostId,
         session_id: SessionId,
         transcript: &CachedTranscript,
-        last_accessed_at_ms: u64,
+        last_accessed_at_ms: EpochMs,
     ) -> Option<Self> {
         let tail = if transcript.entries.is_empty() {
             EntryTail::Empty
@@ -211,7 +211,7 @@ pub enum CursorMismatch {
 pub fn reduce_transcript(
     current: Option<&CachedTranscript>,
     incoming: InlineTranscript,
-    updated_at_ms: u64,
+    updated_at_ms: EpochMs,
 ) -> ApplyResult {
     if incoming.mode == SessionTranscriptMode::Full {
         return ApplyResult::Applied(CachedTranscript::from_inline(incoming, updated_at_ms));
@@ -254,20 +254,32 @@ pub fn reduce_transcript(
     })
 }
 
-// TODO: is there a better way than building the JSON text? Serialize into a counting writer,
-// or walk the `Value` and estimate keys, strings, and punctuation without allocating.
+/// `io::Write` sink that counts serialized bytes without allocating a buffer.
+struct CountingWriter(usize);
+
+impl io::Write for CountingWriter {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.0 = self.0.saturating_add(buf.len());
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
 /// Estimated UTF-8 bytes that `entry` takes up in storage, measured on its compact JSON text.
 #[must_use]
 pub fn estimate_entry_bytes(entry: &SessionEntry) -> usize {
+    let mut counter = CountingWriter(0);
     // Serializing a JSON value cannot fail; zero keeps a sum finite if it ever did.
-    serde_json::to_string(entry.as_value()).map_or(0, |text| text.len())
+    serde_json::to_writer(&mut counter, entry.as_value()).map_or(0, |()| counter.0)
 }
 
-/// Sum of [`estimate_entry_bytes`] over every entry.
+/// Sum of [`estimate_entry_bytes`] over every entry, saturating on overflow.
 #[must_use]
 pub fn estimate_entries_bytes(entries: &[Arc<SessionEntry>]) -> usize {
-    entries
-        .iter()
-        .map(|entry| estimate_entry_bytes(entry))
-        .sum()
+    entries.iter().fold(0_usize, |acc, entry| {
+        acc.saturating_add(estimate_entry_bytes(entry))
+    })
 }

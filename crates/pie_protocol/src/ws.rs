@@ -1,5 +1,7 @@
 //! Multiplexed `/ws` message unions.
 
+use std::fmt;
+
 use serde::{Deserialize, Serialize};
 
 use crate::ids::{SessionEntriesVersion, SessionEntryId, SessionId, WsRequestId};
@@ -26,6 +28,20 @@ pub enum WsErrorCode {
     NotFound,
     /// The runtime rejected the request.
     Rejected,
+}
+
+impl fmt::Display for WsErrorCode {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let code = match self {
+            Self::AlreadyAttached => "already_attached",
+            Self::InternalError => "internal_error",
+            Self::InvalidRequest => "invalid_request",
+            Self::NotAttached => "not_attached",
+            Self::NotFound => "not_found",
+            Self::Rejected => "rejected",
+        };
+        f.write_str(code)
+    }
 }
 
 #[expect(

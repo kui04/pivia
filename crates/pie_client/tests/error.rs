@@ -11,12 +11,27 @@ fn standard_messages_match_the_kind() {
         (ErrorKind::NotConnected, "WebSocket is not connected."),
         (ErrorKind::Timeout, "Request timed out."),
         (
+            ErrorKind::WsError {
+                code: WsErrorCode::AlreadyAttached,
+            },
+            "The server rejected the request (already_attached).",
+        ),
+        (
+            ErrorKind::WsError {
+                code: WsErrorCode::NotFound,
+            },
+            "The server rejected the request (not_found).",
+        ),
+        (
             ErrorKind::HttpStatus { status: 409 },
             "HTTP request failed with status 409.",
         ),
     ];
     for (kind, message) in cases {
-        assert_eq!(ClientError::from(kind.clone()).to_string(), *message);
+        let error = ClientError::from(kind.clone());
+        assert_eq!(error.to_string(), *message);
+        assert_eq!(error.message(), *message);
+        assert_eq!(error.kind(), kind);
     }
 }
 
@@ -29,9 +44,10 @@ fn a_server_message_replaces_the_standard_one() {
         "session is not attached",
     );
     assert_eq!(error.to_string(), "session is not attached");
+    assert_eq!(error.message(), "session is not attached");
     assert_eq!(
-        error.kind,
-        ErrorKind::WsError {
+        error.kind(),
+        &ErrorKind::WsError {
             code: WsErrorCode::NotAttached
         }
     );

@@ -3,6 +3,8 @@
 use pie_protocol::ids::SessionId;
 use pie_protocol::workspace::{CatalogSnapshot, SessionSummary};
 
+use crate::EpochMs;
+
 /// Sessions as the server last described them.
 ///
 /// Rows keep the order they arrived in; the sidebar projection sorts them, so a row that
@@ -10,7 +12,7 @@ use pie_protocol::workspace::{CatalogSnapshot, SessionSummary};
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct CatalogState {
     sessions: Vec<SessionSummary>,
-    updated_at_ms: Option<i64>,
+    updated_at_ms: Option<EpochMs>,
 }
 
 impl CatalogState {
@@ -22,14 +24,14 @@ impl CatalogState {
 
     /// Server time of the last snapshot, in Unix epoch milliseconds.
     #[must_use]
-    pub fn updated_at_ms(&self) -> Option<i64> {
+    pub fn updated_at_ms(&self) -> Option<EpochMs> {
         self.updated_at_ms
     }
 
     /// Replaces every row with the catalog of `snapshot`.
     pub fn replace(&mut self, snapshot: CatalogSnapshot) {
         self.sessions = snapshot.sessions;
-        self.updated_at_ms = Some(snapshot.updated_at_ms);
+        self.updated_at_ms = Some(EpochMs(snapshot.updated_at_ms));
     }
 
     /// Replaces the row of `session`, or adds it in front when the catalog has none.
