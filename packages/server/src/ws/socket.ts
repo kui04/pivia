@@ -1,7 +1,8 @@
-import { WS_CLOSE_CODE } from "@pie/protocol";
-
 /** `ws` reports an open connection as ready state 1. */
 export const WS_READY_STATE_OPEN = 1;
+
+/** Close code for a peer that cannot keep up with the stream. */
+const WS_CLOSE_CODE_SLOW_CONSUMER = 1013;
 
 // TODO: One `/ws` carries transcript frames and command responses. On Slow 3G the kernel accepted
 // about 2.1MB before `bufferedAmount` reached this mark, so a `set_model` response waited behind
@@ -56,7 +57,7 @@ export function createSender<TMessage>(
             }
             if (socket.bufferedAmount > MAX_WS_BUFFERED_BYTES) {
                 onSlow(socket.bufferedAmount);
-                socket.close(WS_CLOSE_CODE.slowConsumer, "Slow consumer");
+                socket.close(WS_CLOSE_CODE_SLOW_CONSUMER, "Slow consumer");
                 socket.terminate();
                 return;
             }

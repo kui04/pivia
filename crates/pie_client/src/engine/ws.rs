@@ -7,7 +7,6 @@ use std::num::NonZeroU64;
 use pie_protocol::ids::{SessionEntriesVersion, SessionEntryId, SessionId, WsRequestId};
 use pie_protocol::session::{SessionCommand, SessionUiResponse};
 use pie_protocol::ws::{WsClientMessage, WsServerMessage};
-use pie_protocol::ws_close_code::{GOING_AWAY, NORMAL};
 use pie_protocol::{WS_HEARTBEAT_INTERVAL_MS, WS_HEARTBEAT_TIMEOUT_MS};
 
 use crate::{ClientError, ErrorKind, MonotonicMs};
@@ -23,6 +22,12 @@ pub const WS_REQUEST_TIMEOUT_MS: u64 = 30_000;
 
 /// Frame sent every [`WsConfig::heartbeat_interval_ms`] while the socket is open.
 pub const HEARTBEAT_FRAME: &str = r#"{"type":"heartbeat"}"#;
+
+/// WebSocket close code for a normal closure.
+const WS_CLOSE_CODE_NORMAL: u16 = 1000;
+
+/// WebSocket close code sent when the endpoint goes away after a heartbeat timeout.
+const WS_CLOSE_CODE_GOING_AWAY: u16 = 1001;
 
 /// Durations of the connection lifecycle, as positive monotonic milliseconds.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -413,7 +418,7 @@ impl WsStateMachine {
         if let Some(active) = self.active.take() {
             effects.push(WsEffect::Close {
                 generation: active.generation,
-                code: NORMAL,
+                code: WS_CLOSE_CODE_NORMAL,
                 reason: "Client disconnected",
             });
         }
@@ -570,7 +575,7 @@ impl WsStateMachine {
                 // adapter or switch to 1000/4000.
                 effects.push(WsEffect::Close {
                     generation: active.generation,
-                    code: GOING_AWAY,
+                    code: WS_CLOSE_CODE_GOING_AWAY,
                     reason: "Heartbeat timeout",
                 });
             }

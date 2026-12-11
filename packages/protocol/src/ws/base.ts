@@ -57,17 +57,6 @@ export const HeartbeatMessageSchema = Type.Object(
 /** One application-level heartbeat. */
 export type HeartbeatMessage = Static<typeof HeartbeatMessageSchema>;
 
-/** Standard WebSocket close codes shared across every server and browser socket route. */
-export const WS_CLOSE_CODE = {
-    goingAway: 1001,
-    internalError: 1011,
-    normal: 1000,
-    slowConsumer: 1013,
-} as const;
-
-/** One known standard WebSocket close code used by Pie routes. */
-export type WsCloseCode = (typeof WS_CLOSE_CODE)[keyof typeof WS_CLOSE_CODE];
-
 /** Correlation identifier attached to client WebSocket requests and their replies. */
 export const WsRequestIdSchema = Type.String({ minLength: 1 });
 

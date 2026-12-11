@@ -44,18 +44,3 @@ pub const WS_HEARTBEAT_RELEASE_TIMEOUT_MS: u64 = 8 * WS_HEARTBEAT_INTERVAL_MS;
 ///
 /// A larger slice arrives as `mode: "fetch"` and the client reads it over HTTP.
 pub const SESSION_TRANSCRIPT_INLINE_MAX_BYTES: usize = 64 * 1024;
-
-/// Standard WebSocket close codes used by Pie routes.
-pub mod ws_close_code {
-    /// Normal closure.
-    pub const NORMAL: u16 = 1000;
-
-    /// The endpoint is going away and cannot serve the request.
-    pub const GOING_AWAY: u16 = 1001;
-
-    /// The endpoint failed on an unexpected condition.
-    pub const INTERNAL_ERROR: u16 = 1011;
-
-    /// The peer cannot keep up with the stream.
-    pub const SLOW_CONSUMER: u16 = 1013;
-}
