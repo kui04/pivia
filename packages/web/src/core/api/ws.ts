@@ -12,6 +12,7 @@ import {
     SessionResponseMessageSchema,
     WS_AUTH_TOKEN_PROTOCOL_PREFIX,
     WS_HEARTBEAT_INTERVAL_MS,
+    WS_HEARTBEAT_TIMEOUT_CLOSE_CODE,
     WS_HEARTBEAT_TIMEOUT_MS,
     WS_SUBPROTOCOL,
     WsServerMessageSchema,
@@ -103,7 +104,6 @@ interface PendingRequest {
 const DEFAULT_RECONNECT_BASE_DELAY_MS = 500;
 const DEFAULT_RECONNECT_MAX_DELAY_MS = 15_000;
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
-const WS_CLOSE_CODE_GOING_AWAY = 1001;
 const WS_CLOSE_CODE_NORMAL = 1000;
 const WS_READY_STATE_OPEN = 1;
 
@@ -182,7 +182,7 @@ export function createWsClient(options: WsClientOptions): WsClient {
             clearHeartbeatTimers();
             clearSocket(socket);
             rejectAllPending("WebSocket heartbeat timed out.");
-            socket.close(WS_CLOSE_CODE_GOING_AWAY, "Heartbeat timeout");
+            socket.close(WS_HEARTBEAT_TIMEOUT_CLOSE_CODE, "Heartbeat timeout");
             if (!intentionalDisconnect) {
                 scheduleReconnect();
             }

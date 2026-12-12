@@ -7,7 +7,9 @@ use std::num::NonZeroU64;
 use pie_protocol::ids::{SessionEntriesVersion, SessionEntryId, SessionId, WsRequestId};
 use pie_protocol::session::{SessionCommand, SessionUiResponse};
 use pie_protocol::ws::{WsClientMessage, WsServerMessage};
-use pie_protocol::{WS_HEARTBEAT_INTERVAL_MS, WS_HEARTBEAT_TIMEOUT_MS};
+use pie_protocol::{
+    WS_HEARTBEAT_INTERVAL_MS, WS_HEARTBEAT_TIMEOUT_CLOSE_CODE, WS_HEARTBEAT_TIMEOUT_MS,
+};
 
 use crate::{ClientError, ErrorKind, MonotonicMs};
 
@@ -25,9 +27,6 @@ pub const HEARTBEAT_FRAME: &str = r#"{"type":"heartbeat"}"#;
 
 /// WebSocket close code for a normal closure.
 const WS_CLOSE_CODE_NORMAL: u16 = 1000;
-
-/// WebSocket close code sent when the endpoint goes away after a heartbeat timeout.
-const WS_CLOSE_CODE_GOING_AWAY: u16 = 1001;
 
 /// Durations of the connection lifecycle, as positive monotonic milliseconds.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -570,12 +569,9 @@ impl WsStateMachine {
             // A half-open socket may never report its close, so the socket is dropped here and
             // its later `Closed` input counts as stale.
             if let Some(active) = self.active.take() {
-                // FIXME(wasm): browser WebSocket.close() only allows 1000 or 3000..=4999 and
-                // throws JS InvalidAccessError for 1001 (GOING_AWAY); normalize in the WASM
-                // adapter or switch to 1000/4000.
                 effects.push(WsEffect::Close {
                     generation: active.generation,
-                    code: WS_CLOSE_CODE_GOING_AWAY,
+                    code: WS_HEARTBEAT_TIMEOUT_CLOSE_CODE,
                     reason: "Heartbeat timeout",
                 });
             }

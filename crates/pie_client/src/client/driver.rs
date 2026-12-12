@@ -376,6 +376,10 @@ impl<'a, H: HttpTransport, W: WsTransport, C: Clock> DriverRuntime<'a, H, W, C> 
             } => self.start_transcript_read(session_id, generation, cursor),
             EngineEffect::Respond { request_id, result } => {
                 if let Some(reply) = self.pending_requests.remove(&request_id) {
+                    // FIXME(race): this reply wakes the caller before `publish_state` copies the
+                    // engine state into the shared snapshot. A caller on another thread can then
+                    // read stale state, for example `None` from `attached()` after
+                    // `session:created`. Send the reply after `publish_state` runs?
                     let _ = reply.send(result);
                 }
             }

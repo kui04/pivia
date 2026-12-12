@@ -42,6 +42,14 @@ export const WS_HEARTBEAT_TIMEOUT_MS = 3 * WS_HEARTBEAT_INTERVAL_MS;
 export const WS_HEARTBEAT_RELEASE_TIMEOUT_MS = 8 * WS_HEARTBEAT_INTERVAL_MS;
 
 /**
+ * WebSocket close code sent by a client when its heartbeat silence timer expires.
+ *
+ * Uses the RFC 6455 private-use range (`4000..=4999`) because browsers reject `1001` in
+ * `WebSocket.close()`.
+ */
+export const WS_HEARTBEAT_TIMEOUT_CLOSE_CODE = 4000;
+
+/**
  * One application-level heartbeat.
  *
  * Arrival is the whole information, so neither side answers it and the literal needs no stream

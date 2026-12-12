@@ -1,12 +1,16 @@
 //! Platform-agnostic async transport traits and deterministic in-memory fakes.
 //!
-//! Concrete platform adapters (such as `reqwest`/`tokio-tungstenite` on native targets and
+//! Concrete platform adapters (`ureq`/`async-tungstenite`/`async-io` on native targets and
 //! `gloo-net`/`web-sys` on `wasm32`) implement [`HttpTransport`], [`WsTransport`], and [`Clock`].
 //! Futures and trait bounds require `Send`/`Sync` on native targets while remaining unrestricted on
 //! `wasm32` where browser APIs are single-threaded.
 
 #[cfg(any(test, feature = "test-util"))]
 pub mod fake;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod native;
+#[cfg(target_arch = "wasm32")]
+pub mod wasm;
 
 use std::pin::Pin;
 #[cfg(target_arch = "wasm32")]

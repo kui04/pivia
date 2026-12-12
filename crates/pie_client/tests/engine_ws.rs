@@ -132,7 +132,7 @@ fn heartbeats_then_silence_timeout_reconnects_with_backoff() {
     assert_eq!(
         machine.step(WsInput::Tick, ms(390)),
         [
-            close(0, 1001, "Heartbeat timeout"),
+            close(0, 4000, "Heartbeat timeout"),
             state(ConnectionState::Reconnecting),
         ]
     );
@@ -188,7 +188,7 @@ fn silence_timeout_drops_a_half_open_socket_without_its_close() {
     assert_eq!(
         machine.step(WsInput::Tick, ms(250)),
         [
-            close(0, 1001, "Heartbeat timeout"),
+            close(0, 4000, "Heartbeat timeout"),
             state(ConnectionState::Reconnecting),
         ]
     );
@@ -458,7 +458,7 @@ fn silent_time_and_lost_sockets_answer_pending_requests_with_the_cause() {
     assert_eq!(
         machine.step(WsInput::Tick, ms(250)),
         [
-            close(0, 1001, "Heartbeat timeout"),
+            close(0, 4000, "Heartbeat timeout"),
             given_up(
                 "req-2",
                 ErrorKind::Disconnected,

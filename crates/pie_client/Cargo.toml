@@ -24,5 +24,21 @@ url.workspace = true
 [dev-dependencies]
 pie_client = { path = ".", features = ["test-util"] }
 
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+async-io.workspace = true
+async-tungstenite.workspace = true
+blocking.workspace = true
+futures-rustls.workspace = true
+rustls.workspace = true
+ureq.workspace = true
+webpki-roots.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+gloo-net.workspace = true
+gloo-timers.workspace = true
+js-sys.workspace = true
+wasm-bindgen.workspace = true
+web-sys = { workspace = true, features = ["CloseEvent", "ErrorEvent", "MessageEvent", "Performance", "WebSocket", "Window"] }
+
 [lints]
 workspace = true

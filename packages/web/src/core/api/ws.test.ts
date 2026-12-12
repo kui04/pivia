@@ -1,6 +1,6 @@
 import type { WsServerMessage } from "@pie/protocol";
 
-import { WS_AUTH_TOKEN_PROTOCOL_PREFIX, WS_SUBPROTOCOL } from "@pie/protocol";
+import { WS_AUTH_TOKEN_PROTOCOL_PREFIX, WS_HEARTBEAT_TIMEOUT_CLOSE_CODE, WS_SUBPROTOCOL } from "@pie/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { WsRequestError } from "./errors";
@@ -128,7 +128,9 @@ describe("createWsClient", () => {
 
         // Silence past 250ms closes the socket and enters backoff reconnect.
         vi.advanceTimersByTime(100);
-        expect(mock.sockets[0]!.closedWith).toEqual([{ code: 1001, reason: "Heartbeat timeout" }]);
+        expect(mock.sockets[0]!.closedWith).toEqual([
+            { code: WS_HEARTBEAT_TIMEOUT_CLOSE_CODE, reason: "Heartbeat timeout" },
+        ]);
         expect(client.getStatus()).toBe("reconnecting");
 
         vi.advanceTimersByTime(49);

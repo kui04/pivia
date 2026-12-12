@@ -34,18 +34,29 @@ serde_json = "1.0.157"
 gpui = "0.3.0"
 gpui_platform = { version = "0.3.0", default-features = false }
 
-# client host parsing and errors
+# client host parsing, async primitives, and native/wasm transports
 async-channel = "2.5.0"
+async-io = "2.6.0"
+async-tungstenite = { version = "0.35.0", default-features = false, features = ["futures-03-sink", "futures-rustls-manual-roots", "handshake", "smol-runtime", "url"] }
+blocking = "1.7.0"
 futures-channel = { version = "0.3.34", default-features = false, features = ["alloc"] }
-futures-util = { version = "0.3.34", default-features = false, features = ["alloc"] }
+futures-rustls = { version = "0.26.0", default-features = false, features = ["logging", "ring", "tls12"] }
+futures-util = { version = "0.3.34", default-features = false, features = ["alloc", "sink"] }
 parking_lot = "0.12.5"
+rustls = { version = "0.23", default-features = false, features = ["logging", "ring", "std", "tls12"] }
 secrecy = "0.10.3"
 thiserror = "2.0.21"
 tracing = "0.1.44"
+ureq = { version = "3.6.0", default-features = false, features = ["gzip", "rustls-no-provider", "rustls-webpki-roots"] }
 url = "2.5.9"
+webpki-roots = "1.0"
 
-# wasm entry point
+# wasm entry point and browser transports
+gloo-net = { version = "0.8.0", default-features = false, features = ["http"] }
+gloo-timers = { version = "0.4.1", default-features = false, features = ["futures"] }
+js-sys = "0.3.107"
 wasm-bindgen = "0.2.130"
+web-sys = { version = "0.3.107", default-features = false }
 
 # rust-guidelines M-STATIC-VERIFICATION: every member opts in with `[lints] workspace = true`.
 [workspace.lints.rust]

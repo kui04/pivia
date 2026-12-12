@@ -40,6 +40,12 @@ pub const WS_HEARTBEAT_TIMEOUT_MS: u64 = 3 * WS_HEARTBEAT_INTERVAL_MS;
 /// one per minute.
 pub const WS_HEARTBEAT_RELEASE_TIMEOUT_MS: u64 = 8 * WS_HEARTBEAT_INTERVAL_MS;
 
+/// WebSocket close code sent by a client when its heartbeat silence timer expires.
+///
+/// Uses the RFC 6455 private-use range (`4000..=4999`) because browsers only permit `1000` or
+/// `3000..=4999` in `WebSocket.close()`.
+pub const WS_HEARTBEAT_TIMEOUT_CLOSE_CODE: u16 = 4000;
+
 /// Largest UTF-8 size of an entries slice that one socket message carries inline.
 ///
 /// A larger slice arrives as `mode: "fetch"` and the client reads it over HTTP.
